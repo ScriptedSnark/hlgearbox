@@ -1,0 +1,215 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Launcher">
+      <UniqueIdentifier>{9feb0c6f-7ebf-495f-8c2a-81ba9f1c2c73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Engine">
+      <UniqueIdentifier>{107e43e4-34a6-4d26-8031-58b290fa1e12}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Gbx">
+      <UniqueIdentifier>{4e84da84-d0f8-4c81-b32d-9f8f93b20bb5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Client">
+      <UniqueIdentifier>{82d8d41f-0ac5-4c86-8a60-7ae1fa01c04d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Game">
+      <UniqueIdentifier>{6e2e6644-914b-45b0-a250-5254457ffc3a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Gbx\Jade">
+      <UniqueIdentifier>{45cdb3f8-c951-4293-bccf-e14788835b5a}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\makefile" />
+    <ClCompile Include="..\..\Launcher\GUI.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIActionAddOnDisc.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIActionBindHelper.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIActionTable.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIActionUserDefined.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUICommand.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIElementCaption.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIElementDependency.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIElementInput.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIParser.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIScreen.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\GUIVariableManager.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Launcher\HalfLife.cpp">
+      <Filter>Launcher</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\cdll_int.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\cl_draw.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\cl_ents.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Cl_main.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Cl_parse.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Cmd.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\cmodel.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Console.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\decals.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\DecalsWad.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Gl_model.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\HlCdFileIO.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\HlFileIO.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Host.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Host_cmd.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Pr_edict.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\R_studio.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\r_trans.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\snd_dma_gbx.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Snd_mem.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\snd_mix_gbx.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\snd_win_gbx.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Sv_main.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sv_upld.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\tmessage.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\Zone.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\CDRead.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\ExtraPrecache.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\GameSave.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\GlobalPak.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\HL1Compress.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\HL1Decompress.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\HL1Read.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\HLPak.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Kernel.c">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\KeyStateManager.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\MemFileSystem.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\MemoryCard.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\MethodPointerTable.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\SPUMemory.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\StreamZip.c">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\SystemSaveInitialize.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Texture.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Zutil.c">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\Buffer.cpp">
+      <Filter>Gbx\Jade</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\cl_hud.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\hlg_world.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\nodes.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\hlgbx_build.bat" />
+  </ItemGroup>
+</Project>

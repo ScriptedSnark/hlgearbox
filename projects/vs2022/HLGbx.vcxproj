@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{f5b8ef01-8f25-420b-aeae-e80647c4fb7e}</ProjectGuid>
+    <RootNamespace>vs2022</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>SLUS_200.66</ProjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>NotSet</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <NMakeReBuildCommandLine>../../hlgbx_build.bat</NMakeReBuildCommandLine>
+    <NMakeBuildCommandLine>../../hlgbx_build.bat</NMakeBuildCommandLine>
+    <NMakeCleanCommandLine>
+    </NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)SLUS_200.66</NMakeOutput>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <NMakeReBuildCommandLine>../../hlgbx_build.bat</NMakeReBuildCommandLine>
+    <NMakeBuildCommandLine>../../hlgbx_build.bat</NMakeBuildCommandLine>
+    <NMakeCleanCommandLine>
+    </NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)SLUS_200.66</NMakeOutput>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\cl_dll\cl_hud.cpp" />
+    <ClCompile Include="..\..\dlls\hlg_world.cpp" />
+    <ClCompile Include="..\..\dlls\nodes.cpp" />
+    <ClCompile Include="..\..\engine\cdll_int.c" />
+    <ClCompile Include="..\..\engine\cl_draw.c" />
+    <ClCompile Include="..\..\engine\cl_ents.c" />
+    <ClCompile Include="..\..\engine\Cl_main.c" />
+    <ClCompile Include="..\..\engine\Cl_parse.c" />
+    <ClCompile Include="..\..\engine\Cmd.c" />
+    <ClCompile Include="..\..\engine\cmodel.c" />
+    <ClCompile Include="..\..\engine\Console.c" />
+    <ClCompile Include="..\..\engine\decals.c" />
+    <ClCompile Include="..\..\engine\DecalsWad.c" />
+    <ClCompile Include="..\..\engine\Gl_model.c" />
+    <ClCompile Include="..\..\engine\HlCdFileIO.c" />
+    <ClCompile Include="..\..\engine\HlFileIO.c" />
+    <ClCompile Include="..\..\engine\Host.c" />
+    <ClCompile Include="..\..\engine\Host_cmd.c" />
+    <ClCompile Include="..\..\engine\Pr_edict.c" />
+    <ClCompile Include="..\..\engine\R_studio.c" />
+    <ClCompile Include="..\..\engine\r_trans.c" />
+    <ClCompile Include="..\..\engine\snd_dma_gbx.c" />
+    <ClCompile Include="..\..\engine\Snd_mem.c" />
+    <ClCompile Include="..\..\engine\snd_mix_gbx.c" />
+    <ClCompile Include="..\..\engine\snd_win_gbx.c" />
+    <ClCompile Include="..\..\engine\Sv_main.c" />
+    <ClCompile Include="..\..\engine\sv_upld.c" />
+    <ClCompile Include="..\..\engine\tmessage.c" />
+    <ClCompile Include="..\..\engine\ui.c" />
+    <ClCompile Include="..\..\engine\Zone.c" />
+    <ClCompile Include="..\..\Gbx\CDRead.cpp" />
+    <ClCompile Include="..\..\Gbx\ExtraPrecache.cpp" />
+    <ClCompile Include="..\..\Gbx\GameSave.cpp" />
+    <ClCompile Include="..\..\Gbx\GlobalPak.cpp" />
+    <ClCompile Include="..\..\Gbx\HL1Compress.cpp" />
+    <ClCompile Include="..\..\Gbx\HL1Decompress.cpp" />
+    <ClCompile Include="..\..\Gbx\HL1Read.cpp" />
+    <ClCompile Include="..\..\Gbx\HLPak.cpp" />
+    <ClCompile Include="..\..\Gbx\Jade\Buffer.cpp" />
+    <ClCompile Include="..\..\Gbx\Kernel.c" />
+    <ClCompile Include="..\..\Gbx\KeyStateManager.cpp" />
+    <ClCompile Include="..\..\Gbx\MemFileSystem.cpp" />
+    <ClCompile Include="..\..\Gbx\MemoryCard.cpp" />
+    <ClCompile Include="..\..\Gbx\MethodPointerTable.cpp" />
+    <ClCompile Include="..\..\Gbx\SPUMemory.cpp" />
+    <ClCompile Include="..\..\Gbx\StreamZip.c" />
+    <ClCompile Include="..\..\Gbx\SystemSaveInitialize.cpp" />
+    <ClCompile Include="..\..\Gbx\Texture.cpp" />
+    <ClCompile Include="..\..\Gbx\Zutil.c" />
+    <ClCompile Include="..\..\Launcher\GUI.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIActionAddOnDisc.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIActionBindHelper.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIActionTable.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIActionUserDefined.cpp" />
+    <ClCompile Include="..\..\Launcher\GUICommand.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIElementCaption.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIElementDependency.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIElementInput.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIParser.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIScreen.cpp" />
+    <ClCompile Include="..\..\Launcher\GUIVariableManager.cpp" />
+    <ClCompile Include="..\..\Launcher\HalfLife.cpp" />
+    <ClCompile Include="..\..\makefile" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\hlgbx_build.bat" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
