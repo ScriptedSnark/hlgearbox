@@ -15,6 +15,8 @@
 #ifndef SHAKE_H
 #define SHAKE_H
 
+#include "usermsg.h"
+
 // Screen / View effects
 
 // screen shake
@@ -27,12 +29,6 @@ typedef struct
 	unsigned short 	duration;		// FIXED 4.12 seconds duration
 	unsigned short	frequency;		// FIXED 8.8 noise frequency (low frequency is a jerk,high frequency is a rumble)
 } ScreenShake;
-
-extern void V_ApplyShake( vec3_t origin, vec3_t angles, float factor );
-extern void V_CalcShake( void );
-extern int V_ScreenShake( const char *pszName, int iSize, void *pbuf );
-extern int V_ScreenFade( const char *pszName, int iSize, void *pbuf );
-
 
 // Fade in/out
 extern int gmsgFade;
@@ -48,8 +44,34 @@ typedef struct
 	unsigned short 	duration;		// FIXED 4.12 seconds duration
 	unsigned short 	holdTime;		// FIXED 4.12 seconds duration until reset (fade & hold)
 	short			fadeFlags;		// flags
-	byte			r, g, b, a;		// fade to color ( max alpha )
+	unsigned char	r, g, b, a;		// fade to color ( max alpha )
 } ScreenFade;
+
+typedef struct
+{
+	float fadeSpeed;
+	float fadeEnd;
+	float fadeReset;
+	unsigned char fader, fadeg, fadeb, fadealpha;
+	int fadeFlags;
+} screenfade_t;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+extern screenfade_t cl_screenfade[MAX_LOCAL_CLIENTS];
+
+void V_ApplyShake( float *origin, float *angles, float factor, int localClient );
+void V_CalcShake( int localClient );
+int V_ScreenShake( int localClient, const char *pszName, int iSize, void *pbuf );
+int V_ScreenFade( int localClient, const char *pszName, int iSize, void *pbuf );
+int V_FadeAlpha( int localClient );
+void V_InitLevel( int localClient );
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif		// SHAKE_H
 
