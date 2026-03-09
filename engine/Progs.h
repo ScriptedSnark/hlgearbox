@@ -64,18 +64,19 @@ typedef struct
 	vec3_t  maxs;
 
 	int		aiment;
+	int		weaponmodel;
 } entity_state_t;
 
-#define	MAX_ENT_LEAFS	24
 typedef struct edict_s
 {
 	qboolean	free;
 	int			serialnumber;
 	link_t		area;				// linked to a division node or leaf
 	
-	int			num_leafs;
-	short		leafnums[MAX_ENT_LEAFS];
-
+	short		num_leafs;
+	short		max_leafs;
+	short		firstleaf;
+	short		*leafnums;
 	entity_state_t	baseline;
 	
 	float		freetime;			// sv.time when the object was freed
@@ -94,8 +95,17 @@ extern	globalvars_t	gGlobalVariables;
 
 //============================================================================
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 edict_t *ED_Alloc (void);
 void ED_Free (edict_t *ed);
+void *PvAllocEntPrivateData( edict_t *edict, long size );
+void FreeEntPrivateData( edict_t *edict );
+void ReleaseEntityDLLFields( edict_t *edict );
+#ifdef __cplusplus
+}
+#endif
 
 char	*ED_NewString (const char *string);
 // returns a copy of the string allocated from the server's string heap

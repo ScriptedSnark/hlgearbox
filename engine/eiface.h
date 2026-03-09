@@ -33,9 +33,6 @@
 // This is conveniently done for them in extdll.h
 //
 
-
-#define DLLEXPORT __stdcall
-
 typedef enum
 	{
 	at_notice,
@@ -84,7 +81,7 @@ typedef struct
 	int	fPlayTrack;
 } CDStatus;
 
-typedef unsigned long CRC32_t;
+typedef unsigned int CRC32_t;
 
 // Engine hands this to DLLs for functionality callbacks
 typedef struct enginefuncs_s
@@ -96,6 +93,7 @@ typedef struct enginefuncs_s
 	int			(*pfnModelFrames)			(int modelIndex);
 	void		(*pfnSetSize)				(edict_t *e, const float *rgflMin, const float *rgflMax);
 	void		(*pfnChangeLevel)			(char* s1, char* s2);
+	void		(*pfnChangeMap)				(const char *map);
 	void		(*pfnGetSpawnParms)			(edict_t *ent);
 	void		(*pfnSaveSpawnParms)		(edict_t *ent);
 	float		(*pfnVecToYaw)				(const float *rgflVector);
@@ -121,6 +119,7 @@ typedef struct enginefuncs_s
 	void		(*pfnEmitSound)				(edict_t *entity, int channel, const char *sample, /*int*/float volume, float attenuation, int fFlags, int pitch);
 	void		(*pfnEmitAmbientSound)		(edict_t *entity, float *pos, const char *samp, float vol, float attenuation, int fFlags, int pitch);
 	void		(*pfnTraceLine)				(const float *v1, const float *v2, int fNoMonsters, edict_t *pentToSkip, TraceResult *ptr);
+	void		(*pfnTraceLineEx)			(const float *v1, const float *v2, int fNoMonsters, edict_t *pentToSkip, TraceResult *ptr);
 	void		(*pfnTraceToss)				(edict_t* pent, edict_t* pentToIgnore, TraceResult *ptr);
 	int			(*pfnTraceMonsterHull)		(edict_t *pEdict, const float *v1, const float *v2, int fNoMonsters, edict_t *pentToSkip, TraceResult *ptr);
 	void		(*pfnTraceHull)				(const float *v1, const float *v2, int fNoMonsters, int hullNumber, edict_t *pentToSkip, TraceResult *ptr);
@@ -205,6 +204,9 @@ typedef struct enginefuncs_s
 	int			(*pfnGetPlayerUserId)		(edict_t *e ); // returns the server assigned userid for this player.  useful for logging frags, etc.  returns -1 if the edict couldn't be found in the list of clients
 	void		(*pfnBuildSoundMsg)			(edict_t *entity, int channel, const char *sample, /*int*/float volume, float attenuation, int fFlags, int pitch, int msg_dest, int msg_type, const float *pOrigin, edict_t *ed);
 	int			(*pfnIsDedicatedServer)		(void);// is this a dedicated server?
+	cvar_t *	(*pfnCVarGetPointer)		(const char *name);
+	unsigned int (*pfnGetPlayerWONId)	(edict_t *player);
+	void		(*pfnSetLocalClientTarget)	(int playerIndex, int targetEdictIndex);
 } enginefuncs_t;
 // be sure to bump INTERFACE_VERSION if you add a new function
 
@@ -362,12 +364,22 @@ typedef struct
 	void			(*pfnSpectatorConnect)		( edict_t *pEntity );
 	void			(*pfnSpectatorDisconnect)	( edict_t *pEntity );
 	void			(*pfnSpectatorThink)		( edict_t *pEntity );
+
+	void			(*pfnLocalClientViewChanged)	( int playerIndex, float *viewAngles, const float *targetPosition );
 } DLL_FUNCTIONS;
 
 extern DLL_FUNCTIONS	gEntityInterface;
 
 typedef int	(*APIFUNCTION)( DLL_FUNCTIONS *pFunctionTable, int interfaceVersion );
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+int GetEntityAPI( DLL_FUNCTIONS *pFunctionTable, int interfaceVersion );
+void GiveFnptrsToDll( enginefuncs_t *engineFuncs, globalvars_t *globals );
+#ifdef __cplusplus
+}
+#endif
 
-#endif EIFACE_H
+#endif // EIFACE_H
 ;
