@@ -22,8 +22,8 @@
 #ifndef CDLL_INT_H
 #define CDLL_INT_H
 
-// this file is included by both the engine and the client-dll,
-// so make sure engine declarations aren't done twice
+#include "cvardef.h"
+#include "usermsg.h"
 
 typedef int HSPRITE;	// handle to a graphic
 
@@ -88,8 +88,7 @@ typedef struct
 	char *name;
 	short ping;
 	byte thisplayer;  // TRUE if this is the calling player
-
-  // stuff that's unused at the moment,  but should be done
+	int localClient;
 	byte spectator;
 	byte packetloss;
 
@@ -100,7 +99,6 @@ typedef struct
 } hud_player_info_t;
 
 
-// this is by no means complete,  or even accurate
 typedef struct cl_enginefuncs_s
 {
 	// sprite handlers
@@ -119,24 +117,27 @@ typedef struct cl_enginefuncs_s
 	// screen handlers
 	void	(*pfnFillRGBA)			( int x, int y, int width, int height, int r, int g, int b, int a);
 	int		(*pfnGetScreenInfo)		( SCREENINFO *pscrinfo);
-	void	(*pfnSetCrosshair)		( HSPRITE hspr, wrect_t rc, int r, int g, int b);
+	void	(*pfnSetCrosshair)		( HSPRITE hspr, wrect_t rc, int r, int g, int b, int localClient );
 
 	// cvar handlers
-	int		(*pfnRegisterVariable)  ( char *szName, char *szValue, int flags );
+	int		(*pfnRegisterVariable)	( char *szName, char *szValue, int flags );
 	float	(*pfnGetCvarFloat)		( char *szName );
 	char*	(*pfnGetCvarString)		( char *szName );
 
 	// command handlers
 	int		(*pfnAddCommand)		( char *cmd_name, void (*function)(void) );
-	int		(*pfnHookUserMsg)		( char *szMsgName, pfnUserMsgHook pfn );
-	int		(*pfnServerCmd)			( char *szCmdString );
-	int		(*pfnClientCmd)			( char *szCmdString );
+	int		(*pfnHookUserMsg)		( const char *szMsgName, pfnUserMsgHook pfn, int localClient );
+	int		(*pfnServerCmd)			( const char *szCmdString, int localClient );
+	int		(*pfnClientCmd)			( const char *szCmdString );
+	const char *(*pfnCmd_Argv)		( int index );
+	int		(*pfnCmd_Argc)			( void );
 
-	void	(*pfnGetPlayerInfo)		( int ent_num, hud_player_info_t *pinfo );
+	void	(*pfnGetPlayerInfo)		( int ent_num, hud_player_info_t *pinfo, int localClient );
 
 	// sound handlers
-	void	(*pfnPlaySoundByName)	( char *szSound, float volume );
-	void	(*pfnPlaySoundByIndex)	( int iSound, float volume );
+	void	(*pfnPlaySoundByName)	( const char *szSound, float volume, int localClient );
+	void	(*pfnPlaySoundByNameSecondary)( const char *szSound, float volume, int localClient );
+	void	(*pfnPlaySoundByIndex)	( int iSound, float volume, int localClient );
 
 	// vector helpers
 	void  (*pfnAngleVectors)		(const float * vecAngles, float * forward, float * right, float * up);
@@ -147,7 +148,7 @@ typedef struct cl_enginefuncs_s
 	int   (*pfnDrawConsoleString)	( int x, int y, char *string );
 	void  (*pfnDrawConsoleStringLen) (  const char *string, int *length, int *height );
 	void  (*pfnConsolePrint) ( const char *string );
-	void  (*pfnCenterPrint) ( const char *string );
+	void  (*pfnCenterPrint) ( const char *string, int localClient );
 
 } cl_enginefunc_t;
 
@@ -174,12 +175,31 @@ typedef struct cl_enginefuncs_s
 
 #define CLDLL_INTERFACE_VERSION		6
 
-extern void ClientDLL_Init( void ); // from cdll_int.c
+#ifdef __cplusplus
+extern "C" {
+#endif
+int Initialize( cl_enginefunc_t *engineFuncs, int version );
+int HUD_Init( int localClient );
+int HUD_VidInit( int localClient );
+int HUD_Redraw( float time, int intermission, int localClient, int drawMask );
+int HUD_UpdateClientData( client_data_t *data, float time, int localClient );
+int HUD_Reset( int localClient );
+void ClientDLL_Init( void );
+void ClientDLL_UpdateClientData( int localClient );
+extern cvar_t sensitivity[MAX_LOCAL_CLIENTS];
+extern float scr_fov_value[MAX_LOCAL_CLIENTS];
+extern float view_idlescale;
+extern float mouse_sensitivity;
+#ifdef __cplusplus
+}
+#endif
+
 extern void ClientDLL_Shutdown( void );
-extern void ClientDLL_HudInit( void );
-extern void ClientDLL_HudVidInit( void );
-extern void	ClientDLL_UpdateClientData( void );
-extern void ClientDLL_HudRedraw( int intermission );
+extern void ClientDLL_HudInit( int localClient );
+extern void ClientDLL_HudVidInit( int localClient );
+extern void ClientDLL_DemoUpdateClientData( client_data_t *data, int localClient );
+extern void ClientDLL_HudRedraw( int intermission, int localClient, int drawMask );
+extern void ClientDLL_HudReset( int localClient );
 
 
 #endif // CDLL_INT_H
