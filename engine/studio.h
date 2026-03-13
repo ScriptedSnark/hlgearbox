@@ -19,6 +19,8 @@
 #ifndef _STUDIO_H_
 #define _STUDIO_H_
 
+#include "zone.h"
+
 /*
 ==============================================================================
 
@@ -97,6 +99,12 @@ typedef struct
 
 	int					numtransitions;		// animation node to animation node transition graph
 	int					transitionindex;
+
+	int					lodindex;			// Points to a location of a LOD data section
+	byte				lodstride;			// Maximum number of body parts inside one body group
+	byte				numlodmodels;		// How many body groups are present in the model (setting both MaxBodyParts and NumBodyGroups to 0 disables LODs)
+	int					fadestart;			// Model fade: start distance
+	int					fadeend;			// Model fade: end distance
 } studiohdr_t;
 
 // header for demand loaded sequence group data
@@ -140,10 +148,6 @@ typedef struct
 	vec3_t				bbmin;		// bounding box
 	vec3_t				bbmax;		
 } mstudiobbox_t;
-
-#ifndef ZONE_H
-typedef void *cache_user_t;
-#endif
 
 // demand loaded sequence groups
 typedef struct
@@ -253,6 +257,12 @@ typedef struct
 	int					base;
 	int					modelindex; // index into models array
 } mstudiobodyparts_t;
+
+typedef struct
+{
+	int					numlods;
+	int					distance[4];
+} mstudiolod_t;
 
 
 
