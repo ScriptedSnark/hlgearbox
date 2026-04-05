@@ -25,25 +25,27 @@
 #define DEBUG 1
 #endif
 
-// Silence certain warnings
-#pragma warning(disable : 4244)		// int or float down-conversion
-#pragma warning(disable : 4305)		// int or float data truncation
-#pragma warning(disable : 4201)		// nameless struct/union
-#pragma warning(disable : 4514)		// unreferenced inline function removed
-#pragma warning(disable : 4100)		// unreferenced formal parameter
+#include <stdint.h>
+#include <strings.h>
 
-// Prevent tons of unused windows definitions
-#define WIN32_LEAN_AND_MEAN
-#define NOWINRES
-#define NOSERVICE
-#define NOMCX
-#define NOIME
-#include "WINDOWS.H"
+typedef unsigned char BYTE;
+typedef uint32_t ULONG;
+typedef int BOOL;
+
+#define FALSE 0
+#define TRUE 1
 
 // Misc C-runtime library headers
-#include "STDIO.H"
-#include "STDLIB.H"
-#include "MATH.H"
+#include <stddef.h>
+#include <stdarg.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#define min(a, b) ((a) < (b) ? (a) : (b))
+#define max(a, b) ((a) > (b) ? (a) : (b))
 
 // Header file containing definition of globalvars_t and entvars_t
 typedef int	func_t;					//
@@ -58,7 +60,7 @@ typedef float vec_t;				// needed before including progdefs.h
 
 // Shared engine/DLL constants
 #include "const.h"
-#include "progs.h"
+#include "Progs.h"
 
 // Shared header describing protocol between engine and DLLs
 #include "eiface.h"
