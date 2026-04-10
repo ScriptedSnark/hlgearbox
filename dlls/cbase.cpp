@@ -20,6 +20,7 @@
 #include	"decals.h"
 #include	"gamerules.h"
 #include	"game.h"
+#include	<stddef.h>
 
 void EntvarsKeyvalue( entvars_t *pev, KeyValueData *pkvd );
 
@@ -68,7 +69,9 @@ static DLL_FUNCTIONS gFunctionTable =
 	SpectatorConnect,			//pfnSpectatorConnect      Called when spectator joins server
 	SpectatorDisconnect,        //pfnSpectatorDisconnect   Called when spectator leaves the server
 	SpectatorThink,				//pfnSpectatorThink        Called when spectator sends a command packet (usercmd_t)
+	LocalClientViewChanged,		//pfnLocalClientViewChanged
 };
+
 
 static void SetObjectCollisionBox( entvars_t *pev );
 
@@ -270,11 +273,13 @@ int DispatchRestore( edict_t *pent, SAVERESTOREDATA *pSaveData, int globalEntity
 			tmpRestore.PrecacheMode( 0 );
 			tmpRestore.ReadEntVars( "ENTVARS", &tmpVars );
 
-			// HACKHACK - reset the save pointers, we're going to restore for real this time
-			pSaveData->size = pSaveData->pTable[pSaveData->currentIndex].location;
-			pSaveData->pCurrentData = pSaveData->pBaseData + pSaveData->size;
-			// -------------------
+			const char *pTable = (const char *)pSaveData->pTable;
+			const char *pEntry = pTable + pSaveData->currentIndex * sizeof(ENTITYTABLE);
+			int location;
+			memcpy( &location, pEntry + offsetof(ENTITYTABLE, location), sizeof(location) );
 
+			pSaveData->size = location;
+			pSaveData->pCurrentData = pSaveData->pBaseData + location;
 
 			const globalentity_t *pGlobal = gGlobalState.EntityFromTable( tmpVars.globalname );
 			
