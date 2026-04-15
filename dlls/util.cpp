@@ -30,7 +30,9 @@
 #include "player.h"
 #include "weapons.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
+extern int gmsgSetActuator;
 
 TYPEDESCRIPTION	gEntvarsDescription[] = 
 {
@@ -110,7 +112,7 @@ TYPEDESCRIPTION	gEntvarsDescription[] =
 	DEFINE_ENTITY_FIELD( groundentity, FIELD_EDICT ),
 
 	DEFINE_ENTITY_FIELD( spawnflags, FIELD_INTEGER ),
-	DEFINE_ENTITY_FIELD( flags, FIELD_FLOAT ),
+	DEFINE_ENTITY_FIELD( flags, FIELD_INTEGER ),
 
 	DEFINE_ENTITY_FIELD( colormap, FIELD_INTEGER ),
 	DEFINE_ENTITY_FIELD( team, FIELD_INTEGER ),
@@ -422,6 +424,11 @@ CBaseEntity	*UTIL_PlayerByIndex( int playerIndex )
 	return pPlayer;
 }
 
+CBasePlayer *UTIL_FindPlayerByTeamNumber( int teamNumber )
+{
+	return g_pGameRules ? g_pGameRules->GetPlayerByTeamNumber( teamNumber ) : NULL;
+}
+
 
 void UTIL_MakeVectors( const Vector &vecAngles )
 {
@@ -494,6 +501,18 @@ static short FixedSigned16( float value, float scale )
 		output = -32768;
 
 	return (short)output;
+}
+
+void UTIL_SetActuator( CBaseEntity *pPlayer, BYTE smallMotor, BYTE largeMotor, unsigned short duration )
+{
+	if ( !pPlayer )
+		return;
+
+	MESSAGE_BEGIN( MSG_ONE, gmsgSetActuator, NULL, pPlayer->edict() );
+	WRITE_CHAR( smallMotor );
+	WRITE_CHAR( largeMotor );
+	WRITE_SHORT( duration );
+	MESSAGE_END();
 }
 
 // Shake the screen of all clients within radius
@@ -787,6 +806,18 @@ void UTIL_TraceLine( const Vector &vecStart, const Vector &vecEnd, IGNORE_MONSTE
 void UTIL_TraceLine( const Vector &vecStart, const Vector &vecEnd, IGNORE_MONSTERS igmon, edict_t *pentIgnore, TraceResult *ptr )
 {
 	TRACE_LINE( vecStart, vecEnd, (igmon == ignore_monsters ? TRUE : FALSE), pentIgnore, ptr );
+}
+
+
+void UTIL_TraceLineEx( const Vector &vecStart, const Vector &vecEnd, IGNORE_MONSTERS igmon, IGNORE_GLASS ignoreGlass, edict_t *pentIgnore, TraceResult *ptr )
+{
+	g_engfuncs.pfnTraceLineEx( vecStart, vecEnd, (igmon == ignore_monsters) | (ignoreGlass ? 0x100 : 0), pentIgnore, ptr );
+}
+
+
+void UTIL_TraceLineEx( const Vector &vecStart, const Vector &vecEnd, IGNORE_MONSTERS igmon, edict_t *pentIgnore, TraceResult *ptr )
+{
+	g_engfuncs.pfnTraceLineEx( vecStart, vecEnd, igmon == ignore_monsters, pentIgnore, ptr );
 }
 
 
@@ -1199,7 +1230,7 @@ BOOL UTIL_TeamsMatch( const char *pTeamName1, const char *pTeamName2 )
 	// Both on a team?
 	if ( *pTeamName1 != 0 && *pTeamName2 != 0 )
 	{
-		if ( !stricmp( pTeamName1, pTeamName2 ) )	// Same Team?
+		if ( !strcasecmp( pTeamName1, pTeamName2 ) )	// Same Team?
 			return TRUE;
 	}
 
@@ -1485,7 +1516,7 @@ static int gSizes[FIELD_TYPECOUNT] =
 	sizeof(float)*3,	// FIELD_POSITION_VECTOR
 	sizeof(int *),		// FIELD_POINTER
 	sizeof(int),		// FIELD_INTEGER
-	sizeof(int *),		// FIELD_FUNCTION
+	4,			// FIELD_FUNCTION
 	sizeof(int),		// FIELD_BOOLEAN
 	sizeof(short),		// FIELD_SHORT
 	sizeof(char),		// FIELD_CHARACTER
@@ -1493,6 +1524,8 @@ static int gSizes[FIELD_TYPECOUNT] =
 	sizeof(int),		// FIELD_MODELNAME
 	sizeof(int),		// FIELD_SOUNDNAME
 };
+
+#define SAVE_FIELD_SIZE( type ) ((type) == FIELD_FUNCTION ? sizeof(BASEPTR) : gSizes[(type)])
 
 
 // Base class includes common SAVERESTOREDATA pointer, and manages the entity table
@@ -1557,13 +1590,14 @@ edict_t *CSaveRestoreBuffer :: EntityFromIndex( int entityIndex )
 		return NULL;
 
 	int i;
-	ENTITYTABLE *pTable;
+	ENTITYTABLE entry;
+	const char *pTable = (const char *)m_pdata->pTable;
 
 	for ( i = 0; i < m_pdata->tableCount; i++ )
 	{
-		pTable = m_pdata->pTable + i;
-		if ( pTable->id == entityIndex )
-			return pTable->pent;
+		memcpy( &entry, pTable + i * sizeof(ENTITYTABLE), sizeof(entry) );
+		if ( entry.id == entityIndex )
+			return entry.pent;
 	}
 	return NULL;
 }
@@ -1599,7 +1633,7 @@ unsigned int CSaveRestoreBuffer :: HashString( const char *pszToken )
 	unsigned int	hash = 0;
 
 	while ( *pszToken )
-		hash = _rotr( hash, 4 ) ^ *pszToken++;
+		hash = ((hash >> 4) | (hash << 28)) ^ *pszToken++;
 
 	return hash;
 }
@@ -1690,28 +1724,13 @@ void CSave :: WriteTime( const char *pname, const float *data, int count )
 
 void CSave :: WriteString( const char *pname, const char *pdata )
 {
-#ifdef TOKENIZE
-	short	token = (short)TokenHash( pdata );
-	WriteShort( pname, &token, 1 );
-#else
 	BufferField( pname, strlen(pdata) + 1, pdata );
-#endif
 }
 
 
 void CSave :: WriteString( const char *pname, const int *stringId, int count )
 {
 	int i, size;
-
-#ifdef TOKENIZE
-	short	token = (short)TokenHash( STRING( *stringId ) );
-	WriteShort( pname, &token, 1 );
-#else
-#if 0
-	if ( count != 1 )
-		ALERT( at_error, "No string arrays!\n" );
-	WriteString( pname, (char *)STRING(*stringId) );
-#endif
 
 	size = 0;
 	for ( i = 0; i < count; i++ )
@@ -1723,7 +1742,6 @@ void CSave :: WriteString( const char *pname, const int *stringId, int count )
 		const char *pString = STRING(stringId[i]);
 		BufferData( pString, strlen(pString)+1 );
 	}
-#endif
 }
 
 
@@ -1773,13 +1791,15 @@ void CSave :: WritePositionVector( const char *pname, const float *value, int co
 }
 
 
-void CSave :: WriteFunction( const char *pname, const int *data, int count )
+void CSave :: WriteFunction( const char *pname, const void *data, int )
 {
+	uint64_t method;
 	const char *functionName;
 
-	functionName = NAME_FOR_FUNCTION( *data );
+	memcpy( &method, data, sizeof(method) );
+	functionName = NameForMethodPointer( method );
 	if ( functionName )
-		BufferField( pname, strlen(functionName) + 1, functionName );
+		BufferField( pname, gSizes[FIELD_FUNCTION], functionName );
 	else
 		ALERT( at_error, "Invalid function pointer in entity!" );
 }
@@ -1794,7 +1814,7 @@ void EntvarsKeyvalue( entvars_t *pev, KeyValueData *pkvd )
 	{
 		pField = &gEntvarsDescription[i];
 
-		if ( !stricmp( pField->fieldName, pkvd->szKeyName ) )
+		if ( !strcasecmp( pField->fieldName, pkvd->szKeyName ) )
 		{
 			switch( pField->fieldType )
 			{
@@ -1854,7 +1874,7 @@ int CSave :: WriteFields( const char *pname, void *pBaseData, TYPEDESCRIPTION *p
 	{
 		void *pOutputData;
 		pOutputData = ((char *)pBaseData + pFields[i].fieldOffset );
-		if ( DataEmpty( (const char *)pOutputData, pFields[i].fieldSize * gSizes[pFields[i].fieldType] ) )
+		if ( DataEmpty( (const char *)pOutputData, pFields[i].fieldSize * SAVE_FIELD_SIZE(pFields[i].fieldType) ) )
 			emptyCount++;
 	}
 
@@ -1869,7 +1889,7 @@ int CSave :: WriteFields( const char *pname, void *pBaseData, TYPEDESCRIPTION *p
 		pOutputData = ((char *)pBaseData + pTest->fieldOffset );
 
 		// UNDONE: Must we do this twice?
-		if ( DataEmpty( (const char *)pOutputData, pTest->fieldSize * gSizes[pTest->fieldType] ) )
+		if ( DataEmpty( (const char *)pOutputData, pTest->fieldSize * SAVE_FIELD_SIZE(pTest->fieldType) ) )
 			continue;
 
 		switch( pTest->fieldType )
@@ -1941,7 +1961,7 @@ int CSave :: WriteFields( const char *pname, void *pBaseData, TYPEDESCRIPTION *p
 		break;
 
 		case FIELD_FUNCTION:
-			WriteFunction( pTest->fieldName, (int *)(char *)pOutputData, pTest->fieldSize );
+			WriteFunction( pTest->fieldName, pOutputData, pTest->fieldSize );
 		break;
 		default:
 			ALERT( at_error, "Bad field type\n" );
@@ -2037,25 +2057,31 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 	{
 		fieldNumber = (i+startField)%fieldCount;
 		pTest = &pFields[ fieldNumber ];
-		if ( !stricmp( pTest->fieldName, pName ) )
+		if ( !strcasecmp( pTest->fieldName, pName ) )
 		{
 			if ( !m_global || !(pTest->flags & FTYPEDESC_GLOBAL) )
 			{
 				for ( j = 0; j < pTest->fieldSize; j++ )
 				{
-					void *pOutputData = ((char *)pBaseData + pTest->fieldOffset + (j*gSizes[pTest->fieldType]) );
-					void *pInputData = (char *)pData + j * gSizes[pTest->fieldType];
+					void *pOutputData = ((char *)pBaseData + pTest->fieldOffset + (j*SAVE_FIELD_SIZE(pTest->fieldType)) );
+					char *pInputData = (char *)pData + j * gSizes[pTest->fieldType];
 
 					switch( pTest->fieldType )
 					{
 					case FIELD_TIME:
-						timeData = *(float *)pInputData;
+						memcpy( &timeData, pInputData, sizeof(timeData) );
 						// Re-base time variables
 						timeData += time;
 						*((float *)pOutputData) = timeData;
 					break;
 					case FIELD_FLOAT:
-						*((float *)pOutputData) = *(float *)pInputData;
+					case FIELD_VECTOR:
+					case FIELD_BOOLEAN:
+					case FIELD_INTEGER:
+					case FIELD_SHORT:
+					case FIELD_CHARACTER:
+					case FIELD_POINTER:
+						memcpy( pOutputData, pInputData, gSizes[pTest->fieldType] );
 					break;
 					case FIELD_MODELNAME:
 					case FIELD_SOUNDNAME:
@@ -2069,13 +2095,13 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 							pString++;
 						}
 						pInputData = pString;
-						if ( strlen( (char *)pInputData ) == 0 )
+						if ( strlen( pInputData ) == 0 )
 							*((int *)pOutputData) = 0;
 						else
 						{
 							int string;
 
-							string = ALLOC_STRING( (char *)pInputData );
+							string = ALLOC_STRING( pInputData );
 							
 							*((int *)pOutputData) = string;
 
@@ -2089,7 +2115,7 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 						}
 					break;
 					case FIELD_EVARS:
-						entityIndex = *( int *)pInputData;
+						memcpy( &entityIndex, pInputData, sizeof(entityIndex) );
 						pent = EntityFromIndex( entityIndex );
 						if ( pent )
 							*((entvars_t **)pOutputData) = VARS(pent);
@@ -2097,7 +2123,7 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 							*((entvars_t **)pOutputData) = NULL;
 					break;
 					case FIELD_CLASSPTR:
-						entityIndex = *( int *)pInputData;
+						memcpy( &entityIndex, pInputData, sizeof(entityIndex) );
 						pent = EntityFromIndex( entityIndex );
 						if ( pent )
 							*((CBaseEntity **)pOutputData) = CBaseEntity::Instance(pent);
@@ -2105,14 +2131,14 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 							*((CBaseEntity **)pOutputData) = NULL;
 					break;
 					case FIELD_EDICT:
-						entityIndex = *( int *)pInputData;
+						memcpy( &entityIndex, pInputData, sizeof(entityIndex) );
 						pent = EntityFromIndex( entityIndex );
 						*((edict_t **)pOutputData) = pent;
 					break;
 					case FIELD_EHANDLE:
 						// Input and Output sizes are different!
 						pOutputData = (char *)pOutputData + j*(sizeof(EHANDLE) - gSizes[pTest->fieldType]);
-						entityIndex = *( int *)pInputData;
+						memcpy( &entityIndex, pInputData, sizeof(entityIndex) );
 						pent = EntityFromIndex( entityIndex );
 						if ( pent )
 							*((EHANDLE *)pOutputData) = CBaseEntity::Instance(pent);
@@ -2120,46 +2146,31 @@ int CRestore::ReadField( void *pBaseData, TYPEDESCRIPTION *pFields, int fieldCou
 							*((EHANDLE *)pOutputData) = NULL;
 					break;
 					case FIELD_ENTITY:
-						entityIndex = *( int *)pInputData;
+						memcpy( &entityIndex, pInputData, sizeof(entityIndex) );
 						pent = EntityFromIndex( entityIndex );
 						if ( pent )
 							*((EOFFSET *)pOutputData) = OFFSET(pent);
 						else
 							*((EOFFSET *)pOutputData) = 0;
 					break;
-					case FIELD_VECTOR:
-						((float *)pOutputData)[0] = ((float *)pInputData)[0];
-						((float *)pOutputData)[1] = ((float *)pInputData)[1];
-						((float *)pOutputData)[2] = ((float *)pInputData)[2];
-					break;
 					case FIELD_POSITION_VECTOR:
-						((float *)pOutputData)[0] = ((float *)pInputData)[0] + position.x;
-						((float *)pOutputData)[1] = ((float *)pInputData)[1] + position.y;
-						((float *)pOutputData)[2] = ((float *)pInputData)[2] + position.z;
-					break;
-
-					case FIELD_BOOLEAN:
-					case FIELD_INTEGER:
-						*((int *)pOutputData) = *( int *)pInputData;
-					break;
-
-					case FIELD_SHORT:
-						*((short *)pOutputData) = *( short *)pInputData;
-					break;
-
-					case FIELD_CHARACTER:
-						*((char *)pOutputData) = *( char *)pInputData;
-					break;
-
-					case FIELD_POINTER:
-						*((int *)pOutputData) = *( int *)pInputData;
-					break;
+					{
+						float coordinates[3];
+						memcpy( coordinates, pInputData, sizeof(coordinates) );
+						((float *)pOutputData)[0] = coordinates[0] + position.x;
+						((float *)pOutputData)[1] = coordinates[1] + position.y;
+						((float *)pOutputData)[2] = coordinates[2] + position.z;
+						break;
+					}
 					case FIELD_FUNCTION:
-						if ( strlen( (char *)pInputData ) == 0 )
-							*((int *)pOutputData) = 0;
-						else
-							*((int *)pOutputData) = FUNCTION_FROM_NAME( (char *)pInputData );
-					break;
+					{
+						int nameSize = size - j * gSizes[FIELD_FUNCTION];
+						uint64_t method = 0;
+						if ( nameSize == gSizes[FIELD_FUNCTION] && pInputData[3] == '\0' )
+							method = MethodPointerFromName( pInputData );
+						memcpy( pOutputData, &method, sizeof(method) );
+						break;
+					}
 
 					default:
 						ALERT( at_error, "Bad field type\n" );
@@ -2215,7 +2226,7 @@ int CRestore::ReadFields( const char *pname, void *pBaseData, TYPEDESCRIPTION *p
 	{
 		// Don't clear global fields
 		if ( !m_global || !(pFields[i].flags & FTYPEDESC_GLOBAL) )
-			memset( ((char *)pBaseData + pFields[i].fieldOffset), 0, pFields[i].fieldSize * gSizes[pFields[i].fieldType] );
+			memset( ((char *)pBaseData + pFields[i].fieldOffset), 0, pFields[i].fieldSize * SAVE_FIELD_SIZE(pFields[i].fieldType) );
 	}
 
 	for ( i = 0; i < fileCount; i++ )
@@ -2260,9 +2271,11 @@ int	CRestore::ReadInt( void )
 int CRestore::ReadNamedInt( const char *pName )
 {
 	HEADER header;
+	int value;
 
 	BufferReadHeader( &header );
-	return ((int *)header.pData)[0];
+	memcpy( &value, header.pData, sizeof(value) );
+	return value;
 }
 
 char *CRestore::ReadNamedString( const char *pName )
@@ -2270,11 +2283,7 @@ char *CRestore::ReadNamedString( const char *pName )
 	HEADER header;
 
 	BufferReadHeader( &header );
-#ifdef TOKENIZE
-	return (char *)(m_pdata->pTokens[*(short *)header.pData]);
-#else
-	return (char *)header.pData;
-#endif
+	return header.pData;
 }
 
 
