@@ -22,10 +22,15 @@
 #include "util.h"
 #include <string.h>
 
-#define DLLEXPORT __declspec( dllexport )
-
 cl_enginefunc_t gEngfuncs;
-CHud gHUD;
+CHud gHUD[MAX_LOCAL_CLIENTS];
+
+CHud *HudForClient( int localClient )
+{
+	if ( localClient < 0 || localClient >= MAX_LOCAL_CLIENTS )
+		return NULL;
+	return &gHUD[localClient];
+}
 
 
 /*
@@ -35,18 +40,7 @@ CHud gHUD;
 Called when the DLL is first loaded.
 ==========================
 */
-extern "C" 
-{
-int DLLEXPORT Initialize( cl_enginefunc_t *pEnginefuncs, int iVersion );
-int DLLEXPORT HUD_VidInit( void );
-int DLLEXPORT HUD_Init( void );
-int DLLEXPORT HUD_Redraw( float flTime, int intermission );
-int DLLEXPORT HUD_UpdateClientData( client_data_t *cdata, float flTime );
-int DLLEXPORT HUD_Reset ( void );
-}
-
-
-int DLLEXPORT Initialize( cl_enginefunc_t *pEnginefuncs, int iVersion )
+int Initialize( cl_enginefunc_t *pEnginefuncs, int iVersion )
 {
 	gEngfuncs = *pEnginefuncs;
 
@@ -73,9 +67,12 @@ so the HUD can reinitialize itself.
 ==========================
 */
 
-int DLLEXPORT HUD_VidInit( void )
+int HUD_VidInit( int localClient )
 {
-	gHUD.VidInit();
+	CHud *hud = HudForClient( localClient );
+	if ( !hud )
+		return 0;
+	hud->VidInit( localClient );
 	return 1;
 }
 
@@ -89,9 +86,12 @@ the hud variables.
 ==========================
 */
 
-int DLLEXPORT HUD_Init( void )
+int HUD_Init( int localClient )
 {
-	gHUD.Init();
+	CHud *hud = HudForClient( localClient );
+	if ( !hud )
+		return 0;
+	hud->Init( localClient );
 
 	return 1;
 }
@@ -106,9 +106,12 @@ redraw the HUD.
 ===========================
 */
 
-int DLLEXPORT HUD_Redraw( float time, int intermission )
+int HUD_Redraw( float time, int intermission, int localClient, int iDrawFlags )
 {
-	gHUD.Redraw( time, intermission );
+	CHud *hud = HudForClient( localClient );
+	if ( !hud )
+		return 0;
+	hud->Redraw( time, intermission, localClient, iDrawFlags );
 
 	return 1;
 }
@@ -127,9 +130,12 @@ returns 1 if anything has been changed, 0 otherwise.
 ==========================
 */
 
-int DLLEXPORT HUD_UpdateClientData(client_data_t *pcldata, float flTime )
+int HUD_UpdateClientData( client_data_t *pcldata, float time, int localClient )
 {
-	return gHUD.UpdateClientData(pcldata, flTime );
+	CHud *hud = HudForClient( localClient );
+	if ( !hud )
+		return 0;
+	return hud->UpdateClientData( pcldata, time, localClient );
 }
 
 /*
@@ -140,8 +146,7 @@ Called at start and end of demos to restore to "non"HUD state.
 ==========================
 */
 
-int DLLEXPORT HUD_Reset( void )
+int HUD_Reset( int localClient )
 {
-	gHUD.VidInit();
-	return 1;
+	return HUD_VidInit( localClient );
 }
