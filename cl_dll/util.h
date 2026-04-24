@@ -16,28 +16,42 @@
 // util.h
 //
 
-#include <windows.h>
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+#define FALSE 0
+#define TRUE 1
 
 #include "../engine/cvardef.h"
 
 // Macros to hook function calls into the HUD object
-#define HOOK_MESSAGE(x) gEngfuncs.pfnHookUserMsg(#x, __MsgFunc_##x );
+#define HOOK_MESSAGE(x) gEngfuncs.pfnHookUserMsg( #x, __MsgFunc_##x, localClient )
 
-#define DECLARE_MESSAGE(y, x) int __MsgFunc_##x(const char *pszName, int iSize, void *pbuf) \
-							{ \
-							return gHUD.##y.MsgFunc_##x(pszName, iSize, pbuf ); \
-							}
+#define DECLARE_MESSAGE(y, x) \
+	int __MsgFunc_##x( int localClient, const char *pszName, int iSize, void *pbuf ) \
+	{ \
+		CHud *hud = HudForClient( localClient ); \
+		return hud ? hud->y.MsgFunc_##x( localClient, pszName, iSize, pbuf ) : 0; \
+	}
 
 
-#define HOOK_COMMAND(x, y) gEngfuncs.pfnAddCommand( x, __CmdFunc_##y );
-#define DECLARE_COMMAND(y, x) void __CmdFunc_##x( void ) \
-							{ \
-								gHUD.##y.UserCmd_##x( ); \
-							}
+#define HOOK_COMMAND(x, y) gEngfuncs.pfnAddCommand( x, __CmdFunc_##y )
+#define DECLARE_COMMAND(y, x) \
+	void __CmdFunc_##x( void ) \
+	{ \
+		int localClient = atoi( gEngfuncs.pfnCmd_Argv( 1 ) ); \
+		CHud *hud = HudForClient( localClient ); \
+		if ( hud ) \
+			hud->y.UserCmd_##x( localClient ); \
+	}
 
 inline float CVAR_GET_FLOAT( const char *x ) {	return gEngfuncs.pfnGetCvarFloat( (char*)x ); }
 inline char* CVAR_GET_STRING( const char *x ) {	return gEngfuncs.pfnGetCvarString( (char*)x ); }
-inline void CVAR_CREATE( const char *cv, const char *val, const int flags ) {	gEngfuncs.pfnRegisterVariable( (char*)cv, (char*)val, flags ); }
+inline void CVAR_CREATE( const char *cv, const char *val, int flags, int localClient )
+{
+	if ( localClient == 0 )
+		gEngfuncs.pfnRegisterVariable( (char*)cv, (char*)val, flags );
+}
 
 #define SPR_Load (*gEngfuncs.pfnSPR_Load)
 #define SPR_Set (*gEngfuncs.pfnSPR_Set)
@@ -60,9 +74,9 @@ inline void CVAR_CREATE( const char *cv, const char *val, const int flags ) {	gE
 
 
 // ScreenHeight returns the height of the screen, in pixels
-#define ScreenHeight (gHUD.m_scrinfo.iHeight)
+#define ScreenHeight (gHUD[localClient].m_scrinfo.iHeight)
 // ScreenWidth returns the width of the screen, in pixels
-#define ScreenWidth (gHUD.m_scrinfo.iWidth)
+#define ScreenWidth (gHUD[localClient].m_scrinfo.iWidth)
 
 #define GetScreenInfo (*gEngfuncs.pfnGetScreenInfo)
 #define ServerCmd (*gEngfuncs.pfnServerCmd)
@@ -103,17 +117,17 @@ inline void ConsolePrint( const char *string )
 	gEngfuncs.pfnConsolePrint( string );
 }
 
-inline void CenterPrint( const char *string )
+inline void CenterPrint( const char *string, int localClient )
 {
-	gEngfuncs.pfnCenterPrint( string );
+	gEngfuncs.pfnCenterPrint( string, localClient );
 }
 
 // returns the players name of entity no.
 #define GetPlayerInfo (*gEngfuncs.pfnGetPlayerInfo)
 
 // sound functions
-inline void PlaySound( char *szSound, float vol ) { gEngfuncs.pfnPlaySoundByName( szSound, vol ); }
-inline void PlaySound( int iSound, float vol ) { gEngfuncs.pfnPlaySoundByIndex( iSound, vol ); }
+inline void PlaySound( const char *szSound, float vol, int localClient ) { gEngfuncs.pfnPlaySoundByName( szSound, vol, localClient ); }
+inline void PlaySound( int iSound, float vol, int localClient ) { gEngfuncs.pfnPlaySoundByIndex( iSound, vol, localClient ); }
 
 #define max(a, b)  (((a) > (b)) ? (a) : (b))
 #define min(a, b)  (((a) < (b)) ? (a) : (b))
@@ -127,9 +141,7 @@ void ScaleColors( int &r, int &g, int &b, int a );
 #define VectorCopy(a,b) {(b)[0]=(a)[0];(b)[1]=(a)[1];(b)[2]=(a)[2];}
 
 // disable 'possible loss of data converting float to int' warning message
-#pragma warning( disable: 4244 )
 // disable 'truncation from 'const double' to 'float' warning message
-#pragma warning( disable: 4305 )
 
 inline void UnpackRGB(int &r, int &g, int &b, unsigned long ulRGB)\
 {\
@@ -138,4 +150,5 @@ inline void UnpackRGB(int &r, int &g, int &b, unsigned long ulRGB)\
 	b = ulRGB & 0xFF;\
 }
 
-HSPRITE LoadSprite(const char *pszName);
+HSPRITE LoadSprite( const char *pszName );
+int HUD_Random( void );

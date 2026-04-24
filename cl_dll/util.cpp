@@ -18,22 +18,26 @@
 // implementation of class-less helper functions
 //
 
-#include "STDIO.H"
-#include "STDLIB.H"
-#include "MATH.H"
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
 
 #include "hud.h"
 #include "util.h"
 #include <string.h>
 
+#define HUD_RANDOM_MULTIPLIER	1103515245U
+#define HUD_RANDOM_INCREMENT	12345U
+#define HUD_RANDOM_MAX		0x7FFFFFFF
 
+unsigned int g_uiHudRandomSeed = 1;
 
-HSPRITE LoadSprite(const char *pszName)
+HSPRITE LoadSprite( const char *pszName )
 {
 	int i;
 	char sz[256]; 
 
-	if (ScreenWidth < 640)
+	if (gHUD[0].m_scrinfo.iWidth < 512)
 		i = 320;
 	else
 		i = 640;
@@ -41,5 +45,12 @@ HSPRITE LoadSprite(const char *pszName)
 	sprintf(sz, pszName, i);
 
 	return SPR_Load(sz);
+}
+
+int HUD_Random( void )
+{
+	g_uiHudRandomSeed = g_uiHudRandomSeed * HUD_RANDOM_MULTIPLIER + HUD_RANDOM_INCREMENT;
+
+	return g_uiHudRandomSeed & HUD_RANDOM_MAX;
 }
 
