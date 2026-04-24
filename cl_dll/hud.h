@@ -36,6 +36,7 @@ typedef struct rect_s
 #define DHN_DRAWZERO 1
 #define DHN_2DIGITS  2
 #define DHN_3DIGITS  4
+#define DHN_4DIGITS  8
 #define MIN_ALPHA	 100	
 
 #define		HUDELEM_ACTIVE	1
@@ -52,7 +53,17 @@ typedef struct {
 #define HUD_ACTIVE	1
 #define HUD_INTERMISSION 2
 
+#define HUD_DRAW_LEFT		(1<<0)
+#define HUD_DRAW_RIGHT		(1<<1)
+#define HUD_DRAW_CENTER		(1<<2)
+#define HUD_DRAW_TOP		(1<<3)
+#define HUD_DRAW_BOTTOM		(1<<4)
+#define HUD_DRAW_WIDE_CENTER	(1<<5)
+#define HUD_DRAW_TITLE		(1<<6)
+#define HUD_DRAW_INTERMISSION	(1<<7)
+
 #define MAX_PLAYER_NAME_LENGTH		32
+
 
 //
 //-----------------------------------------------------
@@ -63,12 +74,12 @@ public:
 	POSITION  m_pos;
 	int   m_type;
 	int	  m_iFlags; // active, moving, 
-	virtual int Init( void ) {return 0;}
-	virtual int VidInit( void ) {return 0;}
-	virtual int Draw(float flTime) {return 0;}
-	virtual void Think(void) {return;}
-	virtual void Reset(void) {return;}
-	virtual void InitHUDData( void ) {}		// called every time a server is connected to
+	virtual int Init( int localClient ) {return 0;}
+	virtual int VidInit( int localClient ) {return 0;}
+	virtual int Draw( float flTime, int localClient, int iDrawFlags ) {return 0;}
+	virtual void Think( int localClient ) {return;}
+	virtual void Reset( int localClient ) {return;}
+	virtual void InitHUDData( int localClient ) {}		// called every time a server is connected to
 
 };
 
@@ -84,40 +95,51 @@ struct HUDLIST {
 class CHudAmmo: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	void Think(void);
-	void Reset(void);
-	int DrawWList(float flTime);
-	int MsgFunc_CurWeapon(const char *pszName, int iSize, void *pbuf);
-	int MsgFunc_WeaponList(const char *pszName, int iSize, void *pbuf);
-	int MsgFunc_AmmoX(const char *pszName, int iSize, void *pbuf);
-	int MsgFunc_AmmoPickup( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_WeapPickup( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_ItemPickup( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_HideWeapon( const char *pszName, int iSize, void *pbuf );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Think( int localClient );
+	void Reset( int localClient );
+	int DrawWList( float flTime, int localClient );
+	int MsgFunc_CurWeapon( int localClient, const char *pszName, int iSize, void *pbuf);
+	int MsgFunc_WeaponList( int localClient, const char *pszName, int iSize, void *pbuf);
+	int MsgFunc_AmmoX( int localClient, const char *pszName, int iSize, void *pbuf);
+	int MsgFunc_AmmoPickup( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_WeapPickup( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_ItemPickup( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_HideWeapon( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_TankUse( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_TankAmmo( int localClient, const char *pszName, int iSize, void *pbuf );
 
-	void _cdecl UserCmd_Slot1( void );
-	void _cdecl UserCmd_Slot2( void );
-	void _cdecl UserCmd_Slot3( void );
-	void _cdecl UserCmd_Slot4( void );
-	void _cdecl UserCmd_Slot5( void );
-	void _cdecl UserCmd_Slot6( void );
-	void _cdecl UserCmd_Slot7( void );
-	void _cdecl UserCmd_Slot8( void );
-	void _cdecl UserCmd_Slot9( void );
-	void _cdecl UserCmd_Slot10( void );
-	void _cdecl UserCmd_Close( void );
-	void _cdecl UserCmd_NextWeapon( void );
-	void _cdecl UserCmd_PrevWeapon( void );
+	void UserCmd_Slot1( int localClient );
+	void UserCmd_Slot2( int localClient );
+	void UserCmd_Slot3( int localClient );
+	void UserCmd_Slot4( int localClient );
+	void UserCmd_Slot5( int localClient );
+	void UserCmd_Slot6( int localClient );
+	void UserCmd_Slot7( int localClient );
+	void UserCmd_Slot8( int localClient );
+	void UserCmd_Slot9( int localClient );
+	void UserCmd_Slot10( int localClient );
+	void UserCmd_Close( int localClient );
+	void UserCmd_NextWeapon( int localClient );
+	void UserCmd_PrevWeapon( int localClient );
+	void UserCmd_NextSlot( int localClient );
+	void UserCmd_PrevSlot( int localClient );
 
 private:
+	friend void HUD_SetReloadTime( int localClient, float flTime, float flDuration );
+	void DrawWStatus( float flTime, int localClient );
+	float m_flReloadTime;
+	float m_flReloadDuration;
 	float m_fFade;
 	RGBA  m_rgba;
 	WEAPON *m_pWeapon;
 	int	m_HUD_bucket0;
 	int m_HUD_selection;
+	byte m_bUsingTank[MAX_LOCAL_CLIENTS];
+	int m_iTankAmmo[MAX_LOCAL_CLIENTS];
+	int m_iTankAmmoCapacity[MAX_LOCAL_CLIENTS];
 
 };
 
@@ -128,13 +150,13 @@ private:
 class CHudAmmoSecondary: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	void Reset( void );
-	int Draw(float flTime);
+	int Init( int localClient );
+	int VidInit( int localClient );
+	void Reset( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
 
-	int MsgFunc_SecAmmoVal( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_SecAmmoIcon( const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_SecAmmoVal( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_SecAmmoIcon( int localClient, const char *pszName, int iSize, void *pbuf );
 
 private:
 	enum {
@@ -159,10 +181,10 @@ private:
 class CHudGeiger: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	int MsgFunc_Geiger(const char *pszName, int iSize, void *pbuf);
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_Geiger( int localClient, const char *pszName, int iSize, void *pbuf);
 	
 private:
 	int m_iGeigerRange;
@@ -175,10 +197,10 @@ private:
 class CHudTrain: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	int MsgFunc_Train(const char *pszName, int iSize, void *pbuf);
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_Train( int localClient, const char *pszName, int iSize, void *pbuf);
 
 private:
 	HSPRITE m_hSprite;
@@ -192,12 +214,12 @@ private:
 class CHudMOTD : public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw( float flTime );
-	void Reset( void );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Reset( int localClient );
 
-	int MsgFunc_MOTD( const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_MOTD( int localClient, const char *pszName, int iSize, void *pbuf );
 
 protected:
 	enum { MAX_MOTD_LENGTH = 241, };
@@ -213,14 +235,14 @@ protected:
 class CHudStatusBar : public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw( float flTime );
-	void Reset( void );
-	void ParseStatusString( int line_num );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Reset( int localClient );
+	void ParseStatusString( int line_num, int localClient );
 
-	int MsgFunc_StatusText( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_StatusValue( const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_StatusText( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_StatusValue( int localClient, const char *pszName, int iSize, void *pbuf );
 
 protected:
 	enum { 
@@ -242,17 +264,16 @@ protected:
 class CHudScoreboard: public CHudBase
 {
 public:
-	int Init( void );
-	void InitHUDData( void );
-	int VidInit( void );
-	int Draw( float flTime );
-	int DrawPlayers( int xoffset, float listslot, int nameoffset = 0, char *team = NULL ); // returns the ypos where it finishes drawing
-	void UserCmd_ShowScores( void );
-	void UserCmd_HideScores( void );
-	int MsgFunc_ScoreInfo( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_TeamInfo( const char *pszName, int iSize, void *pbuf );
-	int MsgFunc_TeamScore( const char *pszName, int iSize, void *pbuf );
-	void DeathMsg( int killer, int victim );
+	int Init( int localClient );
+	void InitHUDData( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void UserCmd_ShowScores( int localClient );
+	void UserCmd_HideScores( int localClient );
+	int MsgFunc_ScoreInfo( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_TeamInfo( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_TeamScore( int localClient, const char *pszName, int iSize, void *pbuf );
+	void DeathMsg( int killer, int victim, int localClient );
 
 	enum { 
 		MAX_PLAYERS = 64,
@@ -263,6 +284,9 @@ public:
 	struct extra_player_info_t {
 		short frags;
 		short deaths;
+		short damage;
+		short shotsFired;
+		short shotsHit;
 		char teamname[MAX_TEAM_NAME];
 	};
 
@@ -289,7 +313,10 @@ public:
 	int m_iPlayerNum;
 	int m_iShowscoresHeld;
 
-	void GetAllPlayersInfo( void );
+	void GetAllPlayersInfo( int localClient );
+
+private:
+	int DrawPlayers( int localClient, int iDrawFlags, int xpos_rel, float listslot, int nameoffset = 0, char *team = NULL );
 };
 
 //
@@ -298,11 +325,13 @@ public:
 class CHudDeathNotice : public CHudBase
 {
 public:
-	int Init( void );
+	int Init( int localClient );
+	using CHudBase::InitHUDData;
 	void InitHUDData( void );
-	int VidInit( void );
-	int Draw( float flTime );
-	int MsgFunc_DeathMsg( const char *pszName, int iSize, void *pbuf );
+	void Reset( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_DeathMsg( int localClient, const char *pszName, int iSize, void *pbuf );
 
 private:
 	int m_HUD_d_skull;  // sprite index of skull icon
@@ -314,12 +343,12 @@ private:
 class CHudMenu : public CHudBase
 {
 public:
-	int Init( void );
-	void InitHUDData( void );
-	int VidInit( void );
-	void Reset( void );
-	int Draw( float flTime );
-	int MsgFunc_ShowMenu( const char *pszName, int iSize, void *pbuf );
+	int Init( int localClient );
+	void InitHUDData( int localClient );
+	int VidInit( int localClient );
+	void Reset( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_ShowMenu( int localClient, const char *pszName, int iSize, void *pbuf );
 
 	void SelectMenuItem( int menu_item );
 
@@ -335,13 +364,15 @@ public:
 class CHudSayText : public CHudBase
 {
 public:
-	int Init( void );
-	void InitHUDData( void );
-	int VidInit( void );
-	int Draw( float flTime );
-	int MsgFunc_SayText( const char *pszName, int iSize, void *pbuf );
-	void SayTextPrint( const char *pszBuf, int iBufSize );
-	void EnsureTextFitsInOneLineAndWrapIfHaveTo( int line );
+	int Init( int localClient );
+	void InitHUDData( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_SayText( int localClient, const char *pszName, int iSize, void *pbuf );
+	void SayTextPrint( const char *pszBuf, int iBufSize, int localClient );
+
+private:
+	void EnsureTextFitsInOneLineAndWrapIfHaveTo( int line, int localClient );
 };
 
 //
@@ -350,10 +381,10 @@ public:
 class CHudBattery: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	int MsgFunc_Battery(const char *pszName,  int iSize, void *pbuf );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_Battery( int localClient, const char *pszName,  int iSize, void *pbuf );
 	
 private:
 	HSPRITE m_hSprite1;
@@ -372,12 +403,12 @@ private:
 class CHudFlashlight: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	void Reset( void );
-	int MsgFunc_Flashlight(const char *pszName,  int iSize, void *pbuf );
-	int MsgFunc_FlashBat(const char *pszName,  int iSize, void *pbuf );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Reset( int localClient );
+	int MsgFunc_Flashlight( int localClient, const char *pszName,  int iSize, void *pbuf );
+	int MsgFunc_FlashBat( int localClient, const char *pszName,  int iSize, void *pbuf );
 	
 private:
 	HSPRITE m_hSprite1;
@@ -391,6 +422,28 @@ private:
 	int	  m_fOn;
 	float m_fFade;
 	int	  m_iWidth;		// width of the battery innards
+};
+
+class CHudCrouch : public CHudBase
+{
+public:
+	int Init( int localClient );
+	int VidInit( int localClient );
+	void Reset( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_CrouchState( int localClient, const char *pszName, int iSize, void *pbuf );
+
+private:
+	HSPRITE m_hsprCrouch;
+	HSPRITE m_hsprWalk;
+	HSPRITE m_hsprRun;
+
+	wrect_t *m_prcCrouch;
+	wrect_t *m_prcWalk;
+	wrect_t *m_prcRun;
+
+	int m_iState;
+	int m_iWalkWidth;
 };
 
 //
@@ -418,14 +471,18 @@ struct message_parms_t
 //-----------------------------------------------------
 //
 
+#define MAX_LOCALISED_TEXT_LENGTH 1024
+
 class CHudTextMessage: public CHudBase
 {
 public:
-	int Init( void );
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
 	char *LocaliseTextString( const char *msg, char *dst_buffer, int buffer_size );
-	char *BufferedLocaliseTextString( const char *msg );
-	char *LookupString( const char *msg_name, int *msg_dest = NULL );
-	int MsgFunc_TextMsg(const char *pszName, int iSize, void *pbuf);
+	char *BufferedLocaliseTextString( const char *msg, char *dst_buffer );
+	const char *LookupString( const char *msg_name, int *msg_dest = NULL );
+	int MsgFunc_TextMsg( int localClient, const char *pszName, int iSize, void *pbuf);
 };
 
 //
@@ -435,27 +492,28 @@ public:
 class CHudMessage: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	int Draw(float flTime);
-	int MsgFunc_HudText(const char *pszName, int iSize, void *pbuf);
-	int MsgFunc_GameTitle(const char *pszName, int iSize, void *pbuf);
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_HudText( int localClient, const char *pszName, int iSize, void *pbuf);
+	int MsgFunc_GameTitle( int localClient, const char *pszName, int iSize, void *pbuf);
+	bool IsGameTitleActive() const { return m_gameTitleTime > 0.0f; }
 
 	float FadeBlend( float fadein, float fadeout, float hold, float localTime );
-	int	XPosition( float x, int width, int lineWidth );
-	int YPosition( float y, int height );
+	int	XPosition( float x, int width, int lineWidth, int localClient );
+	int YPosition( float y, int height, int localClient );
 
 	void MessageAdd( const char *pName, float time );
-	void MessageDrawScan( client_textmessage_t *pMessage, float time );
+	void MessageDrawScan( client_textmessage_t *pMessage, float time, int localClient );
 	void MessageScanStart( void );
-	void MessageScanNextChar( void );
-	void Reset( void );
+	void MessageScanNextChar( int localClient );
+	void Reset( int localClient );
 
 private:
+	float						m_gameTitleTime;
 	client_textmessage_t		*m_pMessages[maxHUDMessages];
 	float						m_startTime[maxHUDMessages];
 	message_parms_t				m_parms;
-	float						m_gameTitleTime;
 	client_textmessage_t		*m_pGameTitle;
 
 	int m_HUD_title_life;
@@ -470,11 +528,11 @@ private:
 class CHudStatusIcons: public CHudBase
 {
 public:
-	int Init( void );
-	int VidInit( void );
-	void Reset( void );
-	int Draw(float flTime);
-	int MsgFunc_StatusIcon(const char *pszName, int iSize, void *pbuf);
+	int Init( int localClient );
+	int VidInit( int localClient );
+	void Reset( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	int MsgFunc_StatusIcon( int localClient, const char *pszName, int iSize, void *pbuf);
 
 	enum { 
 		MAX_ICONSPRITENAME_LENGTH = MAX_SPRITE_NAME_LENGTH,
@@ -484,8 +542,8 @@ public:
 	
 	//had to make these public so CHud could access them (to enable concussion icon)
 	//could use a friend declaration instead...
-	void EnableIcon( char *pszIconName, unsigned char red, unsigned char green, unsigned char blue );
-	void DisableIcon( char *pszIconName );
+	void EnableIcon( const char *pszIconName, unsigned char red, unsigned char green, unsigned char blue, int localClient );
+	void DisableIcon( const char *pszIconName );
 
 private:
 
@@ -499,6 +557,50 @@ private:
 
 	icon_sprite_t m_IconList[MAX_ICONSPRITES];
 
+};
+
+class CHudISlave : public CHudBase
+{
+public:
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Reset( int localClient );
+	int MsgFunc_ISlaveHud( int localClient, const char *pszName, int iSize, void *pbuf );
+
+private:
+	void DrawCrosshair( int localClient );
+	void DrawCrosshairSprite( int localClient, int iSprite, int iYOffset, int r, int g, int b );
+
+	int m_iCenter;
+	int m_iCharged;
+	int m_iOuter;
+	int m_iInner;
+	int m_iState;
+
+	int m_iHealthSprite;
+	int m_iHealth;
+	int m_iReserved;
+};
+
+class CHudButton : public CHudBase
+{
+public:
+	int Init( int localClient );
+	int VidInit( int localClient );
+	int Draw( float flTime, int localClient, int iDrawFlags );
+	void Reset( int localClient );
+	int MsgFunc_ButtonHud( int localClient, const char *pszName, int iSize, void *pbuf );
+
+private:
+	void DrawSprite( int localClient, int iSprite, int x, int y );
+
+	int m_iButtons;
+	int m_rgiSprites[21];
+
+	float m_flEndTime;
+	float m_flNextFlash;
+	int m_iFlash;
 };
 
 
@@ -522,7 +624,7 @@ public:
 
 	float m_flTime;	   // the current client time
 	float m_fOldTime;  // the time at which the HUD was last redrawn
-	double m_flTimeDelta; // the difference between flTime and fOldTime
+	float m_flTimeDelta; // the difference between flTime and fOldTime
 	Vector	m_vecOrigin;
 	Vector	m_vecAngles;
 	int		m_iKeyBits;
@@ -531,11 +633,18 @@ public:
 	int		m_Teamplay;
 	int		m_iRes;
 
+private:
+	int m_iHudRed;
+	int m_iHudGreen;
+	int m_iHudBlue;
+
+public:
 	int m_iFontHeight;
+	unsigned int HudColor() const { return (m_iHudRed << 16) | (m_iHudGreen << 8) | m_iHudBlue; }
 	int DrawHudNumber(int x, int y, int iFlags, int iNumber, int r, int g, int b );
-	int DrawHudString(int x, int y, int iMaxX, char *szString, int r, int g, int b );
-	int DrawHudStringReverse( int xpos, int ypos, int iMinX, char *szString, int r, int g, int b );
-	int DrawHudNumberString( int xpos, int ypos, int iMinX, int iNumber, int r, int g, int b );
+	int DrawHudString(int x, int y, int iMaxX, char *szString, int r, int g, int b, int localClient );
+	int DrawHudStringReverse( int xpos, int ypos, int iMinX, char *szString, int r, int g, int b, int localClient );
+	int DrawHudNumberString( int xpos, int ypos, int iMinX, int iNumber, int r, int g, int b, int localClient );
 	int GetNumWidth(int iNumber, int iFlags);
 
 private:
@@ -565,6 +674,7 @@ public:
 	CHudBattery	m_Battery;
 	CHudTrain	m_Train;
 	CHudFlashlight m_Flash;
+	CHudCrouch m_Crouch;
 	CHudMessage m_Message;
 	CHudScoreboard m_Scoreboard;
 	CHudMOTD    m_MOTD;
@@ -575,24 +685,26 @@ public:
 	CHudAmmoSecondary	m_AmmoSecondary;
 	CHudTextMessage m_TextMessage;
 	CHudStatusIcons m_StatusIcons;
+	CHudISlave m_ISlave;
+	CHudButton m_Button;
 
-	void Init( void );
-	void VidInit( void );
-	void Think(void);
-	int Redraw( float flTime, int intermission );
-	int UpdateClientData( client_data_t *cdata, float time );
+	void Init( int localClient );
+	void VidInit( int localClient );
+	void Think( int localClient );
+	int Redraw( float flTime, int intermission, int localClient, int iDrawFlags );
+	int UpdateClientData( client_data_t *cdata, float time, int localClient );
 
-	CHud() : m_iSpriteCount(0), m_pHudList(NULL) {}  
 	~CHud();			// destructor, frees allocated memory
 
 	// user messages
-	int _cdecl MsgFunc_Damage(const char *pszName, int iSize, void *pbuf );
-	int _cdecl MsgFunc_GameMode(const char *pszName, int iSize, void *pbuf );
-	int _cdecl MsgFunc_Logo(const char *pszName,  int iSize, void *pbuf);
-	int _cdecl MsgFunc_ResetHUD(const char *pszName,  int iSize, void *pbuf);
-	void _cdecl MsgFunc_InitHUD( const char *pszName, int iSize, void *pbuf );
-	int _cdecl MsgFunc_SetFOV(const char *pszName,  int iSize, void *pbuf);
-	int  _cdecl MsgFunc_Concuss( const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_Damage( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_GameMode( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_HudColor( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_Logo( int localClient, const char *pszName,  int iSize, void *pbuf);
+	int MsgFunc_ResetHUD( int localClient, const char *pszName,  int iSize, void *pbuf);
+	void MsgFunc_InitHUD( int localClient, const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_SetFOV( int localClient, const char *pszName,  int iSize, void *pbuf);
+	int MsgFunc_Concuss( int localClient, const char *pszName, int iSize, void *pbuf );
 	// Screen information
 	SCREENINFO	m_scrinfo;
 
@@ -608,4 +720,5 @@ public:
 
 };
 
-extern CHud gHUD;
+extern CHud gHUD[MAX_LOCAL_CLIENTS];
+CHud *HudForClient( int localClient );
