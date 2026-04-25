@@ -22,30 +22,28 @@
 
 /// USER-DEFINED SERVER MESSAGE HANDLERS
 
-int CHud :: MsgFunc_ResetHUD(const char *pszName, int iSize, void *pbuf )
+int CHud :: MsgFunc_ResetHUD( int localClient, const char *pszName, int iSize, void *pbuf )
 {
-	ASSERT( iSize == 0 );
-
 	// clear all hud data
 	HUDLIST *pList = m_pHudList;
 
 	while ( pList )
 	{
 		if ( pList->p )
-			pList->p->Reset();
+			pList->p->Reset( localClient );
 		pList = pList->pNext;
 	}
-
-	// reset sensitivity
-	m_flMouseSensitivity = 0;
 
 	// reset concussion effect
 	m_iConcussionEffect = 0;
 
+	// reset sensitivity
+	m_flMouseSensitivity = 0;
+
 	return 1;
 }
 
-void CHud :: MsgFunc_InitHUD( const char *pszName, int iSize, void *pbuf )
+void CHud :: MsgFunc_InitHUD( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	// prepare all hud data
 	HUDLIST *pList = m_pHudList;
@@ -53,13 +51,13 @@ void CHud :: MsgFunc_InitHUD( const char *pszName, int iSize, void *pbuf )
 	while (pList)
 	{
 		if ( pList->p )
-			pList->p->InitHUDData();
+			pList->p->InitHUDData( localClient );
 		pList = pList->pNext;
 	}
 }
 
 
-int CHud :: MsgFunc_GameMode(const char *pszName, int iSize, void *pbuf )
+int CHud :: MsgFunc_GameMode( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
 	m_Teamplay = READ_BYTE();
@@ -67,8 +65,22 @@ int CHud :: MsgFunc_GameMode(const char *pszName, int iSize, void *pbuf )
 	return 1;
 }
 
+int CHud::MsgFunc_HudColor( int localClient, const char *pszName, int iSize, void *pbuf )
+{
+	if ( iSize < 3 || !pbuf )
+		return 0;
 
-int CHud :: MsgFunc_Damage(const char *pszName, int iSize, void *pbuf )
+	BEGIN_READ( pbuf, iSize );
+
+	m_iHudRed = READ_BYTE();
+	m_iHudGreen = READ_BYTE();
+	m_iHudBlue = READ_BYTE();
+
+	return 1;
+}
+
+
+int CHud :: MsgFunc_Damage( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	int		armor, blood;
 	Vector	from;
@@ -92,14 +104,16 @@ int CHud :: MsgFunc_Damage(const char *pszName, int iSize, void *pbuf )
 	return 1;
 }
 
-int CHud :: MsgFunc_Concuss( const char *pszName, int iSize, void *pbuf )
+int CHud :: MsgFunc_Concuss( int localClient, const char *pszName, int iSize, void *pbuf )
 {
+	if ( iSize < 1 || !pbuf )
+		return 0;
 	BEGIN_READ( pbuf, iSize );
 	m_iConcussionEffect = READ_BYTE();
-	if (m_iConcussionEffect)
-		this->m_StatusIcons.EnableIcon("dmg_concuss",255,160,0);
+	if ( m_iConcussionEffect )
+		m_StatusIcons.EnableIcon( "dmg_concuss", m_iHudRed, m_iHudGreen, m_iHudBlue, localClient );
 	else
-		this->m_StatusIcons.DisableIcon("dmg_concuss");
+		m_StatusIcons.DisableIcon( "dmg_concuss" );
 	return 1;
 }
 
