@@ -31,13 +31,13 @@ int grgLogoFrame[MAX_LOGO_FRAMES] =
 
 
 // Think
-void CHud::Think(void)
+void CHud::Think( int localClient )
 {
 	HUDLIST *pList = m_pHudList;
 	while (pList)
 	{
 		if (pList->p->m_iFlags & HUD_ACTIVE)
-			pList->p->Think();
+			pList->p->Think( localClient );
 		pList = pList->pNext;
 	}
 
@@ -51,7 +51,7 @@ void CHud::Think(void)
 // Redraw
 // step through the local data,  placing the appropriate graphics & text as appropriate
 // returns 1 if they've changed, 0 otherwise
-int CHud :: Redraw( float flTime, int intermission )
+int CHud :: Redraw( float flTime, int intermission, int localClient, int iDrawFlags )
 {
 	m_fOldTime = m_flTime;	// save time of previous redraw
 	m_flTime = flTime;
@@ -73,12 +73,12 @@ int CHud :: Redraw( float flTime, int intermission )
 		if ( !intermission )
 		{
 			if ((pList->p->m_iFlags & HUD_ACTIVE) && !(m_iHideHUDDisplay & HIDEHUD_ALL))
-				pList->p->Draw(flTime);
+				pList->p->Draw( flTime, localClient, iDrawFlags );
 		}
 		else
 		{  // it's an intermission,  so only draw hud elements that are set to draw during intermissions
 			if ( pList->p->m_iFlags & HUD_INTERMISSION )
-				pList->p->Draw( flTime );
+				pList->p->Draw( flTime, localClient, iDrawFlags );
 		}
 
 		pList = pList->pNext;
@@ -90,7 +90,7 @@ int CHud :: Redraw( float flTime, int intermission )
 		int x, y, i;
 
 		if (m_hsprLogo == 0)
-			m_hsprLogo = LoadSprite("sprites/%d_logo.spr");
+			m_hsprLogo = LoadSprite( "sprites/%d_logo.spz" );
 
 		SPR_Set(m_hsprLogo, 250, 250, 250 );
 		
@@ -111,17 +111,17 @@ int CHud :: Redraw( float flTime, int intermission )
 void ScaleColors( int &r, int &g, int &b, int a )
 {
 	float x = (float)a / 255;
-	r = (int)(r * x);
-	g = (int)(g * x);
-	b = (int)(b * x);
+	r = r * x;
+	g = g * x;
+	b = b * x;
 }
 
-int CHud :: DrawHudString(int xpos, int ypos, int iMaxX, char *szIt, int r, int g, int b )
+int CHud :: DrawHudString(int xpos, int ypos, int iMaxX, char *szIt, int r, int g, int b, int localClient )
 {
 	// draw the string until we hit the null character or a newline character
 	for ( ; *szIt != 0 && *szIt != '\n'; szIt++ )
 	{
-		int next = xpos + gHUD.m_scrinfo.charWidths[ *szIt ]; // variable-width fonts look cool
+		int next = xpos + gHUD[localClient].m_scrinfo.charWidths[ *szIt ]; // variable-width fonts look cool
 		if ( next > iMaxX )
 			return xpos;
 
@@ -132,26 +132,28 @@ int CHud :: DrawHudString(int xpos, int ypos, int iMaxX, char *szIt, int r, int 
 	return xpos;
 }
 
-int CHud :: DrawHudNumberString( int xpos, int ypos, int iMinX, int iNumber, int r, int g, int b )
+int CHud :: DrawHudNumberString( int xpos, int ypos, int iMinX, int iNumber, int r, int g, int b, int localClient )
 {
 	char szString[32];
 	sprintf( szString, "%d", iNumber );
-	return DrawHudStringReverse( xpos, ypos, iMinX, szString, r, g, b );
+	return DrawHudStringReverse( xpos, ypos, iMinX, szString, r, g, b, localClient );
 
 }
 
 // draws a string from right to left (right-aligned)
-int CHud :: DrawHudStringReverse( int xpos, int ypos, int iMinX, char *szString, int r, int g, int b )
+int CHud :: DrawHudStringReverse( int xpos, int ypos, int iMinX, char *szString, int r, int g, int b, int localClient )
 {
 	// find the end of the string
-	for ( char *szIt = szString; *szIt != 0; szIt++ )
-	{ // we should count the length?		
+	char *szIt;
+	for ( szIt = szString; *szIt; szIt++ )
+	{ // we should count the length?
 	}
 
 	// iterate throug the string in reverse
-	for ( szIt--;  szIt != (szString-1);  szIt-- )	
+	while ( szIt != szString )
 	{
-		int next = xpos - gHUD.m_scrinfo.charWidths[ *szIt ]; // variable-width fonts look cool
+		szIt--;
+		int next = xpos - gHUD[localClient].m_scrinfo.charWidths[ *szIt ]; // variable-width fonts look cool
 		if ( next < iMinX )
 			return xpos;
 		xpos = next;
@@ -169,15 +171,27 @@ int CHud :: DrawHudNumber( int x, int y, int iFlags, int iNumber, int r, int g, 
 	
 	if (iNumber > 0)
 	{
-		// SPR_Draw 100's
-		if (iNumber >= 100)
+		if (iNumber >= 1000)
 		{
-			 k = iNumber/100;
+			k = (iNumber % 10000) / 1000;
 			SPR_Set(GetSprite(m_HUD_number_0 + k), r, g, b );
 			SPR_DrawAdditive( 0, x, y, &GetSpriteRect(m_HUD_number_0 + k));
 			x += iWidth;
 		}
-		else if (iFlags & (DHN_3DIGITS))
+		else if (iFlags & DHN_4DIGITS)
+		{
+			x += iWidth;
+		}
+
+		// SPR_Draw 100's
+		if (iNumber >= 100)
+		{
+			k = (iNumber % 1000) / 100;
+			SPR_Set(GetSprite(m_HUD_number_0 + k), r, g, b );
+			SPR_DrawAdditive( 0, x, y, &GetSpriteRect(m_HUD_number_0 + k));
+			x += iWidth;
+		}
+		else if (iFlags & DHN_3DIGITS)
 		{
 			//SPR_DrawAdditive( 0, x, y, &rc );
 			x += iWidth;
@@ -191,7 +205,7 @@ int CHud :: DrawHudNumber( int x, int y, int iFlags, int iNumber, int r, int g, 
 			SPR_DrawAdditive( 0, x, y, &GetSpriteRect(m_HUD_number_0 + k));
 			x += iWidth;
 		}
-		else if (iFlags & (DHN_3DIGITS | DHN_2DIGITS))
+		else if (iFlags & (DHN_4DIGITS | DHN_3DIGITS | DHN_2DIGITS))
 		{
 			//SPR_DrawAdditive( 0, x, y, &rc );
 			x += iWidth;
@@ -207,21 +221,22 @@ int CHud :: DrawHudNumber( int x, int y, int iFlags, int iNumber, int r, int g, 
 	{
 		SPR_Set(GetSprite(m_HUD_number_0), r, g, b );
 
+		if (iFlags & DHN_4DIGITS)
+			x += iWidth;
+
 		// SPR_Draw 100's
-		if (iFlags & (DHN_3DIGITS))
+		if (iFlags & DHN_3DIGITS)
 		{
 			//SPR_DrawAdditive( 0, x, y, &rc );
 			x += iWidth;
 		}
-
-		if (iFlags & (DHN_3DIGITS | DHN_2DIGITS))
+		if (iFlags & (DHN_4DIGITS | DHN_3DIGITS | DHN_2DIGITS))
 		{
 			//SPR_DrawAdditive( 0, x, y, &rc );
 			x += iWidth;
 		}
 
 		// SPR_Draw ones
-		
 		SPR_DrawAdditive( 0,  x, y, &GetSpriteRect(m_HUD_number_0));
 		x += iWidth;
 	}
@@ -232,6 +247,9 @@ int CHud :: DrawHudNumber( int x, int y, int iFlags, int iNumber, int r, int g, 
 
 int CHud::GetNumWidth( int iNumber, int iFlags )
 {
+	if (iFlags & DHN_4DIGITS)
+		return 4;
+
 	if (iFlags & (DHN_3DIGITS))
 		return 3;
 
