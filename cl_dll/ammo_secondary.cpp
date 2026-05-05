@@ -27,63 +27,66 @@
 DECLARE_MESSAGE( m_AmmoSecondary, SecAmmoVal );
 DECLARE_MESSAGE( m_AmmoSecondary, SecAmmoIcon );
 
-int CHudAmmoSecondary :: Init( void )
+int CHudAmmoSecondary :: Init( int localClient )
 {
 	HOOK_MESSAGE( SecAmmoVal );
 	HOOK_MESSAGE( SecAmmoIcon );
 
-	gHUD.AddHudElem(this);
+	gHUD[localClient].AddHudElem(this);
 	m_HUD_ammoicon = 0;
 
 	for ( int i = 0; i < MAX_SEC_AMMO_VALUES; i++ )
 		m_iAmmoAmounts[i] = -1;  // -1 means don't draw this value
 
-	Reset();
+	Reset( localClient );
 
 	return 1;
 }
 
-void CHudAmmoSecondary :: Reset( void )
+void CHudAmmoSecondary :: Reset( int localClient )
 {
 	m_fFade = 0;
 }
 
-int CHudAmmoSecondary :: VidInit( void )
+int CHudAmmoSecondary :: VidInit( int localClient )
 {
 	return 1;
 }
 
-int CHudAmmoSecondary :: Draw(float flTime)
+int CHudAmmoSecondary :: Draw( float flTime, int localClient, int iDrawFlags )
 {
-	if ( (gHUD.m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL )) )
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_BOTTOM)) )
+		return 1;
+
+	if ( (gHUD[localClient].m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL )) )
 		return 1;
 
 	// draw secondary ammo icons above normal ammo readout
 	int a, x, y, r, g, b, AmmoWidth;
-	UnpackRGB( r, g, b, RGB_YELLOWISH );
+	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 	a = (int) max( MIN_ALPHA, m_fFade );
 	if (m_fFade > 0)
-		m_fFade -= (gHUD.m_flTimeDelta * 20);  // slowly lower alpha to fade out icons
+		m_fFade -= (gHUD[localClient].m_flTimeDelta * 20);  // slowly lower alpha to fade out icons
 	ScaleColors( r, g, b, a );
 
-	AmmoWidth = gHUD.GetSpriteRect(gHUD.m_HUD_number_0).right - gHUD.GetSpriteRect(gHUD.m_HUD_number_0).left;
+	AmmoWidth = gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).right - gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).left;
 
-	y = ScreenHeight - (gHUD.m_iFontHeight*4);  // this is one font height higher than the weapon ammo values
-	x = ScreenWidth - AmmoWidth;
+	y = ScreenHeight - (gHUD[localClient].m_iFontHeight*4) - 24;  // this is one font height higher than the weapon ammo values
+	x = ScreenWidth - AmmoWidth - 8;
 
 	if ( m_HUD_ammoicon )
 	{
 		// Draw the ammo icon
-		x -= (gHUD.GetSpriteRect(m_HUD_ammoicon).right - gHUD.GetSpriteRect(m_HUD_ammoicon).left);
-		y -= (gHUD.GetSpriteRect(m_HUD_ammoicon).top - gHUD.GetSpriteRect(m_HUD_ammoicon).bottom);
+		x -= (gHUD[localClient].GetSpriteRect(m_HUD_ammoicon).right - gHUD[localClient].GetSpriteRect(m_HUD_ammoicon).left);
+		y -= (gHUD[localClient].GetSpriteRect(m_HUD_ammoicon).top - gHUD[localClient].GetSpriteRect(m_HUD_ammoicon).bottom);
 
-		SPR_Set( gHUD.GetSprite(m_HUD_ammoicon), r, g, b );
-		SPR_DrawAdditive( 0, x, y, &gHUD.GetSpriteRect(m_HUD_ammoicon) );
+		SPR_Set( gHUD[localClient].GetSprite(m_HUD_ammoicon), r, g, b );
+		SPR_DrawAdditive( 0, x, y, &gHUD[localClient].GetSpriteRect(m_HUD_ammoicon) );
 	}
 	else
 	{  // move the cursor by the '0' char instead, since we don't have an icon to work with
 		x -= AmmoWidth;
-		y -= (gHUD.GetSpriteRect(gHUD.m_HUD_number_0).top - gHUD.GetSpriteRect(gHUD.m_HUD_number_0).bottom);
+		y -= (gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).top - gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).bottom);
 	}
 
 	// draw the ammo counts, in reverse order, from right to left
@@ -96,14 +99,14 @@ int CHudAmmoSecondary :: Draw(float flTime)
 		x -= (AmmoWidth / 2);
 
 		// draw the number, right-aligned
-		x -= (gHUD.GetNumWidth( m_iAmmoAmounts[i], DHN_DRAWZERO ) * AmmoWidth);
-		gHUD.DrawHudNumber( x, y, DHN_DRAWZERO, m_iAmmoAmounts[i], r, g, b );
+		x -= (gHUD[localClient].GetNumWidth( m_iAmmoAmounts[i], DHN_DRAWZERO ) * AmmoWidth);
+		gHUD[localClient].DrawHudNumber( x, y, DHN_DRAWZERO, m_iAmmoAmounts[i], r, g, b );
 
 		if ( i != 0 )
 		{
 			// draw the divider bar
 			x -= (AmmoWidth / 2);
-			FillRGBA(x, y, (AmmoWidth/10), gHUD.m_iFontHeight, r, g, b, a);
+			FillRGBA(x, y, (AmmoWidth/10), gHUD[localClient].m_iFontHeight, r, g, b, a);
 		}
 	}
 
@@ -113,10 +116,10 @@ int CHudAmmoSecondary :: Draw(float flTime)
 // Message handler for Secondary Ammo Value
 // accepts one value:
 //		string:  sprite name
-int CHudAmmoSecondary :: MsgFunc_SecAmmoIcon( const char *pszName, int iSize, void *pbuf )
+int CHudAmmoSecondary :: MsgFunc_SecAmmoIcon( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
-	m_HUD_ammoicon = gHUD.GetSpriteIndex( READ_STRING() );
+	m_HUD_ammoicon = gHUD[localClient].GetSpriteIndex( READ_STRING() );
 
 	return 1;
 }
@@ -126,7 +129,7 @@ int CHudAmmoSecondary :: MsgFunc_SecAmmoIcon( const char *pszName, int iSize, vo
 // takes two values:
 //		byte:  ammo index
 //		byte:  ammo value
-int CHudAmmoSecondary :: MsgFunc_SecAmmoVal( const char *pszName, int iSize, void *pbuf )
+int CHudAmmoSecondary :: MsgFunc_SecAmmoVal( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
 
