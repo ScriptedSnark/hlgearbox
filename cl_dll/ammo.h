@@ -48,12 +48,16 @@ struct WEAPON
 	wrect_t rcAmmo2;
 	HSPRITE hCrosshair;
 	wrect_t rcCrosshair;
+	HSPRITE hAutoaimOld;
+	wrect_t rcAutoaimOld;
 	HSPRITE hAutoaim;
 	wrect_t rcAutoaim;
 	HSPRITE hZoomedCrosshair;
 	wrect_t rcZoomedCrosshair;
 	HSPRITE hZoomedAutoaim;
 	wrect_t rcZoomedAutoaim;
+	HSPRITE hSmallCrosshair;
+	wrect_t rcSmallCrosshair;
 };
 
 typedef int AMMO;
