@@ -21,7 +21,7 @@ typedef unsigned char byte;
 static byte *gpBuf;
 static int giSize;
 static int giRead;
-static int giBadRead;
+int giBadRead;
 
 void BEGIN_READ( void *buf, int size )
 {
