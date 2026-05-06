@@ -20,20 +20,20 @@
 #include "hud.h"
 #include "util.h"
 #include "parsemsg.h"
+#include "ammohistory.h"
 
 #include <string.h>
 #include <stdio.h>
 
-#include "ammohistory.h"
-
 HistoryResource gHR;
 
-#define AMMO_PICKUP_GAP (gHR.iHistoryGap+5)
-#define AMMO_PICKUP_PICK_HEIGHT		(32 + (gHR.iHistoryGap * 2))
-#define AMMO_PICKUP_HEIGHT_MAX		(ScreenHeight - 100)
+int HISTORY_DRAW_TIME = 5;
+
+#define AMMO_PICKUP_GAP (iHistoryGap+5)
+#define AMMO_PICKUP_PICK_HEIGHT		(32 + (iHistoryGap * 2))
+#define AMMO_PICKUP_HEIGHT_MAX		(gHUD[localClient].m_scrinfo.iHeight - 132)
 
 #define MAX_ITEM_NAME	32
-int HISTORY_DRAW_TIME = 5;
 
 // keep a list of items
 struct ITEM_INFO
@@ -43,7 +43,7 @@ struct ITEM_INFO
 	wrect_t rect;
 };
 
-void HistoryResource :: AddToHistory( int iType, int iId, int iCount )
+void HistoryResource :: AddToHistory( int localClient, int iType, int iId, int iCount )
 {
 	if ( iType == HISTSLOT_AMMO && !iCount )
 		return;  // no amount, so don't add
@@ -60,10 +60,11 @@ void HistoryResource :: AddToHistory( int iType, int iId, int iCount )
 	freeslot->type = iType;
 	freeslot->iId = iId;
 	freeslot->iCount = iCount;
-	freeslot->DisplayTime = gHUD.m_flTime + HISTORY_DRAW_TIME;
+	freeslot->localClient = localClient;
+	freeslot->DisplayTime = gHUD[localClient].m_flTime + HISTORY_DRAW_TIME;
 }
 
-void HistoryResource :: AddToHistory( int iType, const char *szName, int iCount )
+void HistoryResource :: AddToHistory( int localClient, int iType, const char *szName, int iCount )
 {
 	if ( iType != HISTSLOT_ITEM )
 		return;
@@ -78,7 +79,7 @@ void HistoryResource :: AddToHistory( int iType, const char *szName, int iCount 
 
 	// I am really unhappy with all the code in this file
 
-	int i = gHUD.GetSpriteIndex( szName );
+	int i = gHUD[localClient].GetSpriteIndex( szName );
 	if ( i == -1 )
 		return;  // unknown sprite name, don't add it to history
 
@@ -87,7 +88,8 @@ void HistoryResource :: AddToHistory( int iType, const char *szName, int iCount 
 	freeslot->iCount = iCount;
 
 	HISTORY_DRAW_TIME = CVAR_GET_FLOAT( "hud_drawhistory_time" );
-	freeslot->DisplayTime = gHUD.m_flTime + HISTORY_DRAW_TIME;
+	freeslot->localClient = localClient;
+	freeslot->DisplayTime = gHUD[localClient].m_flTime + HISTORY_DRAW_TIME;
 }
 
 
@@ -105,13 +107,13 @@ void HistoryResource :: CheckClearHistory( void )
 //
 // Draw Ammo pickup history
 //
-int HistoryResource :: DrawAmmoHistory( float flTime )
+int HistoryResource :: DrawAmmoHistory( float flTime, int localClient )
 {
 	for ( int i = 0; i < MAX_HISTORY; i++ )
 	{
-		if ( rgAmmoHistory[i].type )
+		if ( rgAmmoHistory[i].type && rgAmmoHistory[i].localClient == localClient )
 		{
-			rgAmmoHistory[i].DisplayTime = min( rgAmmoHistory[i].DisplayTime, gHUD.m_flTime + HISTORY_DRAW_TIME );
+			rgAmmoHistory[i].DisplayTime = min( rgAmmoHistory[i].DisplayTime, gHUD[localClient].m_flTime + HISTORY_DRAW_TIME );
 
 			if ( rgAmmoHistory[i].DisplayTime <= flTime )
 			{  // pic drawing time has expired
@@ -121,16 +123,16 @@ int HistoryResource :: DrawAmmoHistory( float flTime )
 			else if ( rgAmmoHistory[i].type == HISTSLOT_AMMO )
 			{
 				wrect_t rcPic;
-				HSPRITE *spr = gWR.GetAmmoPicFromWeapon( rgAmmoHistory[i].iId, rcPic );
+				HSPRITE *spr = gWR[localClient].GetAmmoPicFromWeapon( rgAmmoHistory[i].iId, rcPic );
 
 				int r, g, b;
-				UnpackRGB(r,g,b, RGB_YELLOWISH);
+				UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 				float scale = (rgAmmoHistory[i].DisplayTime - flTime) * 80;
 				ScaleColors(r, g, b, min(scale, 255) );
 
 				// Draw the pic
-				int ypos = ScreenHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i));
-				int xpos = ScreenWidth - 24;
+				int ypos = gHUD[localClient].m_scrinfo.iHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i)) - 24;
+				int xpos = gHUD[localClient].m_scrinfo.iWidth - 32;
 				if ( spr && *spr )    // weapon isn't loaded yet so just don't draw the pic
 				{ // the dll has to make sure it has sent info the weapons you need
 					SPR_Set( *spr, r, g, b );
@@ -138,26 +140,26 @@ int HistoryResource :: DrawAmmoHistory( float flTime )
 				}
 
 				// Draw the number
-				gHUD.DrawHudNumberString( xpos - 10, ypos, xpos - 100, rgAmmoHistory[i].iCount, r, g, b );
+				gHUD[localClient].DrawHudNumberString( xpos - 10, ypos, xpos - 100, rgAmmoHistory[i].iCount, r, g, b, localClient );
 			}
 			else if ( rgAmmoHistory[i].type == HISTSLOT_WEAP )
 			{
-				WEAPON *weap = gWR.GetWeapon( rgAmmoHistory[i].iId );
+				WEAPON *weap = gWR[localClient].GetWeapon( rgAmmoHistory[i].iId );
 
 				if ( !weap )
 					return 1;  // we don't know about the weapon yet, so don't draw anything
 
 				int r, g, b;
-				UnpackRGB(r,g,b, RGB_YELLOWISH);
+				UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 
-				if ( !gWR.HasAmmo( weap ) )
+				if ( !gWR[localClient].HasAmmo( weap ) )
 					UnpackRGB(r,g,b, RGB_REDISH);	// if the weapon doesn't have ammo, display it as red
 
 				float scale = (rgAmmoHistory[i].DisplayTime - flTime) * 80;
 				ScaleColors(r, g, b, min(scale, 255) );
 
-				int ypos = ScreenHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i));
-				int xpos = ScreenWidth - (weap->rcInactive.right - weap->rcInactive.left);
+				int ypos = gHUD[localClient].m_scrinfo.iHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i)) - 24;
+				int xpos = gHUD[localClient].m_scrinfo.iWidth - (weap->rcInactive.right - weap->rcInactive.left) - 8;
 				SPR_Set( weap->hInactive, r, g, b );
 				SPR_DrawAdditive( 0, xpos, ypos, &weap->rcInactive );
 			}
@@ -168,16 +170,16 @@ int HistoryResource :: DrawAmmoHistory( float flTime )
 				if ( !rgAmmoHistory[i].iId )
 					continue;  // sprite not loaded
 
-				wrect_t rect = gHUD.GetSpriteRect( rgAmmoHistory[i].iId );
+				wrect_t rect = gHUD[localClient].GetSpriteRect( rgAmmoHistory[i].iId );
 
-				UnpackRGB(r,g,b, RGB_YELLOWISH);
+				UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 				float scale = (rgAmmoHistory[i].DisplayTime - flTime) * 80;
 				ScaleColors(r, g, b, min(scale, 255) );
 
-				int ypos = ScreenHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i));
-				int xpos = ScreenWidth - (rect.right - rect.left) - 10;
+				int ypos = gHUD[localClient].m_scrinfo.iHeight - (AMMO_PICKUP_PICK_HEIGHT + (AMMO_PICKUP_GAP * i)) - 24;
+				int xpos = gHUD[localClient].m_scrinfo.iWidth - (rect.right - rect.left) - 18;
 
-				SPR_Set( gHUD.GetSprite( rgAmmoHistory[i].iId ), r, g, b );
+				SPR_Set( gHUD[localClient].GetSprite( rgAmmoHistory[i].iId ), r, g, b );
 				SPR_DrawAdditive( 0, xpos, ypos, &rect );
 			}
 		}

@@ -16,6 +16,11 @@
 // ammohistory.h
 //
 
+#ifndef AMMOHISTORY_H
+#define AMMOHISTORY_H
+
+#include <string.h>
+
 // this is the max number of items in each bucket
 #define MAX_WEAPON_POSITIONS		MAX_WEAPON_SLOTS
 
@@ -46,7 +51,7 @@ public:
 ///// WEAPON /////
 	int			iOldWeaponBits;
 
-	WEAPON *GetWeapon( int iId ) { return &rgWeapons[iId]; }
+	WEAPON *GetWeapon( int iId ) { return iId >= 0 && iId < MAX_WEAPONS ? &rgWeapons[iId] : NULL; }
 	void AddWeapon( WEAPON *wp ) 
 	{ 
 		rgWeapons[ wp->iId ] = *wp;	
@@ -77,7 +82,7 @@ public:
 	void LoadWeaponSprites( WEAPON* wp );
 	void LoadAllWeaponSprites( void );
 	WEAPON* GetFirstPos( int iSlot );
-	void SelectSlot( int iSlot, int fAdvance, int iDirection );
+	void SelectSlot( int localClient, int iSlot, int fAdvance, int iDirection );
 	WEAPON* GetNextActivePos( int iSlot, int iSlotPos );
 
 	int HasAmmo( WEAPON *p );
@@ -93,10 +98,7 @@ public:
 
 };
 
-extern WeaponsResource gWR;
-
-
-#define MAX_HISTORY 12
+#define MAX_HISTORY 10
 enum {
 	HISTSLOT_EMPTY,
 	HISTSLOT_AMMO,
@@ -112,12 +114,12 @@ private:
 		float DisplayTime;  // the time at which this item should be removed from the history
 		int iCount;
 		int iId;
+		int localClient;
 	};
 
 	HIST_ITEM rgAmmoHistory[MAX_HISTORY];
 
 public:
-
 	void Init( void )
 	{
 		Reset();
@@ -131,14 +133,19 @@ public:
 	int iHistoryGap;
 	int iCurrentHistorySlot;
 
-	void AddToHistory( int iType, int iId, int iCount = 0 );
-	void AddToHistory( int iType, const char *szName, int iCount = 0 );
+	void AddToHistory( int localClient, int iType, int iId, int iCount = 0 );
+	void AddToHistory( int localClient, int iType, const char *szName, int iCount = 0 );
 
 	void CheckClearHistory( void );
-	int DrawAmmoHistory( float flTime );
+	int DrawAmmoHistory( float flTime, int localClient );
 };
 
+extern WeaponsResource gWR[];
+extern WEAPON *gpActiveSel[];
+extern WEAPON *gpLastSel[];
 extern HistoryResource gHR;
+
+#endif
 
 
 
