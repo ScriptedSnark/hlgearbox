@@ -74,7 +74,7 @@
 #define DMG_WALLPIERCING	(1 << 29)	// Blast Damages ents through walls
 
 #define DMG_CALTROP				(1<<30)
-#define DMG_HALLUC				(1<<31)
+#define DMG_HALLUC				(1u<<31)
 
 // TF Healing Additions for TakeHealth
 #define DMG_IGNORE_MAXHEALTH	DMG_IGNITE
@@ -101,12 +101,12 @@ typedef struct
 class CHudHealth: public CHudBase
 {
 public:
-	virtual int Init( void );
-	virtual int VidInit( void );
-	virtual int Draw(float fTime);
-	virtual void Reset( void );
-	int MsgFunc_Health(const char *pszName,  int iSize, void *pbuf);
-	int MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf);
+	virtual int Init( int localClient );
+	virtual int VidInit( int localClient );
+	virtual int Draw( float fTime, int localClient, int iDrawFlags );
+	virtual void Reset( int localClient );
+	int MsgFunc_Health( int localClient, const char *pszName,  int iSize, void *pbuf);
+	int MsgFunc_Damage( int localClient, const char *pszName,  int iSize, void *pbuf);
 	int m_iHealth;
 	int m_HUD_dmg_bio;
 	int m_HUD_cross;
@@ -116,12 +116,12 @@ private:
 	HSPRITE m_hDamage;
 	
 	DAMAGE_IMAGE m_dmg[NUM_DMG_TYPES];
-	int	m_bitsDamage;
+	unsigned int m_bitsDamage;
 	float m_fFade;
-	void GetPainColor( int &r, int &g, int &b );
-	int DrawPain(float fTime);
-	int DrawDamage(float fTime);
+	void GetPainColor( int &r, int &g, int &b, int localClient );
+	int DrawPain( float fTime, int localClient );
+	int DrawDamage( float fTime, int localClient );
 	float m_fAttackFront, m_fAttackRear, m_fAttackLeft, m_fAttackRight;
-	void CalcDamageDirection(vec3_t vecFrom);
-	void UpdateTiles(float fTime, long bits);
+	void CalcDamageDirection( vec3_t vecFrom, int localClient );
+	void UpdateTiles( float fTime, unsigned int bits, int localClient );
 };	

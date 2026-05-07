@@ -18,25 +18,25 @@
 // implementation of CHudHealth class
 //
 
-#include "STDIO.H"
-#include "STDLIB.H"
-#include "MATH.H"
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
 
 #include "hud.h"
 #include "util.h"
 #include "parsemsg.h"
+#include "../engine/host.h"
+#include "../engine/render.h"
 #include <string.h>
 
 
 DECLARE_MESSAGE(m_Health, Health )
 DECLARE_MESSAGE(m_Health, Damage )
 
-#define PAIN_NAME "sprites/%d_pain.spr"
-#define DAMAGE_NAME "sprites/%d_dmg.spr"
-
+#define PAIN_NAME "sprites/%d_pain.spz"
 int giDmgHeight, giDmgWidth;
 
-int giDmgFlags[NUM_DMG_TYPES] = 
+unsigned int giDmgFlags[NUM_DMG_TYPES] =
 {
 	DMG_POISON,
 	DMG_ACID,
@@ -52,7 +52,7 @@ int giDmgFlags[NUM_DMG_TYPES] =
 	DMG_HALLUC
 };
 
-int CHudHealth::Init(void)
+int CHudHealth::Init( int localClient )
 {
 	HOOK_MESSAGE(Health);
 	HOOK_MESSAGE(Damage);
@@ -67,11 +67,11 @@ int CHudHealth::Init(void)
 	memset(m_dmg, 0, sizeof(DAMAGE_IMAGE) * NUM_DMG_TYPES);
 
 
-	gHUD.AddHudElem(this);
+	gHUD[localClient].AddHudElem(this);
 	return 1;
 }
 
-void CHudHealth::Reset( void )
+void CHudHealth::Reset( int localClient )
 {
 	// make sure the pain compass is cleared when the player respawns
 	m_fAttackFront = m_fAttackRear = m_fAttackRight = m_fAttackLeft = 0;
@@ -85,21 +85,24 @@ void CHudHealth::Reset( void )
 	}
 }
 
-int CHudHealth::VidInit(void)
+int CHudHealth::VidInit( int localClient )
 {
 	m_hSprite = 0;
 
-	m_HUD_dmg_bio = gHUD.GetSpriteIndex( "dmg_bio" ) + 1;
-	m_HUD_cross = gHUD.GetSpriteIndex( "cross" );
+	m_HUD_dmg_bio = gHUD[localClient].GetSpriteIndex( "dmg_bio" ) + 1;
+	m_HUD_cross = gHUD[localClient].GetSpriteIndex( "cross" );
 
-	giDmgHeight = gHUD.GetSpriteRect(m_HUD_dmg_bio).right - gHUD.GetSpriteRect(m_HUD_dmg_bio).left;
-	giDmgWidth = gHUD.GetSpriteRect(m_HUD_dmg_bio).bottom - gHUD.GetSpriteRect(m_HUD_dmg_bio).top;
+	giDmgHeight = gHUD[localClient].GetSpriteRect(m_HUD_dmg_bio).right - gHUD[localClient].GetSpriteRect(m_HUD_dmg_bio).left;
+	giDmgWidth = gHUD[localClient].GetSpriteRect(m_HUD_dmg_bio).bottom - gHUD[localClient].GetSpriteRect(m_HUD_dmg_bio).top;
 	return 1;
 }
 
-int CHudHealth:: MsgFunc_Health(const char *pszName,  int iSize, void *pbuf )
+int CHudHealth:: MsgFunc_Health( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
 	// TODO: update local health data
+	if ( iSize < 1 || !pbuf )
+		return 0;
+
 	BEGIN_READ( pbuf, iSize );
 	int x = READ_BYTE();
 
@@ -116,24 +119,27 @@ int CHudHealth:: MsgFunc_Health(const char *pszName,  int iSize, void *pbuf )
 }
 
 
-int CHudHealth:: MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf )
+int CHudHealth:: MsgFunc_Damage( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
+	if ( iSize < 12 || !pbuf )
+		return 0;
+
 	BEGIN_READ( pbuf, iSize );
 
 	int armor = READ_BYTE();	// armor
 	int damageTaken = READ_BYTE();	// health
-	long bitsDamage = READ_LONG(); // damage bits
+	unsigned int bitsDamage = READ_LONG(); // damage bits
 
 	vec3_t vecFrom;
 
 	for ( int i = 0 ; i < 3 ; i++)
 		vecFrom[i] = READ_COORD();
 
-	UpdateTiles(gHUD.m_flTime, bitsDamage);
+	UpdateTiles( gHUD[localClient].m_flTime, bitsDamage, localClient );
 
 	// Actually took damage?
 	if ( damageTaken > 0 || armor > 0 )
-		CalcDamageDirection(vecFrom);
+		CalcDamageDirection( vecFrom, localClient );
 
 	return 1;
 }
@@ -141,22 +147,11 @@ int CHudHealth:: MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf )
 
 // Returns back a color from the
 // Green <-> Yellow <-> Red ramp
-void CHudHealth::GetPainColor( int &r, int &g, int &b )
+void CHudHealth::GetPainColor( int &r, int &g, int &b, int localClient )
 {
-	int iHealth = m_iHealth;
-
-	if (iHealth > 25)
-		iHealth -= 25;
-	else if ( iHealth < 0 )
-		iHealth = 0;
-#if 0
-	g = iHealth * 255 / 100;
-	r = 255 - g;
-	b = 0;
-#else
 	if (m_iHealth > 25)
 	{
-		UnpackRGB(r,g,b, RGB_YELLOWISH);
+		UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 	}
 	else
 	{
@@ -164,77 +159,76 @@ void CHudHealth::GetPainColor( int &r, int &g, int &b )
 		g = 0;
 		b = 0;
 	}
-#endif 
 }
 
-int CHudHealth::Draw(float flTime)
+int CHudHealth::Draw( float flTime, int localClient, int iDrawFlags )
 {
 	int r, g, b;
-	int a = 0, x, y;
+	int a, x, y;
 	int HealthWidth;
 
 //	if (m_iHealth <= 0)
 //		return 1;
 
-	if ( gHUD.m_iHideHUDDisplay & HIDEHUD_HEALTH )
+	if ( (gHUD[localClient].m_iHideHUDDisplay & HIDEHUD_HEALTH) || gHUD[0].m_Message.IsGameTitleActive() )
 		return 1;
 
 	if ( !m_hSprite )
-		m_hSprite = LoadSprite(PAIN_NAME);
+		m_hSprite = LoadSprite( PAIN_NAME );
 	
 	// Has health changed? Flash the health #
-	if (m_fFade)
-	{
-		m_fFade -= (gHUD.m_flTimeDelta * 20);
-		if (m_fFade <= 0)
-		{
-			a = MIN_ALPHA;
-			m_fFade = 0;
-		}
-
-		// Fade the health number back to dim
-
-		a = MIN_ALPHA +  (m_fFade/FADE_TIME) * 128;
-
-	}
-	else
-		a = MIN_ALPHA;
+	if ( m_fFade )
+		m_fFade = max(0, m_fFade - gHUD[localClient].m_flTimeDelta * 20);
+	// Fade the health number back to dim
+	a = MIN_ALPHA +  (m_fFade/FADE_TIME) * 128;
 
 	// If health is getting low, make it bright red
 	if (m_iHealth <= 15)
 		a = 255;
 		
-	GetPainColor( r, g, b );
+	GetPainColor( r, g, b, localClient );
 	ScaleColors(r, g, b, a );
 
 	// Only draw health if we have the suit.
-	if (gHUD.m_iWeaponBits & (1<<(WEAPON_SUIT)))
+	if ( (iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_BOTTOM)) && (gHUD[localClient].m_iWeaponBits & (1 << WEAPON_SUIT)) )
 	{
-		HealthWidth = gHUD.GetSpriteRect(gHUD.m_HUD_number_0).right - gHUD.GetSpriteRect(gHUD.m_HUD_number_0).left;
-		int CrossWidth = gHUD.GetSpriteRect(m_HUD_cross).right - gHUD.GetSpriteRect(m_HUD_cross).left;
+		HealthWidth = gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).right - gHUD[localClient].GetSpriteRect(gHUD[localClient].m_HUD_number_0).left;
+		int CrossWidth = gHUD[localClient].GetSpriteRect(m_HUD_cross).right - gHUD[localClient].GetSpriteRect(m_HUD_cross).left;
 
-		y = ScreenHeight - gHUD.m_iFontHeight - gHUD.m_iFontHeight / 2;
-		x = CrossWidth /2;
+		y = ScreenHeight - gHUD[localClient].m_iFontHeight - gHUD[localClient].m_iFontHeight / 2 - 24;
+		int iInset = 8;
+		if ( host_numclients >= 2 )
+		{
+			if ( r_widescreen )
+				iInset = 28;
+			else
+				iInset += ScreenWidth / 4;
+		}
+		x = CrossWidth / 2 + iInset;
 
-		SPR_Set(gHUD.GetSprite(m_HUD_cross), r, g, b);
-		SPR_DrawAdditive(0, x, y, &gHUD.GetSpriteRect(m_HUD_cross));
+		SPR_Set(gHUD[localClient].GetSprite(m_HUD_cross), r, g, b);
+		SPR_DrawAdditive(0, x, y, &gHUD[localClient].GetSpriteRect(m_HUD_cross));
 
-		x = CrossWidth + HealthWidth / 2;
+		x = CrossWidth + HealthWidth / 2 + iInset;
 
-		x = gHUD.DrawHudNumber(x, y, DHN_3DIGITS | DHN_DRAWZERO, m_iHealth, r, g, b);
+		x = gHUD[localClient].DrawHudNumber(x, y, DHN_3DIGITS | DHN_DRAWZERO, m_iHealth, r, g, b);
 
 		x += HealthWidth/2;
 
-		int iHeight = gHUD.m_iFontHeight;
+		int iHeight = gHUD[localClient].m_iFontHeight;
 		int iWidth = HealthWidth/10;
-		FillRGBA(x, y, iWidth, iHeight, 255, 160, 0, a);
+		UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
+		FillRGBA(x, y, iWidth, iHeight, r, g, b, a);
 	}
 
-	DrawDamage(flTime);
-	return DrawPain(flTime);
+	if ( iDrawFlags & (HUD_DRAW_LEFT | HUD_DRAW_WIDE_CENTER) )
+		DrawDamage( flTime, localClient );
+	if ( iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER) )
+		return DrawPain( flTime, localClient );
+	return 1;
 }
 
-void CHudHealth::CalcDamageDirection(vec3_t vecFrom)
+void CHudHealth::CalcDamageDirection( vec3_t vecFrom, int localClient )
 {
 	vec3_t	forward, right, up;
 	float	side, front;
@@ -247,15 +241,18 @@ void CHudHealth::CalcDamageDirection(vec3_t vecFrom)
 	}
 
 
-	memcpy(vecOrigin, gHUD.m_vecOrigin, sizeof(vec3_t));
-	memcpy(vecAngles, gHUD.m_vecAngles, sizeof(vec3_t));
+	memcpy(vecOrigin, gHUD[localClient].m_vecOrigin, sizeof(vec3_t));
+	memcpy(vecAngles, gHUD[localClient].m_vecAngles, sizeof(vec3_t));
 
 
 	VectorSubtract (vecFrom, vecOrigin, vecFrom);
 
 	float flDistToTarget = vecFrom.Length();
 
-	vecFrom = vecFrom.Normalize();
+	if ( flDistToTarget == 0 )
+		vecFrom = Vector(0,0,1);
+	else
+		vecFrom = vecFrom * (1 / flDistToTarget);
 	AngleVectors (vecAngles, forward, right, up);
 
 	front = DotProduct (vecFrom, right);
@@ -293,7 +290,7 @@ void CHudHealth::CalcDamageDirection(vec3_t vecFrom)
 	}
 }
 
-int CHudHealth::DrawPain(float flTime)
+int CHudHealth::DrawPain( float flTime, int localClient )
 {
 	if (!(m_fAttackFront || m_fAttackRear || m_fAttackLeft || m_fAttackRight))
 		return 1;
@@ -304,12 +301,12 @@ int CHudHealth::DrawPain(float flTime)
 	// TODO:  get the shift value of the health
 	a = 255;	// max brightness until then
 
-	float fFade = gHUD.m_flTimeDelta * 2;
+	float fFade = gHUD[localClient].m_flTimeDelta * 2;
 	
 	// SPR_Draw top
 	if (m_fAttackFront > 0.4)
 	{
-		GetPainColor(r,g,b);
+		GetPainColor( r, g, b, localClient );
 		shade = a * max( m_fAttackFront, 0.5 );
 		ScaleColors(r, g, b, shade);
 		SPR_Set(m_hSprite, r, g, b );
@@ -323,7 +320,7 @@ int CHudHealth::DrawPain(float flTime)
 
 	if (m_fAttackRight > 0.4)
 	{
-		GetPainColor(r,g,b);
+		GetPainColor( r, g, b, localClient );
 		shade = a * max( m_fAttackRight, 0.5 );
 		ScaleColors(r, g, b, shade);
 		SPR_Set(m_hSprite, r, g, b );
@@ -337,7 +334,7 @@ int CHudHealth::DrawPain(float flTime)
 
 	if (m_fAttackRear > 0.4)
 	{
-		GetPainColor(r,g,b);
+		GetPainColor( r, g, b, localClient );
 		shade = a * max( m_fAttackRear, 0.5 );
 		ScaleColors(r, g, b, shade);
 		SPR_Set(m_hSprite, r, g, b );
@@ -351,7 +348,7 @@ int CHudHealth::DrawPain(float flTime)
 
 	if (m_fAttackLeft > 0.4)
 	{
-		GetPainColor(r,g,b);
+		GetPainColor( r, g, b, localClient );
 		shade = a * max( m_fAttackLeft, 0.5 );
 		ScaleColors(r, g, b, shade);
 		SPR_Set(m_hSprite, r, g, b );
@@ -367,7 +364,7 @@ int CHudHealth::DrawPain(float flTime)
 	return 1;
 }
 
-int CHudHealth::DrawDamage(float flTime)
+int CHudHealth::DrawDamage( float flTime, int localClient )
 {
 	int r, g, b, a;
 	DAMAGE_IMAGE *pdmg;
@@ -375,7 +372,7 @@ int CHudHealth::DrawDamage(float flTime)
 	if (!m_bitsDamage)
 		return 1;
 
-	UnpackRGB(r,g,b, RGB_YELLOWISH);
+	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 	
 	a = (int)( fabs(sin(flTime*2)) * 256.0);
 
@@ -387,14 +384,14 @@ int CHudHealth::DrawDamage(float flTime)
 		if (m_bitsDamage & giDmgFlags[i])
 		{
 			pdmg = &m_dmg[i];
-			SPR_Set(gHUD.GetSprite(m_HUD_dmg_bio + i), r, g, b );
-			SPR_DrawAdditive(0, pdmg->x, pdmg->y, &gHUD.GetSpriteRect(m_HUD_dmg_bio + i));
+			SPR_Set(gHUD[localClient].GetSprite(m_HUD_dmg_bio + i), r, g, b );
+			SPR_DrawAdditive(0, pdmg->x, pdmg->y, &gHUD[localClient].GetSpriteRect(m_HUD_dmg_bio + i));
 		}
 	}
 
 
 	// check for bits that should be expired
-	for ( i = 0; i < NUM_DMG_TYPES; i++ )
+	for ( int i = 0; i < NUM_DMG_TYPES; i++ )
 	{
 		DAMAGE_IMAGE *pdmg = &m_dmg[i];
 
@@ -428,12 +425,12 @@ int CHudHealth::DrawDamage(float flTime)
 }
  
 
-void CHudHealth::UpdateTiles(float flTime, long bitsDamage)
+void CHudHealth::UpdateTiles( float flTime, unsigned int bitsDamage, int localClient )
 {	
 	DAMAGE_IMAGE *pdmg;
 
 	// Which types are new?
-	long bitsOn = ~m_bitsDamage & bitsDamage;
+	unsigned int bitsOn = ~m_bitsDamage & bitsDamage;
 	
 	for (int i = 0; i < NUM_DMG_TYPES; i++)
 	{
@@ -451,8 +448,8 @@ void CHudHealth::UpdateTiles(float flTime, long bitsDamage)
 		if (bitsOn & giDmgFlags[i])
 		{
 			// put this one at the bottom
-			pdmg->x = giDmgWidth/8;
-			pdmg->y = ScreenHeight - giDmgHeight * 2;
+			pdmg->x = giDmgWidth / 8 + 8;
+			pdmg->y = ScreenHeight - giDmgHeight * 2 - 24;
 			pdmg->fExpire=flTime + DMG_IMAGE_LIFE;
 			
 			// move everyone else up
