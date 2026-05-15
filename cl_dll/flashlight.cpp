@@ -32,7 +32,7 @@ DECLARE_MESSAGE(m_Flash, Flashlight)
 
 #define BAT_NAME "sprites/%d_Flashlight.spr"
 
-int CHudFlashlight::Init(void)
+int CHudFlashlight::Init( int localClient )
 {
 	m_fFade = 0;
 	m_fOn = 0;
@@ -42,35 +42,35 @@ int CHudFlashlight::Init(void)
 
 	m_iFlags |= HUD_ACTIVE;
 
-	gHUD.AddHudElem(this);
+	gHUD[localClient].AddHudElem(this);
 
 	return 1;
 };
 
-void CHudFlashlight::Reset(void)
+void CHudFlashlight::Reset( int localClient )
 {
 	m_fFade = 0;
 	m_fOn = 0;
 }
 
-int CHudFlashlight::VidInit(void)
+int CHudFlashlight::VidInit( int localClient )
 {
-	int HUD_flash_empty = gHUD.GetSpriteIndex( "flash_empty" );
-	int HUD_flash_full = gHUD.GetSpriteIndex( "flash_full" );
-	int HUD_flash_beam = gHUD.GetSpriteIndex( "flash_beam" );
+	int HUD_flash_empty = gHUD[localClient].GetSpriteIndex( "flash_empty" );
+	int HUD_flash_full = gHUD[localClient].GetSpriteIndex( "flash_full" );
+	int HUD_flash_beam = gHUD[localClient].GetSpriteIndex( "flash_beam" );
 
-	m_hSprite1 = gHUD.GetSprite(HUD_flash_empty);
-	m_hSprite2 = gHUD.GetSprite(HUD_flash_full);
-	m_hBeam = gHUD.GetSprite(HUD_flash_beam);
-	m_prc1 = &gHUD.GetSpriteRect(HUD_flash_empty);
-	m_prc2 = &gHUD.GetSpriteRect(HUD_flash_full);
-	m_prcBeam = &gHUD.GetSpriteRect(HUD_flash_beam);
+	m_hSprite1 = gHUD[localClient].GetSprite(HUD_flash_empty);
+	m_hSprite2 = gHUD[localClient].GetSprite(HUD_flash_full);
+	m_hBeam = gHUD[localClient].GetSprite(HUD_flash_beam);
+	m_prc1 = &gHUD[localClient].GetSpriteRect(HUD_flash_empty);
+	m_prc2 = &gHUD[localClient].GetSpriteRect(HUD_flash_full);
+	m_prcBeam = &gHUD[localClient].GetSpriteRect(HUD_flash_beam);
 	m_iWidth = m_prc2->right - m_prc2->left;
 
 	return 1;
 };
 
-int CHudFlashlight:: MsgFunc_FlashBat(const char *pszName,  int iSize, void *pbuf )
+int CHudFlashlight:: MsgFunc_FlashBat( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
 
 	
@@ -82,7 +82,7 @@ int CHudFlashlight:: MsgFunc_FlashBat(const char *pszName,  int iSize, void *pbu
 	return 1;
 }
 
-int CHudFlashlight:: MsgFunc_Flashlight(const char *pszName,  int iSize, void *pbuf )
+int CHudFlashlight:: MsgFunc_Flashlight( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
 
 	BEGIN_READ( pbuf, iSize );
@@ -94,15 +94,18 @@ int CHudFlashlight:: MsgFunc_Flashlight(const char *pszName,  int iSize, void *p
 	return 1;
 }
 
-int CHudFlashlight::Draw(float flTime)
+int CHudFlashlight::Draw( float flTime, int localClient, int iDrawFlags )
 {
-	if ( gHUD.m_iHideHUDDisplay & ( HIDEHUD_FLASHLIGHT | HIDEHUD_ALL ) )
+	if ( !(iDrawFlags & (HUD_DRAW_RIGHT | HUD_DRAW_TOP)) )
+		return 1;
+
+	if ( gHUD[localClient].m_iHideHUDDisplay & ( HIDEHUD_FLASHLIGHT | HIDEHUD_ALL | HIDEHUD_WEAPON_SELECTION ) )
 		return 1;
 
 	int r, g, b, x, y, a;
 	wrect_t rc;
 
-	if (!(gHUD.m_iWeaponBits & (1<<(WEAPON_SUIT)) ))
+	if (!(gHUD[localClient].m_iWeaponBits & (1<<(WEAPON_SUIT)) ))
 		return 1;
 
 	if (m_fOn)
@@ -113,12 +116,12 @@ int CHudFlashlight::Draw(float flTime)
 	if (m_flBat < 0.20)
 		UnpackRGB(r,g,b, RGB_REDISH);
 	else
-		UnpackRGB(r,g,b, RGB_YELLOWISH);
+		UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 
 	ScaleColors(r, g, b, a);
 
-	y = (m_prc1->bottom - m_prc2->top)/2;
-	x = ScreenWidth - m_iWidth - m_iWidth/2 ;
+	y = (m_prc1->bottom - m_prc2->top) / 2 + 24;
+	x = ScreenWidth - m_iWidth - m_iWidth / 2 - 8;
 
 	// Draw the flashlight casing
 	SPR_Set(m_hSprite1, r, g, b );
@@ -126,14 +129,14 @@ int CHudFlashlight::Draw(float flTime)
 
 	if ( m_fOn )
 	{  // draw the flashlight beam
-		x = ScreenWidth - m_iWidth/2;
+		x = ScreenWidth - m_iWidth / 2 - 8;
 
 		SPR_Set( m_hBeam, r, g, b );
 		SPR_DrawAdditive( 0, x, y, m_prcBeam );
 	}
 
 	// draw the flashlight energy level
-	x = ScreenWidth - m_iWidth - m_iWidth/2 ;
+	x = ScreenWidth - m_iWidth - m_iWidth / 2 - 8;
 	int iOffset = m_iWidth * (1.0 - m_flBat);
 	if (iOffset < m_iWidth)
 	{
