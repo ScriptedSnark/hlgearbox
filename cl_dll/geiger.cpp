@@ -21,34 +21,34 @@
 #include "hud.h"
 #include "util.h"
 #include <string.h>
-#include <time.h>
+#include <stdlib.h>
 #include <stdio.h>
 
 #include "parsemsg.h"
 
 DECLARE_MESSAGE(m_Geiger, Geiger )
 
-int CHudGeiger::Init(void)
+int CHudGeiger::Init( int localClient )
 {
 	HOOK_MESSAGE( Geiger );
 
 	m_iGeigerRange = 0;
 	m_iFlags = 0;
 
-	gHUD.AddHudElem(this);
-
-	srand( (unsigned)time( NULL ) );
+	gHUD[localClient].AddHudElem(this);
 
 	return 1;
 };
 
-int CHudGeiger::VidInit(void)
+int CHudGeiger::VidInit( int localClient )
 {
 	return 1;
 };
 
-int CHudGeiger::MsgFunc_Geiger(const char *pszName,  int iSize, void *pbuf)
+int CHudGeiger::MsgFunc_Geiger( int localClient, const char *pszName,  int iSize, void *pbuf)
 {
+	if ( iSize < 1 || !pbuf )
+		return 0;
 
 	BEGIN_READ( pbuf, iSize );
 
@@ -61,8 +61,11 @@ int CHudGeiger::MsgFunc_Geiger(const char *pszName,  int iSize, void *pbuf)
 	return 1;
 }
 
-int CHudGeiger::Draw (float flTime)
+int CHudGeiger::Draw( float flTime, int localClient, int iDrawFlags )
 {
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER)) )
+		return 1;
+
 	int pct;
 	float flvol;
 	int rg[3];
@@ -74,6 +77,8 @@ int CHudGeiger::Draw (float flTime)
 		if (m_iGeigerRange > 800)
 		{
 			pct = 0;			//Con_Printf ( "range > 800\n");
+			flvol = 0;
+			i = 0;
 		}
 		else if (m_iGeigerRange > 600)
 		{
@@ -163,19 +168,19 @@ int CHudGeiger::Draw (float flTime)
 			i = 2;
 		}
 
-		flvol = (flvol * ((rand() & 127)) / 255) + 0.25; // UTIL_RandomFloat(0.25, 0.5);
+		flvol = (flvol * ((HUD_Random() & 127)) / 255) + 0.25; // UTIL_RandomFloat(0.25, 0.5);
 
-		if ((rand() & 127) < pct || (rand() & 127) < pct)
+		if ((HUD_Random() & 127) < pct || (HUD_Random() & 127) < pct)
 		{
 			//S_StartDynamicSound (-1, 0, rgsfx[rand() % i], r_origin, flvol, 1.0, 0, 100);	
 			char sz[256];
 			
-			int j = rand() & 1;
+			int j = HUD_Random() & 1;
 			if (i > 2)
-				j += rand() & 1;
+				j += HUD_Random() & 1;
 
 			sprintf(sz, "player/geiger%d.wav", j + 1);
-			PlaySound(sz, flvol);
+			gEngfuncs.pfnPlaySoundByNameSecondary( sz, flvol, localClient );
 			
 		}
 	}
