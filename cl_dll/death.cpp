@@ -25,30 +25,30 @@
 
 DECLARE_MESSAGE( m_DeathNotice, DeathMsg );
 
-struct DeathNoticeItem {
+struct DeathNoticeItem
+{
 	char szKiller[MAX_PLAYER_NAME_LENGTH];
 	char szVictim[MAX_PLAYER_NAME_LENGTH];
 	int iId;	// the index number of the associated sprite
 	int iSuicide;
 	int iTeamKill;
 	float flDisplayTime;
+	int localClient;
 };
 
 #define MAX_DEATHNOTICES	4
-static int DEATHNOTICE_DISPLAY_TIME = 6;
+#define DEATHNOTICE_TOP		44
 
-#define DEATHNOTICE_TOP		20
+int DEATHNOTICE_DISPLAY_TIME = 6;
+DeathNoticeItem rgDeathNoticeList[MAX_LOCAL_CLIENTS][MAX_DEATHNOTICES + 1];
 
-DeathNoticeItem rgDeathNoticeList[ MAX_DEATHNOTICES + 1 ];
-
-
-int CHudDeathNotice :: Init( void )
+int CHudDeathNotice :: Init( int localClient )
 {
-	gHUD.AddHudElem( this );
+	gHUD[localClient].AddHudElem( this );
 
 	HOOK_MESSAGE( DeathMsg );
 
-	CVAR_CREATE( "hud_deathnotice_time", "6", 0 );
+	CVAR_CREATE( "hud_deathnotice_time", "6", 0, localClient );
 
 	return 1;
 }
@@ -60,123 +60,148 @@ void CHudDeathNotice :: InitHUDData( void )
 }
 
 
-int CHudDeathNotice :: VidInit( void )
+void CHudDeathNotice :: Reset( int localClient )
 {
-	m_HUD_d_skull = gHUD.GetSpriteIndex( "d_skull" );
+	memset( rgDeathNoticeList, 0, sizeof(rgDeathNoticeList) );
+}
+
+
+int CHudDeathNotice :: VidInit( int localClient )
+{
+	m_HUD_d_skull = gHUD[localClient].GetSpriteIndex( "d_skull" );
 
 	return 1;
 }
 
-int CHudDeathNotice :: Draw( float flTime )
+int CHudDeathNotice :: Draw( float flTime, int localClient, int iDrawFlags )
 {
+	if ( !(iDrawFlags & HUD_DRAW_RIGHT) )
+		return 1;
+
+	DeathNoticeItem *pNotices = rgDeathNoticeList[localClient];
 	int x, y, r, g, b;
 
 	for ( int i = 0; i < MAX_DEATHNOTICES; i++ )
 	{
-		if ( rgDeathNoticeList[i].iId == 0 )
+		DeathNoticeItem &notice = pNotices[i];
+		if ( notice.iId == 0 )
 			break;  // we've gone through them all
 
-		if ( rgDeathNoticeList[i].flDisplayTime < flTime )
+		if ( notice.localClient != localClient )
+			continue;
+
+		if ( notice.flDisplayTime < flTime )
 		{ // display time has expired
 			// remove the current item from the list
-			memmove( &rgDeathNoticeList[i], &rgDeathNoticeList[i+1], sizeof(DeathNoticeItem) * (MAX_DEATHNOTICES - i) );
+			memmove( &notice, &pNotices[i+1], sizeof(DeathNoticeItem) * (MAX_DEATHNOTICES - i) );
 			i--;  // continue on the next item;  stop the counter getting incremented
 			continue;
 		}
 
-		rgDeathNoticeList[i].flDisplayTime = min( rgDeathNoticeList[i].flDisplayTime, gHUD.m_flTime + DEATHNOTICE_DISPLAY_TIME );
+		notice.flDisplayTime = min( notice.flDisplayTime, gHUD[localClient].m_flTime + DEATHNOTICE_DISPLAY_TIME );
 
 		// Draw the death notice
 
 		y = DEATHNOTICE_TOP + (20 * i);  //!!!
 
-		int id = (rgDeathNoticeList[i].iId == -1) ? m_HUD_d_skull : rgDeathNoticeList[i].iId;
-		x = ScreenWidth - ConsoleStringLen(rgDeathNoticeList[i].szVictim) - (gHUD.GetSpriteRect(id).right - gHUD.GetSpriteRect(id).left);
+		int id = (notice.iId == -1) ? m_HUD_d_skull : notice.iId;
+		if ( id < 0 )
+			continue;
 
-		if ( !rgDeathNoticeList[i].iSuicide )
+		wrect_t &rc = gHUD[localClient].GetSpriteRect( id );
+		x = ScreenWidth - ConsoleStringLen( notice.szVictim ) - (rc.right - rc.left) - 8;
+
+		if ( !notice.iSuicide )
 		{
-			x -= (5 + ConsoleStringLen( rgDeathNoticeList[i].szKiller ) );
-
 			// Draw killers name
-			x = 5 + DrawConsoleString( x, y, rgDeathNoticeList[i].szKiller );
+			x -= 5 + ConsoleStringLen( notice.szKiller );
+			x = 5 + DrawConsoleString( x, y, notice.szKiller );
 		}
 
 		r = 255;  g = 80;	b = 0;
-		if ( rgDeathNoticeList[i].iTeamKill )
+		if ( notice.iTeamKill )
 		{
 			r = 10;	g = 240; b = 10;  // display it in sickly green
 		}
 
 		// Draw death weapon
-		SPR_Set( gHUD.GetSprite(id), r, g, b );
-		SPR_DrawAdditive( 0, x, y, &gHUD.GetSpriteRect(id) );
+		SPR_Set( gHUD[localClient].GetSprite(id), r, g, b );
+		SPR_DrawAdditive( 0, x, y, &rc );
 
-		x += (gHUD.GetSpriteRect(id).right - gHUD.GetSpriteRect(id).left);
+		x += rc.right - rc.left;
 
 		// Draw victims name
-		x = DrawConsoleString( x, y, rgDeathNoticeList[i].szVictim );
+		DrawConsoleString( x, y, notice.szVictim );
 	}
 
 	return 1;
 }
 
 // This message handler may be better off elsewhere
-int CHudDeathNotice :: MsgFunc_DeathMsg( const char *pszName, int iSize, void *pbuf )
+int CHudDeathNotice :: MsgFunc_DeathMsg( int localClient, const char *pszName, int iSize, void *pbuf )
 {
-	m_iFlags |= HUD_ACTIVE;
+	if ( iSize < 2 || !pbuf )
+		return 0;
 
 	BEGIN_READ( pbuf, iSize );
 
 	int killer = READ_BYTE();
 	int victim = READ_BYTE();
+	if ( killer > CHudScoreboard::MAX_PLAYERS || victim > CHudScoreboard::MAX_PLAYERS )
+		return 0;
+
+	m_iFlags |= HUD_ACTIVE;
 
 	char killedwith[32];
 	strcpy( killedwith, "d_" );
-	strncat( killedwith, READ_STRING(), 32 );
+	strncat( killedwith, READ_STRING(), sizeof(killedwith) - 3 );
 
-	gHUD.m_Scoreboard.DeathMsg( killer, victim );
+	gHUD[localClient].m_Scoreboard.GetAllPlayersInfo( localClient );
+	gHUD[localClient].m_Scoreboard.DeathMsg( killer, victim, localClient );
 
-	for ( int i = 0; i < MAX_DEATHNOTICES; i++ )
+	DeathNoticeItem *pNotices = rgDeathNoticeList[localClient];
+	int i;
+	for ( i = 0; i < MAX_DEATHNOTICES; i++ )
 	{
-		if ( rgDeathNoticeList[i].iId == 0 )
+		if ( pNotices[i].iId == 0 )
 			break;
 	}
 	if ( i == MAX_DEATHNOTICES )
 	{ // move the rest of the list forward to make room for this item
-		memmove( rgDeathNoticeList, rgDeathNoticeList+1, sizeof(DeathNoticeItem) * MAX_DEATHNOTICES );
+		memmove( pNotices, pNotices + 1, sizeof(DeathNoticeItem) * MAX_DEATHNOTICES );
 		i = MAX_DEATHNOTICES - 1;
 	}
 
-	gHUD.m_Scoreboard.GetAllPlayersInfo();
-
-	char *killer_name = gHUD.m_Scoreboard.m_PlayerInfoList[ killer ].name;
-	char *victim_name = gHUD.m_Scoreboard.m_PlayerInfoList[ victim ].name;
+	DeathNoticeItem &notice = pNotices[i];
+	const char *killer_name = gHUD[localClient].m_Scoreboard.m_PlayerInfoList[ killer ].name;
+	const char *victim_name = gHUD[localClient].m_Scoreboard.m_PlayerInfoList[ victim ].name;
 	if ( !killer_name )
 		killer_name = "";
 	if ( !victim_name )
 		victim_name = "";
 
-	strncpy( rgDeathNoticeList[i].szKiller, killer_name, MAX_PLAYER_NAME_LENGTH );
-	strncpy( rgDeathNoticeList[i].szVictim, victim_name, MAX_PLAYER_NAME_LENGTH );
+	strncpy( notice.szKiller, killer_name, MAX_PLAYER_NAME_LENGTH - 1 );
+	strncpy( notice.szVictim, victim_name, MAX_PLAYER_NAME_LENGTH - 1 );
+	notice.szKiller[MAX_PLAYER_NAME_LENGTH - 1] = 0;
+	notice.szVictim[MAX_PLAYER_NAME_LENGTH - 1] = 0;
 
 	if ( killer == victim || killer == 0 )
-		rgDeathNoticeList[i].iSuicide = TRUE;
+		notice.iSuicide = TRUE;
 
 	if ( !strcmp( killedwith, "d_teammate" ) )
-		rgDeathNoticeList[i].iTeamKill = TRUE;
+		notice.iTeamKill = TRUE;
 
 	// Find the sprite in the list
-	int spr = gHUD.GetSpriteIndex( killedwith );
-
-	rgDeathNoticeList[i].iId = spr;
+	notice.iId = gHUD[localClient].GetSpriteIndex( killedwith );
 
 	DEATHNOTICE_DISPLAY_TIME = CVAR_GET_FLOAT( "hud_deathnotice_time" );
-	rgDeathNoticeList[i].flDisplayTime = gHUD.m_flTime + DEATHNOTICE_DISPLAY_TIME;
+	notice.flDisplayTime = gHUD[localClient].m_flTime + DEATHNOTICE_DISPLAY_TIME;
+	notice.localClient = localClient;
 
 	// record the death notice in the console
-	if ( rgDeathNoticeList[i].iSuicide )
+	if ( notice.iSuicide )
 	{
-		ConsolePrint( rgDeathNoticeList[i].szVictim );
+		ConsolePrint( notice.szVictim );
 
 		if ( !strcmp( killedwith, "d_world" ) )
 		{
@@ -187,20 +212,20 @@ int CHudDeathNotice :: MsgFunc_DeathMsg( const char *pszName, int iSize, void *p
 			ConsolePrint( " killed self" );
 		}
 	}
-	else if ( rgDeathNoticeList[i].iTeamKill )
+	else if ( notice.iTeamKill )
 	{
-		ConsolePrint( rgDeathNoticeList[i].szKiller );
+		ConsolePrint( notice.szKiller );
 		ConsolePrint( " killed his teammate " );
-		ConsolePrint( rgDeathNoticeList[i].szVictim );
+		ConsolePrint( notice.szVictim );
 	}
 	else
 	{
-		ConsolePrint( rgDeathNoticeList[i].szKiller );
+		ConsolePrint( notice.szKiller );
 		ConsolePrint( " killed " );
-		ConsolePrint( rgDeathNoticeList[i].szVictim );
+		ConsolePrint( notice.szVictim );
 	}
 
-	if ( killedwith && *killedwith && (*killedwith > 13 ) && strcmp( killedwith, "d_world" ) && !rgDeathNoticeList[i].iTeamKill )
+	if ( *killedwith && (*killedwith > 13) && strcmp( killedwith, "d_world" ) && !notice.iTeamKill )
 	{
 		ConsolePrint( " with " );
 
