@@ -31,28 +31,28 @@ DECLARE_MESSAGE( m_StatusBar, StatusValue );
 
 #define STATUSBAR_ID_LINE		1
 
-int CHudStatusBar :: Init( void )
+int CHudStatusBar :: Init( int localClient )
 {
-	gHUD.AddHudElem( this );
+	gHUD[localClient].AddHudElem( this );
 
 	HOOK_MESSAGE( StatusText );
 	HOOK_MESSAGE( StatusValue );
 
-	Reset();
+	Reset( localClient );
 
-	CVAR_CREATE( "hud_centerid", "0", FCVAR_ARCHIVE );
+	CVAR_CREATE( "hud_centerid", "0", FCVAR_ARCHIVE, localClient );
 
 	return 1;
 }
 
-int CHudStatusBar :: VidInit( void )
+int CHudStatusBar :: VidInit( int localClient )
 {
 	// Load sprites here
 
 	return 1;
 }
 
-void CHudStatusBar :: Reset( void )
+void CHudStatusBar :: Reset( int localClient )
 {
 	m_iFlags &= ~HUD_ACTIVE;  // start out inactive
 	for ( int i = 0; i < MAX_STATUSBAR_LINES; i++ )
@@ -62,29 +62,25 @@ void CHudStatusBar :: Reset( void )
 	m_iStatusValues[0] = 1;  // 0 is the special index, which always returns true
 }
 
-void CHudStatusBar :: ParseStatusString( int line_num )
+void CHudStatusBar :: ParseStatusString( int line_num, int localClient )
 {
 	// localise string first
 	char szBuffer[MAX_STATUSTEXT_LENGTH];
 	memset( szBuffer, 0, sizeof szBuffer );
-	gHUD.m_TextMessage.LocaliseTextString( m_szStatusText[line_num], szBuffer, MAX_STATUSTEXT_LENGTH );
+	gHUD[localClient].m_TextMessage.LocaliseTextString( m_szStatusText[line_num], szBuffer, MAX_STATUSTEXT_LENGTH );
 
 	// parse m_szStatusText & m_iStatusValues into m_szStatusBar
 	memset( m_szStatusBar[line_num], 0, MAX_STATUSTEXT_LENGTH );
 	char *src = szBuffer;
 	char *dst = m_szStatusBar[line_num];
+	int length = 0;
 
-	char *src_start = src, *dst_start = dst;
-
-	while ( *src != 0 )
+	while ( *src && length < MAX_STATUSTEXT_LENGTH )
 	{
 		while ( *src == '\n' )
 			src++;  // skip over any newlines
 
-		if ( ((src - src_start) >= MAX_STATUSTEXT_LENGTH) || ((dst - dst_start) >= MAX_STATUSTEXT_LENGTH) )
-			break;
-
-		int index = atoi( src );
+		long index = strtol( src, NULL, 10 );
 		// should we draw this line?
 		if ( (index >= 0 && index < MAX_STATUSBAR_VALUES) && (m_iStatusValues[index] != 0) )
 		{  // parse this line and append result to the status bar
@@ -94,29 +90,27 @@ void CHudStatusBar :: ParseStatusString( int line_num )
 			if ( *src == '\n' || *src == 0 )
 				continue; // no more left in this text line
 
-			// copy the text, char by char, until we hit a % or a \n
-			while ( *src != '\n' && *src != 0 )
+			while ( *src != '\n' && *src )
 			{
-				if ( *src != '%' )
-				{  // just copy the character
-					*dst = *src;
-					dst++, src++;
+				if ( *src != '%' || src[1] == '%' )
+				{
+					if ( *src == '%' )
+						src++;
+					if ( length < MAX_STATUSTEXT_LENGTH - 1 )
+						dst[length] = *src;
+					length++;
+					src++;
 				}
 				else
 				{
 					// get the descriptor
 					char valtype = *(++src); // move over %
-
-					// if it's a %, draw a % sign
-					if ( valtype == '%' )
-					{
-						*dst = valtype;
-						dst++, src++;
-						continue;
-					}
+					if ( src == szBuffer + sizeof(szBuffer) - 1 )
+						break;
 
 					// move over descriptor, then get and move over the index
-					index = atoi( ++src ); 
+					src++;
+					index = strtol( src, NULL, 10 );
 					while ( *src >= '0' && *src <= '9' )
 						src++;
 
@@ -129,16 +123,20 @@ void CHudStatusBar :: ParseStatusString( int line_num )
 						switch ( valtype )
 						{
 						case 'p':  // player name
-							GetPlayerInfo( indexval, &gHUD.m_Scoreboard.m_PlayerInfoList[indexval] );
-							if ( gHUD.m_Scoreboard.m_PlayerInfoList[indexval].name != NULL )
+						{
+							strcpy( szRepString, "******" );
+							if ( indexval >= 0 && indexval <= CHudScoreboard::MAX_PLAYERS )
 							{
-								strncpy( szRepString, gHUD.m_Scoreboard.m_PlayerInfoList[indexval].name, MAX_PLAYER_NAME_LENGTH );
-							}
-							else
-							{
-								strcpy( szRepString, "******" );
+								hud_player_info_t *pPlayer = &gHUD[localClient].m_Scoreboard.m_PlayerInfoList[indexval];
+								GetPlayerInfo( indexval, pPlayer, 0 );
+								if ( pPlayer->name )
+								{
+									strncpy( szRepString, pPlayer->name, sizeof(szRepString) - 1 );
+									szRepString[sizeof(szRepString) - 1] = 0;
+								}
 							}
 							break;
+						}
 						case 'i':  // number
 							sprintf( szRepString, "%d", indexval );
 							break;
@@ -146,8 +144,11 @@ void CHudStatusBar :: ParseStatusString( int line_num )
 							szRepString[0] = 0;
 						}
 
-						for ( char *cp = szRepString; *cp != 0 && ((dst - dst_start) < MAX_STATUSTEXT_LENGTH); cp++, dst++ )
-							*dst = *cp;
+						for ( char *cp = szRepString; *cp && length < MAX_STATUSTEXT_LENGTH; cp++, length++ )
+						{
+							if ( length < MAX_STATUSTEXT_LENGTH - 1 )
+								dst[length] = *cp;
+						}
 					}
 				}
 			}
@@ -161,12 +162,15 @@ void CHudStatusBar :: ParseStatusString( int line_num )
 	}
 }
 
-int CHudStatusBar :: Draw( float fTime )
+int CHudStatusBar :: Draw( float fTime, int localClient, int iDrawFlags )
 {
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_BOTTOM)) )
+		return 1;
+
 	if ( m_bReparseString )
 	{
 		for ( int i = 0; i < MAX_STATUSBAR_LINES; i++ )
-			ParseStatusString( i );
+			ParseStatusString( i, localClient );
 		m_bReparseString = FALSE;
 	}
 
@@ -178,9 +182,9 @@ int CHudStatusBar :: Draw( float fTime )
 
 		int Y_START;
 		if ( ScreenHeight >= 480 )
-			Y_START = ScreenHeight - 45;
+			Y_START = ScreenHeight - 69;
 		else
-			Y_START = ScreenHeight - 35;
+			Y_START = ScreenHeight - 59;
 
 		int x = 5;
 		int y = Y_START - ( TextHeight * i ); // draw along bottom of screen
@@ -210,23 +214,23 @@ int CHudStatusBar :: Draw( float fTime )
 // if StatusValue[slotnum] != 0, the following string is drawn, upto the next newline - otherwise the text is skipped upto next newline
 // %pX, where X is an integer, will substitute a player name here, getting the player index from StatusValue[X]
 // %iX, where X is an integer, will substitute a number here, getting the number from StatusValue[X]
-int CHudStatusBar :: MsgFunc_StatusText( const char *pszName, int iSize, void *pbuf )
+int CHudStatusBar :: MsgFunc_StatusText( int localClient, const char *pszName, int iSize, void *pbuf )
 {
+	if ( !pbuf || iSize < 2 )
+		return 0;
+
+	if ( !memchr( (char *)pbuf + 1, 0, iSize - 1 ) )
+		return 0;
+
 	BEGIN_READ( pbuf, iSize );
-
 	int line = READ_BYTE();
-
-	if ( line < 0 || line >= MAX_STATUSBAR_LINES )
+	if ( line >= MAX_STATUSBAR_LINES )
 		return 1;
 
 	strncpy( m_szStatusText[line], READ_STRING(), MAX_STATUSTEXT_LENGTH );
-	m_szStatusText[line][MAX_STATUSTEXT_LENGTH-1] = 0;  // ensure it's null terminated ( strncpy() won't null terminate if read string too long)
+	m_szStatusText[line][MAX_STATUSTEXT_LENGTH - 1] = 0;  // ensure it's null terminated ( strncpy() won't null terminate if read string too long)
 
-	if ( m_szStatusText[0] == 0 )
-		m_iFlags &= ~HUD_ACTIVE;
-	else
-		m_iFlags |= HUD_ACTIVE;  // we have status text, so turn on the status bar
-
+	m_iFlags |= HUD_ACTIVE;  // we have status text, so turn on the status bar
 	m_bReparseString = TRUE;
 
 	return 1;
@@ -236,8 +240,10 @@ int CHudStatusBar :: MsgFunc_StatusText( const char *pszName, int iSize, void *p
 // accepts two values:
 //		byte: index into the status value array
 //		short: value to store
-int CHudStatusBar :: MsgFunc_StatusValue( const char *pszName, int iSize, void *pbuf )
+int CHudStatusBar :: MsgFunc_StatusValue( int localClient, const char *pszName, int iSize, void *pbuf )
 {
+	if ( !pbuf || iSize < 3 )
+		return 0;
 	BEGIN_READ( pbuf, iSize );
 
 	int index = READ_BYTE();
