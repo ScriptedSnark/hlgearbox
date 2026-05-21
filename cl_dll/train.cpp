@@ -27,39 +27,42 @@
 DECLARE_MESSAGE(m_Train, Train )
 
 
-int CHudTrain::Init(void)
+int CHudTrain::Init( int localClient )
 {
 	HOOK_MESSAGE( Train );
 
 	m_iPos = 0;
 	m_iFlags = 0;
-	gHUD.AddHudElem(this);
+	gHUD[localClient].AddHudElem(this);
 
 	return 1;
 };
 
-int CHudTrain::VidInit(void)
+int CHudTrain::VidInit( int localClient )
 {
 	m_hSprite = 0;
 
 	return 1;
 };
 
-int CHudTrain::Draw(float fTime)
+int CHudTrain::Draw( float fTime, int localClient, int iDrawFlags )
 {
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER)) )
+		return 1;
+
 	if ( !m_hSprite )
-		m_hSprite = LoadSprite("sprites/%d_train.spr");
+		m_hSprite = LoadSprite( "sprites/%d_train.spz" );
 
 	if (m_iPos)
 	{
 		int r, g, b, x, y;
 
-		UnpackRGB(r,g,b, RGB_YELLOWISH);
+		UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
 		SPR_Set(m_hSprite, r, g, b );
 
 		// This should show up to the right and part way up the armor number
-		y = ScreenHeight - SPR_Height(m_hSprite,0) - gHUD.m_iFontHeight;
-		x = ScreenWidth/3 + SPR_Width(m_hSprite,0)/4;
+		y = ScreenHeight - SPR_Height(m_hSprite,0) - gHUD[localClient].m_iFontHeight - 24;
+		x = ScreenWidth / 3 + SPR_Width(m_hSprite,0) / 4 + 8;
 
 		SPR_DrawAdditive( m_iPos - 1,  x, y, NULL);
 
@@ -69,7 +72,7 @@ int CHudTrain::Draw(float fTime)
 }
 
 
-int CHudTrain::MsgFunc_Train(const char *pszName,  int iSize, void *pbuf)
+int CHudTrain::MsgFunc_Train( int localClient, const char *pszName,  int iSize, void *pbuf)
 {
 	BEGIN_READ( pbuf, iSize );
 
