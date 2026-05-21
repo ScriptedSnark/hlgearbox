@@ -17,40 +17,42 @@
 //
 #include "hud.h"
 #include "util.h"
-#include <string.h>
-#include <stdio.h>
 #include "parsemsg.h"
+#include <string.h>
 
 DECLARE_MESSAGE( m_StatusIcons, StatusIcon );
 
-int CHudStatusIcons::Init( void )
+int CHudStatusIcons::Init( int localClient )
 {
 	HOOK_MESSAGE( StatusIcon );
 
-	gHUD.AddHudElem( this );
+	gHUD[localClient].AddHudElem( this );
 
-	Reset();
+	Reset( localClient );
 
 	return 1;
 }
 
-int CHudStatusIcons::VidInit( void )
+int CHudStatusIcons::VidInit( int localClient )
 {
 
 	return 1;
 }
 
-void CHudStatusIcons::Reset( void )
+void CHudStatusIcons::Reset( int localClient )
 {
 	memset( m_IconList, 0, sizeof m_IconList );
 	m_iFlags &= ~HUD_ACTIVE;
 }
 
 // Draw status icons along the left-hand side of the screen
-int CHudStatusIcons::Draw( float flTime )
+int CHudStatusIcons::Draw( float flTime, int localClient, int iDrawFlags )
 {
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER)) )
+		return 1;
+
 	// find starting position to draw from, along right-hand side of screen
-	int x = 5;
+	int x = 13;
 	int y = ScreenHeight / 2;
 	
 	// loop through icon list, and draw any valid icons drawing up from the middle of screen
@@ -75,35 +77,48 @@ int CHudStatusIcons::Draw( float flTime )
 //		byte   : red
 //		byte   : green
 //		byte   : blue
-int CHudStatusIcons::MsgFunc_StatusIcon( const char *pszName, int iSize, void *pbuf )
+int CHudStatusIcons::MsgFunc_StatusIcon( int localClient, const char *pszName, int iSize, void *pbuf )
 {
-	BEGIN_READ( pbuf, iSize );
+	if ( !pbuf || iSize < 3 )
+		return 0;
 
-	int ShouldEnable = READ_BYTE();
-	char *pszIconName = READ_STRING();
-	if ( ShouldEnable )
+	BEGIN_READ( pbuf, iSize );
+	int bEnable = READ_BYTE();
+	int iNameSize = iSize - 1 - (bEnable ? 3 : 0);
+	if ( iNameSize > MAX_ICONSPRITENAME_LENGTH )
+		iNameSize = MAX_ICONSPRITENAME_LENGTH;
+	char *pszIconName = (char *)pbuf + 1;
+	if ( iNameSize < 2 || !*pszIconName || !memchr( pszIconName, 0, iNameSize ) )
+		return 0;
+
+	char *pszNameFromMessage = READ_STRING();
+	if ( bEnable )
 	{
 		int r = READ_BYTE();
 		int g = READ_BYTE();
 		int b = READ_BYTE();
-		EnableIcon( pszIconName, r, g, b );
+		EnableIcon( pszNameFromMessage, r, g, b, localClient );
 		m_iFlags |= HUD_ACTIVE;
 	}
 	else
 	{
-		DisableIcon( pszIconName );
+		DisableIcon( pszNameFromMessage );
 	}
 
 	return 1;
 }
 
 // add the icon to the icon list, and set it's drawing color
-void CHudStatusIcons::EnableIcon( char *pszIconName, unsigned char red, unsigned char green, unsigned char blue )
+void CHudStatusIcons::EnableIcon( const char *pszIconName, unsigned char red, unsigned char green, unsigned char blue, int localClient )
 {
+	if ( !pszIconName[0] || strlen( pszIconName ) >= MAX_ICONSPRITENAME_LENGTH )
+		return;
+
 	// check to see if the sprite is in the current list
-	for ( int i = 0; i < MAX_ICONSPRITES; i++ )
+	int i;
+	for ( i = 0; i < MAX_ICONSPRITES; i++ )
 	{
-		if ( !stricmp( m_IconList[i].szSpriteName, pszIconName ) )
+		if ( !strcasecmp( m_IconList[i].szSpriteName, pszIconName ) )
 			break;
 	}
 
@@ -125,24 +140,25 @@ void CHudStatusIcons::EnableIcon( char *pszIconName, unsigned char red, unsigned
 
 	// Load the sprite and add it to the list
 	// the sprite must be listed in hud.txt
-	int spr_index = gHUD.GetSpriteIndex( pszIconName );
-	m_IconList[i].spr = gHUD.GetSprite( spr_index );
-	m_IconList[i].rc = gHUD.GetSpriteRect( spr_index );
+	int spr_index = gHUD[localClient].GetSpriteIndex( pszIconName );
+	m_IconList[i].spr = gHUD[localClient].GetSprite( spr_index );
+	if ( spr_index >= 0 )
+		m_IconList[i].rc = gHUD[localClient].GetSpriteRect( spr_index );
 	m_IconList[i].r = red;
 	m_IconList[i].g = green;
 	m_IconList[i].b = blue;
 	strcpy( m_IconList[i].szSpriteName, pszIconName );
 }
 
-void CHudStatusIcons::DisableIcon( char *pszIconName )
+void CHudStatusIcons::DisableIcon( const char *pszIconName )
 {
 	// find the sprite is in the current list
 	for ( int i = 0; i < MAX_ICONSPRITES; i++ )
 	{
-		if ( !stricmp( m_IconList[i].szSpriteName, pszIconName ) )
+		if ( !strcasecmp( m_IconList[i].szSpriteName, pszIconName ) )
 		{
 			// clear the item from the list
-			memset( &m_IconList[i], 0, sizeof icon_sprite_t );
+			memset( &m_IconList[i], 0, sizeof(icon_sprite_t) );
 			return;
 		}
 	}
