@@ -28,14 +28,15 @@
 DECLARE_MESSAGE( m_MOTD, MOTD );
 
 int CHudMOTD::MOTD_DISPLAY_TIME;
+float g_flLastMOTDDraw;
 
-int CHudMOTD :: Init( void )
+int CHudMOTD :: Init( int localClient )
 {
-	gHUD.AddHudElem( this );
+	gHUD[localClient].AddHudElem( this );
 
 	HOOK_MESSAGE( MOTD );
 
-	CVAR_CREATE( "motd_display_time", "6", 0 );
+	CVAR_CREATE( "motd_display_time", "15", 0, localClient );
 
 	m_iFlags &= ~HUD_ACTIVE;  // start out inactive
 	m_szMOTD[0] = 0;
@@ -43,14 +44,14 @@ int CHudMOTD :: Init( void )
 	return 1;
 }
 
-int CHudMOTD :: VidInit( void )
+int CHudMOTD :: VidInit( int localClient )
 {
 	// Load sprites here
 
 	return 1;
 }
 
-void CHudMOTD :: Reset( void )
+void CHudMOTD :: Reset( int localClient )
 {
 	m_iFlags &= ~HUD_ACTIVE;  // start out inactive
 	m_szMOTD[0] = 0;
@@ -60,20 +61,25 @@ void CHudMOTD :: Reset( void )
 
 #define LINE_HEIGHT  13
 
-int CHudMOTD :: Draw( float fTime )
+int CHudMOTD :: Draw( float fTime, int localClient, int iDrawFlags )
 {
+	if ( !iDrawFlags )
+		return 1;
+
 	// Draw MOTD line-by-line
 
-	if ( m_flActiveTill < gHUD.m_flTime )
+	if ( m_flActiveTill <= 0 )
 	{ // finished with MOTD, disable it
+		m_flActiveTill = 0;
 		m_szMOTD[0] = 0;
 		m_iLines = 0;
 		m_iFlags &= ~HUD_ACTIVE;
 		return 1;
 	}
 
-	// cap activetill time to the display time
-	m_flActiveTill = min( gHUD.m_flTime + MOTD_DISPLAY_TIME, m_flActiveTill );
+	float flDelta = gHUD[localClient].m_flTime - g_flLastMOTDDraw;
+	g_flLastMOTDDraw = gHUD[localClient].m_flTime;
+	m_flActiveTill -= min( max( flDelta, 0.0f ), 1.0f );
 
 	// find the top of where the MOTD should be drawn,  so the whole thing is centered in the screen
 	int ypos = max(((ScreenHeight - (m_iLines * LINE_HEIGHT)) / 2) - 40, 30 ); // shift it up slightly
@@ -81,8 +87,9 @@ int CHudMOTD :: Draw( float fTime )
 	while ( *ch )
 	{
 		int line_length = 0;  // count the length of the current line
-		for ( char *next_line = ch; *next_line != '\n' && *next_line != 0; next_line++ )
-			line_length += gHUD.m_scrinfo.charWidths[ *next_line ];
+		char *next_line = ch;
+		for ( ; *next_line != '\n' && *next_line != 0; next_line++ )
+			line_length += gHUD[localClient].m_scrinfo.charWidths[ *next_line ];
 		char *top = next_line;
 		if ( *top == '\n' )
 			*top = 0;
@@ -92,7 +99,7 @@ int CHudMOTD :: Draw( float fTime )
 		// find where to start drawing the line
 		int xpos = (ScreenWidth - line_length) / 2;
 
-		gHUD.DrawHudString( xpos, ypos, ScreenWidth, ch, 255, 180, 0 );
+		gHUD[localClient].DrawHudString( xpos, ypos, ScreenWidth, ch, 255, 180, 0, localClient );
 
 		ypos += LINE_HEIGHT;
 
@@ -109,25 +116,26 @@ int CHudMOTD :: Draw( float fTime )
 	return 1;
 }
 
-int CHudMOTD :: MsgFunc_MOTD( const char *pszName, int iSize, void *pbuf )
+int CHudMOTD :: MsgFunc_MOTD( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	if ( m_iFlags & HUD_ACTIVE )
 	{
-		Reset(); // clear the current MOTD in prep for this one
+		Reset( localClient ); // clear the current MOTD in prep for this one
 	}
 
 	BEGIN_READ( pbuf, iSize );
 
 	int is_finished = READ_BYTE();
-	strcat( m_szMOTD, READ_STRING() );
+	strncat( m_szMOTD, READ_STRING(), sizeof(m_szMOTD) - strlen(m_szMOTD) - 1 );
 
 	if ( is_finished )
 	{
 		m_iFlags |= HUD_ACTIVE;
 
-		MOTD_DISPLAY_TIME = CVAR_GET_FLOAT( "motd_display_time" );
+		float flDisplayTime = CVAR_GET_FLOAT( "motd_display_time" );
+		MOTD_DISPLAY_TIME = flDisplayTime >= 10 ? flDisplayTime : 10;
 
-		m_flActiveTill = gHUD.m_flTime + MOTD_DISPLAY_TIME;
+		m_flActiveTill = MOTD_DISPLAY_TIME;
 
 		for ( char *sz = m_szMOTD; *sz != 0; sz++ )  // count the number of lines in the MOTD
 		{
