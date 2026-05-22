@@ -23,64 +23,68 @@
 #include "parsemsg.h"
 
 #include <string.h>
-#include <stdio.h>
 
 #define MAX_LINES	5
-#define MAX_CHARS_PER_LINE	128  /* it can be less than this, depending on char size */
+#define MAX_CHARS_PER_LINE	256  /* it can be less than this, depending on char size */
 
 // allow 20 pixels on either side of the text
 #define MAX_LINE_WIDTH  ( ScreenWidth - 40 )
 #define LINE_START  10
-static float SCROLL_SPEED = 5;
-
-static char g_szLineBuffer[ MAX_LINES + 1 ][ MAX_CHARS_PER_LINE ];
-static float flScrollTime = 0;  // the time at which the lines next scroll up
-
-static int Y_START = 0;
-static int line_height = 0;
 
 DECLARE_MESSAGE( m_SayText, SayText );
 
-int CHudSayText :: Init( void )
+float SCROLL_SPEED = 5;
+float flScrollTime;  // the time at which the lines next scroll up
+int Y_START;
+int line_height;
+char g_szLineBuffer[MAX_LINES + 1][MAX_CHARS_PER_LINE];
+
+int CHudSayText :: Init( int localClient )
 {
-	gHUD.AddHudElem( this );
+	gHUD[localClient].AddHudElem( this );
 
 	HOOK_MESSAGE( SayText );
 
-	InitHUDData();
+	InitHUDData( localClient );
 
-	CVAR_CREATE( "hud_saytext_time", "5", 0 );
+	CVAR_CREATE( "hud_saytext_time", "5", 0, localClient );
 
 	return 1;
 }
 
 
-void CHudSayText :: InitHUDData( void )
+void CHudSayText :: InitHUDData( int localClient )
 {
 	memset( g_szLineBuffer, 0, sizeof g_szLineBuffer );
 }
 
-int CHudSayText :: VidInit( void )
+int CHudSayText :: VidInit( int localClient )
 {
 	return 1;
 }
 
 
-void ScrollTextUp( void )
+int ScrollTextUp( void )
 {
 	ConsolePrint( g_szLineBuffer[0] ); // move the first line into the console buffer
+	g_szLineBuffer[MAX_LINES][0] = 0;
 	memmove( g_szLineBuffer[0], g_szLineBuffer[1], sizeof(g_szLineBuffer) - sizeof(g_szLineBuffer[0]) ); // overwrite the first line
+	g_szLineBuffer[MAX_LINES - 1][0] = 0;
 
 	if ( g_szLineBuffer[0][0] == ' ' ) // also scroll up following lines
 	{
 		g_szLineBuffer[0][0] = 2;
-		ScrollTextUp();
+		return 1 + ScrollTextUp();
 	}
+	return 1;
 }
 
-int CHudSayText :: Draw( float flTime )
+int CHudSayText :: Draw( float flTime, int localClient, int iDrawFlags )
 {
-	int y = Y_START;
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER)) )
+		return 1;
+
+	int y = Y_START + 24;
 
 	// make sure the scrolltime is within reasonable bounds,  to guard against the clock being reset
 	flScrollTime = min( flScrollTime, flTime + SCROLL_SPEED );
@@ -114,20 +118,27 @@ int CHudSayText :: Draw( float flTime )
 	return 1;
 }
 
-int CHudSayText :: MsgFunc_SayText( const char *pszName, int iSize, void *pbuf )
+int CHudSayText :: MsgFunc_SayText( int localClient, const char *pszName, int iSize, void *pbuf )
 {
-	BEGIN_READ( pbuf, iSize );
+	if ( !pbuf || iSize < 2 )
+		return 0;
 
-	int client_index = READ_BYTE();		// the client who spoke the message
-	SayTextPrint( READ_STRING(), iSize - 1 );
-	
+	if ( !memchr( (char *)pbuf + 1, 0, iSize - 1 ) )
+		return 0;
+	BEGIN_READ( pbuf, iSize );
+	READ_BYTE();		// the client who spoke the message
+	SayTextPrint( READ_STRING(), iSize - 1, localClient );
 	return 1;
 }
 
-void CHudSayText :: SayTextPrint( const char *pszBuf, int iBufSize )
+void CHudSayText :: SayTextPrint( const char *pszBuf, int iBufSize, int localClient )
 {
+	if ( iBufSize < 1 )
+		return;
+
 	// find an empty string slot
-	for ( int i = 0; i < MAX_LINES; i++ )
+	int i;
+	for ( i = 0; i < MAX_LINES; i++ )
 	{
 		if ( ! *g_szLineBuffer[i] )
 			break;
@@ -139,20 +150,21 @@ void CHudSayText :: SayTextPrint( const char *pszBuf, int iBufSize )
 		i = MAX_LINES - 1;
 	}
 
-	strncpy( g_szLineBuffer[i], pszBuf, max(iBufSize -1, MAX_CHARS_PER_LINE-1) );
+	strncpy( g_szLineBuffer[i], pszBuf, MAX_CHARS_PER_LINE - 1 );
+	g_szLineBuffer[i][MAX_CHARS_PER_LINE - 1] = 0;
 
 	// make sure the text fits in one line
-	EnsureTextFitsInOneLineAndWrapIfHaveTo( i );
+	EnsureTextFitsInOneLineAndWrapIfHaveTo( i, localClient );
 
 	// Set scroll time
 	if ( i == 0 )
 	{
 		SCROLL_SPEED = CVAR_GET_FLOAT( "hud_saytext_time" );
-		flScrollTime = gHUD.m_flTime + SCROLL_SPEED;
+		flScrollTime = gHUD[localClient].m_flTime + SCROLL_SPEED;
 	}
 
 	m_iFlags |= HUD_ACTIVE;
-	PlaySound( "misc/talk.wav", 1 );
+	PlaySound( "misc/talk.wav", 1, localClient );
 
 	if ( ScreenHeight >= 480 )
 		Y_START = ScreenHeight - 45;
@@ -162,70 +174,63 @@ void CHudSayText :: SayTextPrint( const char *pszBuf, int iBufSize )
 
 }
 
-void CHudSayText :: EnsureTextFitsInOneLineAndWrapIfHaveTo( int line )
+void CHudSayText :: EnsureTextFitsInOneLineAndWrapIfHaveTo( int line, int localClient )
 {
-	int line_width = 0;
-	GetConsoleStringSize( g_szLineBuffer[line], &line_width, &line_height );
+	char *pszLine = g_szLineBuffer[line];
+	int width = 0;
+	GetConsoleStringSize( pszLine, &width, &line_height );
+	if ( !*pszLine || width + LINE_START <= MAX_LINE_WIDTH )
+		return;
 
-	if ( (line_width + LINE_START) > MAX_LINE_WIDTH )
-	{ // string is too long to fit on line
-		// scan the string until we find what word is too long,  and wrap the end of the sentence after the word
-		int length = LINE_START;
+	// string is too long to fit on line
+	// scan the string until we find what word is too long,  and wrap the end of the sentence after the word
+	int length = LINE_START;
+	char *last_break = NULL;
+	char *x;
+	for ( x = pszLine; *x; x++ )
+	{
+		if ( *x == ' ' && x != pszLine )  // store each line break,  except for the very first character
+			last_break = x;
+
+		char buf[2] = { *x, 0 }; // get the length of the current character
 		int tmp_len = 0;
-		char *last_break = NULL;
-		for ( char *x = g_szLineBuffer[line]; *x != 0; x++ )
-		{
-			char buf[2];
-			buf[1] = 0;
-
-			if ( *x == ' ' && x != g_szLineBuffer[line] )  // store each line break,  except for the very first character
-				last_break = x;
-
-			buf[0] = *x;  // get the length of the current character
-			GetConsoleStringSize( buf, &tmp_len, &line_height );
-			length += tmp_len;
-
-			if ( length > MAX_LINE_WIDTH )
-			{  // needs to be broken up
-				if ( !last_break )
-					last_break = x-1;
-
-				x = last_break;
-
-				// find an empty string slot
-				for ( int j = 0; j < MAX_LINES; j++ )
-				{
-					if ( ! *g_szLineBuffer[j] )
-						break;
-				}
-				if ( j == MAX_LINES )
-				{
-					j = MAX_LINES - 1;
-				}
-
-				// copy remaining string into next buffer,  making sure it starts with a space character
-				if ( (char)*last_break == (char)' ' )
-				{
-					int linelen = strlen(g_szLineBuffer[j]);
-					int remaininglen = strlen(last_break);
-
-					if ( (linelen - remaininglen) <= MAX_CHARS_PER_LINE )
-						strcat( g_szLineBuffer[j], last_break );
-				}
-				else
-				{
-					if ( (strlen(g_szLineBuffer[j]) - strlen(last_break) - 2) < MAX_CHARS_PER_LINE )
-					{
-						strcat( g_szLineBuffer[j], " " );
-						strcat( g_szLineBuffer[j], last_break );
-					}
-				}
-
-				*last_break = 0; // cut off the last string
-
-				EnsureTextFitsInOneLineAndWrapIfHaveTo( j );
-				break;
-			}
-		}
+		GetConsoleStringSize( buf, &tmp_len, &line_height );
+		length += tmp_len;
+		if ( length > MAX_LINE_WIDTH )  // needs to be broken up
+			break;
 	}
+	if ( !*x )
+		return;
+
+	if ( !last_break )
+		last_break = x > pszLine ? x - 1 : pszLine;
+	char *first_break = pszLine + 1;
+	if ( last_break < first_break )
+		last_break = first_break;
+	if ( !*last_break )
+		return;
+
+	// find an empty string slot
+	int j;
+	for ( j = 0; j < MAX_LINES && *g_szLineBuffer[j]; j++ )
+		;
+	if ( j == MAX_LINES )
+	{
+		int n = 1;
+		while ( n < MAX_LINES && g_szLineBuffer[n][0] == ' ' )
+			n++;
+		if ( line < n )
+		{
+			*last_break = 0;
+			return;
+		}
+		n = ScrollTextUp();
+		last_break = g_szLineBuffer[line - n] + (last_break - pszLine);
+		j -= n;
+	}
+
+	if ( *last_break == ' ' )
+		strcpy( g_szLineBuffer[j], last_break );
+	*last_break = 0; // cut off the last string
+	EnsureTextFitsInOneLineAndWrapIfHaveTo( j, localClient );
 }
