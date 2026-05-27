@@ -23,33 +23,34 @@
 #include <string.h>
 #include <stdio.h>
 #include "parsemsg.h"
+#include "../engine/host.h"
 
 DECLARE_MESSAGE( m_Message, HudText )
 DECLARE_MESSAGE( m_Message, GameTitle )
 
 
-int CHudMessage::Init(void)
+int CHudMessage::Init( int localClient )
 {
 	HOOK_MESSAGE( HudText );
 	HOOK_MESSAGE( GameTitle );
 
-	gHUD.AddHudElem(this);
+	gHUD[localClient].AddHudElem(this);
 
-	Reset();
+	Reset( localClient );
 
 	return 1;
 };
 
-int CHudMessage::VidInit( void )
+int CHudMessage::VidInit( int localClient )
 {
-	m_HUD_title_half = gHUD.GetSpriteIndex( "title_half" );
-	m_HUD_title_life = gHUD.GetSpriteIndex( "title_life" );
+	m_HUD_title_half = gHUD[localClient].GetSpriteIndex( "title_half" );
+	m_HUD_title_life = gHUD[localClient].GetSpriteIndex( "title_life" );
 
 	return 1;
 };
 
 
-void CHudMessage::Reset( void )
+void CHudMessage::Reset( int localClient )
 {
  	memset( m_pMessages, 0, sizeof( m_pMessages[0] ) * maxHUDMessages );
 	memset( m_startTime, 0, sizeof( m_startTime[0] ) * maxHUDMessages );
@@ -85,7 +86,7 @@ float CHudMessage::FadeBlend( float fadein, float fadeout, float hold, float loc
 }
 
 
-int	CHudMessage::XPosition( float x, int width, int totalWidth )
+int	CHudMessage::XPosition( float x, int width, int totalWidth, int localClient )
 {
 	int xPos;
 
@@ -96,21 +97,21 @@ int	CHudMessage::XPosition( float x, int width, int totalWidth )
 	else
 	{
 		if ( x < 0 )
-			xPos = (1.0 + x) * ScreenWidth - totalWidth;	// Alight right
+			xPos = (1.0 + x) * ScreenWidth - totalWidth - 8;	// Alight right
 		else
-			xPos = x * ScreenWidth;
+			xPos = x * ScreenWidth + 8;
 	}
 
-	if ( xPos + width > ScreenWidth )
-		xPos = ScreenWidth - width;
-	else if ( xPos < 0 )
-		xPos = 0;
+	if ( xPos + width > ScreenWidth - 8 )
+		xPos = ScreenWidth - 8 - width;
+	else if ( xPos < 8 )
+		xPos = 8;
 
 	return xPos;
 }
 
 
-int CHudMessage::YPosition( float y, int height )
+int CHudMessage::YPosition( float y, int height, int localClient )
 {
 	int yPos;
 
@@ -120,21 +121,21 @@ int CHudMessage::YPosition( float y, int height )
 	{
 		// Alight bottom?
 		if ( y < 0 )
-			yPos = (1.0 + y) * ScreenHeight - height;	// Alight bottom
+			yPos = (1.0 + y) * ScreenHeight - height - 24;	// Alight bottom
 		else // align top
-			yPos = y * ScreenHeight;
+			yPos = y * ScreenHeight + 24;
 	}
 
-	if ( yPos + height > ScreenHeight )
-		yPos = ScreenHeight - height;
-	else if ( yPos < 0 )
-		yPos = 0;
+	if ( yPos + height > ScreenHeight - 24 )
+		yPos = ScreenHeight - 24 - height;
+	else if ( yPos < 24 )
+		yPos = 24;
 
 	return yPos;
 }
 
 
-void CHudMessage::MessageScanNextChar( void )
+void CHudMessage::MessageScanNextChar( int localClient )
 {
 	int srcRed, srcGreen, srcBlue, destRed, destGreen, destBlue;
 	int blend;
@@ -142,6 +143,7 @@ void CHudMessage::MessageScanNextChar( void )
 	srcRed = m_parms.pMessage->r1;
 	srcGreen = m_parms.pMessage->g1;
 	srcBlue = m_parms.pMessage->b1;
+	destRed = destGreen = destBlue = 0;
 	blend = 0;	// Pure source
 
 	switch( m_parms.pMessage->effect )
@@ -149,7 +151,6 @@ void CHudMessage::MessageScanNextChar( void )
 	// Fade-in / Fade-out
 	case 0:
 	case 1:
-		destRed = destGreen = destBlue = 0;
 		blend = m_parms.fadeBlend;
 		break;
 
@@ -164,7 +165,6 @@ void CHudMessage::MessageScanNextChar( void )
 		{
 			float deltaTime = m_parms.time - m_parms.charTime;
 
-			destRed = destGreen = destBlue = 0;
 			if ( m_parms.time > m_parms.fadeTime )
 			{
 				blend = m_parms.fadeBlend;
@@ -192,7 +192,7 @@ void CHudMessage::MessageScanNextChar( void )
 
 	if ( m_parms.pMessage->effect == 1 && m_parms.charTime != 0 )
 	{
-		if ( m_parms.x >= 0 && m_parms.y >= 0 && (m_parms.x + gHUD.m_scrinfo.charWidths[ m_parms.text ]) <= ScreenWidth )
+		if ( m_parms.x >= 0 && m_parms.y >= 0 && (m_parms.x + gHUD[localClient].m_scrinfo.charWidths[ m_parms.text ]) <= ScreenWidth )
 			TextMessageDrawChar( m_parms.x, m_parms.y, m_parms.text, m_parms.pMessage->r2, m_parms.pMessage->g2, m_parms.pMessage->b2 );
 	}
 }
@@ -223,7 +223,7 @@ void CHudMessage::MessageScanStart( void )
 			m_parms.fadeBlend = 0;	// Pure source (on)
 		m_parms.charTime = 0;
 
-		if ( m_parms.pMessage->effect == 1 && (rand()%100) < 10 )
+		if ( m_parms.pMessage->effect == 1 && (HUD_Random()%100) < 10 )
 			m_parms.charTime = 1;
 		break;
 
@@ -239,11 +239,11 @@ void CHudMessage::MessageScanStart( void )
 }
 
 
-void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
+void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time, int localClient )
 {
 	int i, j, length, width;
-	const char *pText;
-	unsigned char line[80];
+	char line[80];
+	const char *pText, *pLine;
 
 	pText = pMessage->pMessage;
 	// Count lines
@@ -263,15 +263,15 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 			width = 0;
 		}
 		else
-			width += gHUD.m_scrinfo.charWidths[*pText];
+			width += gHUD[localClient].m_scrinfo.charWidths[(unsigned char)*pText];
 		pText++;
 		length++;
 	}
 	m_parms.length = length;
-	m_parms.totalHeight = (m_parms.lines * gHUD.m_scrinfo.iCharHeight);
+	m_parms.totalHeight = (m_parms.lines * gHUD[localClient].m_scrinfo.iCharHeight);
 
 
-	m_parms.y = YPosition( pMessage->y, m_parms.totalHeight );
+	m_parms.y = YPosition( pMessage->y, m_parms.totalHeight, localClient );
 	pText = pMessage->pMessage;
 
 	m_parms.charTime = 0;
@@ -280,86 +280,93 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 
 	for ( i = 0; i < m_parms.lines; i++ )
 	{
+		pLine = pText;
 		m_parms.lineLength = 0;
 		m_parms.width = 0;
 		while ( *pText && *pText != '\n' )
 		{
 			unsigned char c = *pText;
-			line[m_parms.lineLength] = c;
-			m_parms.width += gHUD.m_scrinfo.charWidths[c];
+			m_parms.width += gHUD[localClient].m_scrinfo.charWidths[c];
 			m_parms.lineLength++;
 			pText++;
 		}
-		pText++;		// Skip LF
-		line[m_parms.lineLength] = 0;
+		if ( m_parms.lineLength < (int)sizeof(line) )
+		{
+			memcpy( line, pLine, m_parms.lineLength );
+			line[m_parms.lineLength] = '\0';
+			pLine = line;
+		}
+		if ( *pText == '\n' )
+			pText++;		// Skip LF
 
-		m_parms.x = XPosition( pMessage->x, m_parms.width, m_parms.totalWidth );
+		m_parms.x = XPosition( pMessage->x, m_parms.width, m_parms.totalWidth, localClient );
 
 		for ( j = 0; j < m_parms.lineLength; j++ )
 		{
-			m_parms.text = line[j];
-			int next = m_parms.x + gHUD.m_scrinfo.charWidths[ m_parms.text ];
-			MessageScanNextChar();
+			m_parms.text = (unsigned char)pLine[j];
+			int next = m_parms.x + gHUD[localClient].m_scrinfo.charWidths[ m_parms.text ];
+			MessageScanNextChar( localClient );
 			
 			if ( m_parms.x >= 0 && m_parms.y >= 0 && next <= ScreenWidth )
 				TextMessageDrawChar( m_parms.x, m_parms.y, m_parms.text, m_parms.r, m_parms.g, m_parms.b );
 			m_parms.x = next;
 		}
 
-		m_parms.y += gHUD.m_scrinfo.iCharHeight;
+		m_parms.y += gHUD[localClient].m_scrinfo.iCharHeight;
 	}
 }
 
 
-int CHudMessage::Draw( float fTime )
+int CHudMessage::Draw( float fTime, int localClient, int iDrawFlags )
 {
 	int i, drawn;
 	client_textmessage_t *pMessage;
 	float endTime;
 
-	drawn = 0;
-
-	if ( m_gameTitleTime > 0 )
+	if ( (host_numclients < 2 || (iDrawFlags & HUD_DRAW_TITLE)) && m_gameTitleTime > 0 )
 	{
-		float localTime = gHUD.m_flTime - m_gameTitleTime;
+		float localTime = gHUD[localClient].m_flTime - m_gameTitleTime;
 		float brightness;
 
 		// Maybe timer isn't set yet
-		if ( m_gameTitleTime > gHUD.m_flTime )
-			m_gameTitleTime = gHUD.m_flTime;
+		if ( m_gameTitleTime > gHUD[localClient].m_flTime )
+			m_gameTitleTime = gHUD[localClient].m_flTime;
 
-		if ( localTime > (m_pGameTitle->fadein + m_pGameTitle->holdtime + m_pGameTitle->fadeout) )
-			m_gameTitleTime = 0;
-		else
+		if ( localTime <= m_pGameTitle->fadein + m_pGameTitle->holdtime + m_pGameTitle->fadeout )
 		{
 			brightness = FadeBlend( m_pGameTitle->fadein, m_pGameTitle->fadeout, m_pGameTitle->holdtime, localTime );
 
-			int halfWidth = gHUD.GetSpriteRect(m_HUD_title_half).right - gHUD.GetSpriteRect(m_HUD_title_half).left;
-			int fullWidth = halfWidth + gHUD.GetSpriteRect(m_HUD_title_life).right - gHUD.GetSpriteRect(m_HUD_title_life).left;
-			int fullHeight = gHUD.GetSpriteRect(m_HUD_title_half).bottom - gHUD.GetSpriteRect(m_HUD_title_half).top;
+			int halfWidth = gHUD[localClient].GetSpriteRect(m_HUD_title_half).right - gHUD[localClient].GetSpriteRect(m_HUD_title_half).left;
+			int fullWidth = halfWidth + gHUD[localClient].GetSpriteRect(m_HUD_title_life).right - gHUD[localClient].GetSpriteRect(m_HUD_title_life).left;
+			int fullHeight = gHUD[localClient].GetSpriteRect(m_HUD_title_half).bottom - gHUD[localClient].GetSpriteRect(m_HUD_title_half).top;
 
-			int x = XPosition( m_pGameTitle->x, fullWidth, fullWidth );
-			int y = YPosition( m_pGameTitle->y, fullHeight );
+			int x = XPosition( m_pGameTitle->x, fullWidth, fullWidth, localClient );
+			int y = YPosition( m_pGameTitle->y, fullHeight, localClient );
 
 
-			SPR_Set( gHUD.GetSprite(m_HUD_title_half), brightness * m_pGameTitle->r1, brightness * m_pGameTitle->g1, brightness * m_pGameTitle->b1 );
-			SPR_DrawAdditive( 0, x, y, &gHUD.GetSpriteRect(m_HUD_title_half) );
+			SPR_Set( gHUD[localClient].GetSprite(m_HUD_title_half), brightness * m_pGameTitle->r1, brightness * m_pGameTitle->g1, brightness * m_pGameTitle->b1 );
+			SPR_DrawAdditive( 0, x, y, &gHUD[localClient].GetSpriteRect(m_HUD_title_half) );
 
-			SPR_Set( gHUD.GetSprite(m_HUD_title_life), brightness * m_pGameTitle->r1, brightness * m_pGameTitle->g1, brightness * m_pGameTitle->b1 );
-			SPR_DrawAdditive( 0, x + halfWidth, y, &gHUD.GetSpriteRect(m_HUD_title_life) );
-
-			drawn = 1;
+			SPR_Set( gHUD[localClient].GetSprite(m_HUD_title_life), brightness * m_pGameTitle->r1, brightness * m_pGameTitle->g1, brightness * m_pGameTitle->b1 );
+			SPR_DrawAdditive( 0, x + halfWidth, y, &gHUD[localClient].GetSpriteRect(m_HUD_title_life) );
 		}
+		else
+			m_gameTitleTime = 0;
 	}
+
+	if ( !(iDrawFlags & (HUD_DRAW_CENTER | HUD_DRAW_WIDE_CENTER)) )
+		return 1;
+
+	drawn = m_gameTitleTime != 0;
+
 	// Fixup level transitions
 	for ( i = 0; i < maxHUDMessages; i++ )
 	{
 		// Assume m_parms.time contains last time
 		if ( m_pMessages[i] )
 		{
-			pMessage = m_pMessages[i];
-			if ( m_startTime[i] > gHUD.m_flTime )
-				m_startTime[i] = gHUD.m_flTime + m_parms.time - m_startTime[i] + 0.2;	// Server takes 0.2 seconds to spawn, adjust for this
+			if ( m_startTime[i] > gHUD[localClient].m_flTime )
+				m_startTime[i] = gHUD[localClient].m_flTime + m_parms.time - m_startTime[i] + 0.2;	// Server takes 0.2 seconds to spawn, adjust for this
 		}
 	}
 
@@ -381,9 +388,17 @@ int CHudMessage::Draw( float fTime )
 			case 2:
 				endTime = m_startTime[i] + (pMessage->fadein * strlen( pMessage->pMessage )) + pMessage->fadeout + pMessage->holdtime;
 				break;
+			default:
+				endTime = 0;
+				break;
 			}
 
-			if ( fTime <= endTime )
+			if ( fTime > endTime )
+			{
+				// The message is over
+				m_pMessages[i] = NULL;
+			}
+			else
 			{
 				float messageTime = fTime - m_startTime[i];
 
@@ -391,20 +406,15 @@ int CHudMessage::Draw( float fTime )
 				// effect 0 is fade in/fade out
 				// effect 1 is flickery credits
 				// effect 2 is write out (training room)
-				MessageDrawScan( pMessage, messageTime );
+				MessageDrawScan( pMessage, messageTime, localClient );
 
 				drawn++;
-			}
-			else
-			{
-				// The message is over
-				m_pMessages[i] = NULL;
 			}
 		}
 	}
 
 	// Remember the time -- to fix up level transitions
-	m_parms.time = gHUD.m_flTime;
+	m_parms.time = gHUD[localClient].m_flTime;
 	// Don't call until we get another message
 	if ( !drawn )
 		m_iFlags &= ~HUD_ACTIVE;
@@ -429,15 +439,15 @@ void CHudMessage::MessageAdd( const char *pName, float time )
 }
 
 
-int CHudMessage::MsgFunc_HudText( const char *pszName,  int iSize, void *pbuf )
+int CHudMessage::MsgFunc_HudText( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
 
 	char *pString = READ_STRING();
 
-	MessageAdd( pString, gHUD.m_flTime );
+	MessageAdd( pString, gHUD[localClient].m_flTime );
 	// Remember the time -- to fix up level transitions
-	m_parms.time = gHUD.m_flTime;
+	m_parms.time = gHUD[localClient].m_flTime;
 
 	// Turn on drawing
 	if ( !(m_iFlags & HUD_ACTIVE) )
@@ -447,12 +457,12 @@ int CHudMessage::MsgFunc_HudText( const char *pszName,  int iSize, void *pbuf )
 }
 
 
-int CHudMessage::MsgFunc_GameTitle( const char *pszName,  int iSize, void *pbuf )
+int CHudMessage::MsgFunc_GameTitle( int localClient, const char *pszName,  int iSize, void *pbuf )
 {
 	m_pGameTitle = TextMessageGet( "GAMETITLE" );
 	if ( m_pGameTitle != NULL )
 	{
-		m_gameTitleTime = gHUD.m_flTime;
+		m_gameTitleTime = gHUD[localClient].m_flTime;
 
 		// Turn on drawing
 		if ( !(m_iFlags & HUD_ACTIVE) )
