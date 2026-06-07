@@ -26,6 +26,7 @@ extern void ServerActivate( edict_t *pEdictList, int edictCount, int clientMax )
 extern void StartFrame( void );
 extern void PlayerPostThink( edict_t *pEntity );
 extern void PlayerPreThink( edict_t *pEntity );
+extern void LocalClientViewChanged( int iPlayer, float *pAngles, const float *pTargetPosition );
 extern void ParmsNewLevel( void );
 extern void ParmsChangeLevel( void );
 

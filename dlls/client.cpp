@@ -32,10 +32,11 @@
 #include "client.h"
 #include "soundent.h"
 #include "gamerules.h"
+#include "game.h"
+#include "host.h"
 
 extern DLL_GLOBAL ULONG		g_ulModelIndexPlayer;
 extern DLL_GLOBAL BOOL		g_fGameOver;
-extern DLL_GLOBAL int		g_iSkillLevel;
 extern DLL_GLOBAL ULONG		g_ulFrameCount;
 
 extern void CopyToBodyQue(entvars_t* pev);
@@ -49,7 +50,7 @@ extern int gmsgSayText;
  */
 void set_suicide_frame(entvars_t* pev)
 {       
-	if (!FStrEq(STRING(pev->model), "models/player.mdl"))
+	if (!FStrEq(STRING(pev->model), "models/player.dol"))
 		return; // allready gibbed
 
 //	pev->frame		= $deatha11;
@@ -208,7 +209,7 @@ void Host_Say( edict_t *pEntity, int teamonly )
 	if ( CMD_ARGC() == 0 )
 		return;
 
-	if ( !stricmp( pcmd, cpSay) || !stricmp( pcmd, cpSayTeam ) )
+	if ( !strcasecmp( pcmd, cpSay) || !strcasecmp( pcmd, cpSayTeam ) )
 	{
 		if ( CMD_ARGC() >= 2 )
 		{
@@ -242,7 +243,8 @@ void Host_Say( edict_t *pEntity, int teamonly )
 	}
 
 // make sure the text has content
-	for ( char *pc = p; pc != NULL && *pc != 0; pc++ )
+	char *pc = p;
+	for ( ; pc != NULL && *pc != 0; pc++ )
 	{
 		if ( isprint( *pc ) && !isspace( *pc ) )
 		{
@@ -346,6 +348,14 @@ void ClientCommand( edict_t *pEntity )
 		// player is dropping an item. 
 		GetClassPtr((CBasePlayer *)pev)->DropPlayerItem((char *)CMD_ARGV(1));
 	}
+	else if ( FStrEq(pcmd, "goto" ) )
+	{
+		Vector vecOrigin;
+		vecOrigin.x = atof( CMD_ARGV(1) );
+		vecOrigin.y = atof( CMD_ARGV(2) );
+		vecOrigin.z = atof( CMD_ARGV(3) );
+		UTIL_SetOrigin( pev, vecOrigin );
+	}
 	else if ( FStrEq(pcmd, "fov" ) )
 	{
 		if ( g_flWeaponCheat && CMD_ARGC() > 1)
@@ -396,19 +406,6 @@ void ClientUserInfoChanged( edict_t *pEntity, char *infobuffer )
 	if ( !pEntity->pvPrivateData )
 		return;
 
-	// msg everyone if someone changes their name,  and it isn't the first time (changing no name to current name)
-	if ( pEntity->v.netname && STRING(pEntity->v.netname)[0] != 0 && !FStrEq( STRING(pEntity->v.netname), g_engfuncs.pfnInfoKeyValue( infobuffer, "name" )) )
-	{
-		char text[256];
-		sprintf( text, "* %s changed name to %s\n", STRING(pEntity->v.netname), g_engfuncs.pfnInfoKeyValue( infobuffer, "name" ) );
-		MESSAGE_BEGIN( MSG_ALL, gmsgSayText, NULL );
-			WRITE_BYTE( ENTINDEX(pEntity) );
-			WRITE_STRING( text );
-		MESSAGE_END();
-
-		UTIL_LogPrintf( "\"%s<%i>\" changed name to \"%s<%i>\"\n", STRING( pEntity->v.netname ), GETPLAYERUSERID( pEntity ), g_engfuncs.pfnInfoKeyValue( infobuffer, "name" ), GETPLAYERUSERID( pEntity ) );
-	}
-
 	g_pGameRules->ClientUserInfoChanged( GetClassPtr((CBasePlayer *)&pEntity->v), infobuffer );
 }
 
@@ -451,7 +448,6 @@ Called every frame before physics are run
 */
 void PlayerPreThink( edict_t *pEntity )
 {
-	entvars_t *pev = &pEntity->v;
 	CBasePlayer *pPlayer = (CBasePlayer *)GET_PRIVATE(pEntity);
 
 	if (pPlayer)
@@ -467,11 +463,16 @@ Called every frame after physics are run
 */
 void PlayerPostThink( edict_t *pEntity )
 {
-	entvars_t *pev = &pEntity->v;
 	CBasePlayer *pPlayer = (CBasePlayer *)GET_PRIVATE(pEntity);
 
 	if (pPlayer)
 		pPlayer->PostThink( );
+}
+
+void LocalClientViewChanged( int iPlayer, float *pAngles, const float *pTargetPosition )
+{
+	if ( g_pGameRules )
+		g_pGameRules->LocalClientViewChanged( iPlayer, pAngles, pTargetPosition );
 }
 
 
@@ -496,14 +497,23 @@ void ParmsChangeLevel( void )
 //
 void StartFrame( void )
 {
+	if ( host_numclients < 2 && g_pGameRules && g_engfuncs.pfnRunPlayerMove )
+	{
+		for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+		{
+			CBasePlayer *pClient = (CBasePlayer *)UTIL_PlayerByIndex( i );
+			if ( pClient && FBitSet( pClient->pev->flags, FL_FAKECLIENT ) )
+				pClient->FakeClientThink();
+		}
+	}
+
 	if ( g_pGameRules )
 		g_pGameRules->Think();
 
 	if ( g_fGameOver )
 		return;
 
-	gpGlobals->teamplay = CVAR_GET_FLOAT("teamplay");
-	g_iSkillLevel = CVAR_GET_FLOAT("skill");
+	gpGlobals->teamplay = teamplay.value;
 	g_ulFrameCount++;
 }
 
@@ -599,7 +609,8 @@ void ClientPrecache( void )
 	PRECACHE_SOUND("player/pl_pain6.wav");
 	PRECACHE_SOUND("player/pl_pain7.wav");
 
-	PRECACHE_MODEL("models/player.mdl");
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_MODEL("models/player.dol");
 
 	// hud sounds
 
@@ -609,6 +620,8 @@ void ClientPrecache( void )
 	PRECACHE_SOUND("common/wpn_select.wav");
 	PRECACHE_SOUND("common/wpn_denyselect.wav");
 
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_SOUND("player/pl_long_jump.wav");
 
 	// geiger sounds
 
@@ -649,7 +662,6 @@ animation right now.
 */
 void PlayerCustomization( edict_t *pEntity, customization_t *pCust )
 {
-	entvars_t *pev = &pEntity->v;
 	CBasePlayer *pPlayer = (CBasePlayer *)GET_PRIVATE(pEntity);
 
 	if (!pPlayer)
@@ -689,7 +701,6 @@ A spectator has joined the game
 */
 void SpectatorConnect( edict_t *pEntity )
 {
-	entvars_t *pev = &pEntity->v;
 	CBaseSpectator *pPlayer = (CBaseSpectator *)GET_PRIVATE(pEntity);
 
 	if (pPlayer)
@@ -705,7 +716,6 @@ A spectator has left the game
 */
 void SpectatorDisconnect( edict_t *pEntity )
 {
-	entvars_t *pev = &pEntity->v;
 	CBaseSpectator *pPlayer = (CBaseSpectator *)GET_PRIVATE(pEntity);
 
 	if (pPlayer)
@@ -721,7 +731,6 @@ A spectator has sent a usercmd
 */
 void SpectatorThink( edict_t *pEntity )
 {
-	entvars_t *pev = &pEntity->v;
 	CBaseSpectator *pPlayer = (CBaseSpectator *)GET_PRIVATE(pEntity);
 
 	if (pPlayer)
