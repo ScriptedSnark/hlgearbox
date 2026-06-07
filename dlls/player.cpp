@@ -33,8 +33,11 @@
 #include "../engine/shake.h"
 #include "decals.h"
 #include "gamerules.h"
-
-// #define DUCKFIX
+#include "game.h"
+#include "effects.h"
+#include "host.h"
+#include "animation.h"
+#include "MethodPointerTable.h"
 
 extern DLL_GLOBAL ULONG		g_ulModelIndexPlayer;
 extern DLL_GLOBAL BOOL		g_fGameOver;
@@ -54,6 +57,22 @@ extern CGraph	WorldGraph;
 
 #define	PLAYER_WALLJUMP_SPEED 300 // how fast we can spring off walls
 #define PLAYER_LONGJUMP_SPEED 350 // how fast we longjump
+#define SF_NO_DIRECT_AUTOAIM 0x80000
+
+#define bits_FAKECLIENT_HEALTHCHARGER	0x2
+#define bits_FAKECLIENT_RECHARGE		0x4
+#define bits_FAKECLIENT_USE_BUTTON	0x8
+#define bits_FAKECLIENT_TAKE_COVER	0x10
+#define bits_FAKECLIENT_RELOAD		0x20
+#define bits_FAKECLIENT_JUMPING		0x40
+#define bits_FAKECLIENT_FOLLOW_TRAIL	0x80
+#define bits_FAKECLIENT_CHECK_OBSTACLE	0x100
+#define bits_FAKECLIENT_SEE_ENEMY	0x200
+#define bits_FAKECLIENT_ATTACK_BLOCKED	0x400
+#define bits_FAKECLIENT_TRIED_OBSTACLE	0x800
+#define bits_FAKECLIENT_NEW_ENEMY	0x1000
+#define bits_FAKECLIENT_SKIP_ATTACK	0x1000
+#define bits_FAKECLIENT_ATTACK_2000	0x2000
 
 #define TRAIN_ACTIVE	0x80 
 #define TRAIN_NEW		0xc0
@@ -122,6 +141,18 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 	DEFINE_FIELD( CBasePlayer, m_pTank, FIELD_EHANDLE ),
 	DEFINE_FIELD( CBasePlayer, m_iHideHUD, FIELD_INTEGER ),
 	DEFINE_FIELD( CBasePlayer, m_iFOV, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, m_iTeamNum, FIELD_INTEGER ),
+	DEFINE_ARRAY( CBasePlayer, m_piSwarmNodeHistory, FIELD_INTEGER, MAX_SWARM_NODE_HISTORY ),
+	DEFINE_FIELD( CBasePlayer, m_iSwarmHistoryIdx, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, m_hTargetedEnemy, FIELD_EHANDLE ),
+	DEFINE_FIELD( CBasePlayer, m_hAutoAimTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CBasePlayer, m_vecLastAngle, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_vecLastTargetPos, FIELD_VECTOR ),
+	DEFINE_FIELD( CBasePlayer, m_hUseableHighlight, FIELD_EHANDLE ),
+	DEFINE_FIELD( CBasePlayer, m_hLastUseableItem, FIELD_EHANDLE ),
+	DEFINE_FIELD( CBasePlayer, m_flNextUseableCheck, FIELD_TIME ),
+	DEFINE_FIELD( CBasePlayer, m_fInfiniteAmmo, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBasePlayer, m_flDefaultGravity, FIELD_FLOAT ),
 	
 	//DEFINE_FIELD( CBasePlayer, m_fDeadTime, FIELD_FLOAT ), // only used in multiplayer games
 	//DEFINE_FIELD( CBasePlayer, m_fGameHUDInitialized, FIELD_INTEGER ), // only used in multiplayer games
@@ -154,6 +185,7 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 
 
 int giPrecacheGrunt = 0;
+int gmsgSetActuator = 0;
 int gmsgShake = 0;
 int gmsgFade = 0;
 int gmsgSelAmmo = 0;
@@ -167,6 +199,12 @@ int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgBattery = 0;
 int gmsgTrain = 0;
+int gmsgTankUse = 0;
+int gmsgTankAmmo = 0;
+int gmsgISlaveHud = 0;
+int gmsgButtonHud = 0;
+int gmsgCrouchState = 0;
+int gmsgHudColor = 0;
 int gmsgLogo = 0;
 int gmsgWeaponList = 0;
 int gmsgAmmoX = 0;
@@ -398,6 +436,9 @@ int CBasePlayer :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, 
 	float flBonus;
 	float flHealthPrev = pev->health;
 
+	if ( pev->flags & FL_FAKECLIENT )
+		FakeClientTakeDamage( pevInflictor, pevAttacker, flDamage, bitsDamageType );
+
 	flBonus = ARMOR_BONUS;
 	flRatio = ARMOR_RATIO;
 
@@ -415,6 +456,9 @@ int CBasePlayer :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, 
 	
 	CBaseEntity *pAttacker = CBaseEntity::Instance(pevAttacker);
 
+	if ( (pev->health < 10 || pev->health <= flDamage) && !strncmp( STRING( gpGlobals->mapname ), "t0", 2 ) )
+		return 0;
+
 	if ( !g_pGameRules->FPlayerCanTakeDamage( this, pAttacker ) )
 	{
 		// Refuse the damage
@@ -423,6 +467,7 @@ int CBasePlayer :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, 
 
 	// keep track of amount of damage last sustained
 	m_lastDamageAmount = flDamage;
+	BYTE bLargeMotor = (int)(flDamage * 2.55f) + 30;
 
 	// Armor. 
 	if (pev->armorvalue && !(bitsDamageType & (DMG_FALL | DMG_DROWN)) )// armor doesn't protect against fall or drown damage!
@@ -440,16 +485,27 @@ int CBasePlayer :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, 
 			flArmor *= (1/flBonus);
 			flNew = flDamage - flArmor;
 			pev->armorvalue = 0;
+			m_iDamageTaken += (int)flNew;
 		}
 		else
+		{
 			pev->armorvalue -= flArmor;
+			m_iDamageTaken += (int)flArmor;
+		}
 		
 		flDamage = flNew;
+	}
+	m_iDamageTaken += min( (int)flDamage, (int)pev->health );
+	if ( g_pGameRules->IsCoOp() || g_pGameRules->IsDeathmatch() )
+	{
+		SendScoreInfo( MSG_ALL, NULL, g_pGameRules->IsCoOp() && host_numclients == 1 ? m_iTeamNum : entindex() );
 	}
 
 	// this cast to INT is critical!!! If a player ends up with 0.5 health, the engine will get that
 	// as an int (zero) and think the player is dead! (this will incite a clientside screentilt, etc)
 	fTookDamage = CBaseMonster::TakeDamage(pevInflictor, pevAttacker, (int)flDamage, bitsDamageType);
+	if ( fTookDamage )
+		UTIL_SetActuator( this, 1, bLargeMotor, 50 );
 
 	// reset damage time countdown for each type of time based damage player just sustained
 
@@ -712,7 +768,7 @@ void CBasePlayer::PackDeadPlayerItems( void )
 	pWeaponBox->pev->angles.x = 0;// don't let weaponbox tilt.
 	pWeaponBox->pev->angles.z = 0;
 
-	pWeaponBox->SetThink( CWeaponBox::Kill );
+	pWeaponBox->SetThink( &CWeaponBox::Kill );
 	pWeaponBox->pev->nextthink = gpGlobals->time + 120;
 
 // back these two lists up to their first elements
@@ -742,6 +798,9 @@ void CBasePlayer::PackDeadPlayerItems( void )
 
 void CBasePlayer::RemoveAllItems( BOOL removeSuit )
 {
+	if ( !removeSuit && (m_iHideHUD & HIDEHUD_WEAPON_SELECTION) )
+		return;
+
 	if (m_pActiveItem)
 	{
 		ResetAutoaim( );
@@ -794,9 +853,19 @@ void CBasePlayer::RemoveAllItems( BOOL removeSuit )
 entvars_t *g_pevLastInflictor;  // Set in combat.cpp.  Used to pass the damage inflictor for death messages.
 								// Better solution:  Add as parameter to all Killed() functions.
 
+inline void SetPlayerDeadCvar( float flValue )
+{
+	cvar_t *pPlayerDead = GetEngineCVar( "intf_playerdead" );
+	if ( pPlayerDead )
+		pPlayerDead->value = flValue;
+}
+
 void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 {
 	CSound *pSound;
+
+	if ( pev->flags & FL_FAKECLIENT )
+		FakeClientKilled();
 
 	g_pGameRules->PlayerKilled( this, pevAttacker, g_pevLastInflictor );
 
@@ -819,9 +888,7 @@ void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 	
 	pev->modelindex = g_ulModelIndexPlayer;    // don't use eyes
 
-#if !defined(DUCKFIX)
 	pev->view_ofs		= Vector(0,0,-8);
-#endif
 	pev->deadflag		= DEAD_DYING;
 	pev->solid			= SOLID_NOT;
 	pev->movetype		= MOVETYPE_TOSS;
@@ -868,10 +935,18 @@ void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 	pev->angles.x = 0;
 	pev->angles.z = 0;
 
-	SetThink(PlayerDeathThink);
+	SetThink(&CBasePlayer::PlayerDeathThink);
 	pev->nextthink = gpGlobals->time + 0.1;
+	SetPlayerDeadCvar( 1.0f );
 }
 
+
+inline void SendCrouchState( entvars_t *pev, int iState )
+{
+	MESSAGE_BEGIN( MSG_ONE, gmsgCrouchState, NULL, pev );
+		WRITE_BYTE( iState );
+	MESSAGE_END();
+}
 
 // Set the activity based on an event or current state
 void CBasePlayer::SetAnimation( PLAYER_ANIM playerAnim )
@@ -903,7 +978,8 @@ void CBasePlayer::SetAnimation( PLAYER_ANIM playerAnim )
 		m_IdealActivity = GetDeathActivity( );
 		break;
 
-	case PLAYER_ATTACK1:	
+	case PLAYER_ATTACK1:
+	case PLAYER_ATTACK2:
 		switch( m_Activity )
 		{
 		case ACT_HOVER:
@@ -914,7 +990,7 @@ void CBasePlayer::SetAnimation( PLAYER_ANIM playerAnim )
 			m_IdealActivity = m_Activity;
 			break;
 		default:
-			m_IdealActivity = ACT_RANGE_ATTACK1;
+			m_IdealActivity = playerAnim == PLAYER_ATTACK1 ? ACT_RANGE_ATTACK1 : ACT_RANGE_ATTACK2;
 			break;
 		}
 		break;
@@ -962,11 +1038,12 @@ void CBasePlayer::SetAnimation( PLAYER_ANIM playerAnim )
 		return;
 
 	case ACT_RANGE_ATTACK1:
+	case ACT_RANGE_ATTACK2:
 		if ( FBitSet( pev->flags, FL_DUCKING ) )	// crouching
 			strcpy( szAnim, "crouch_shoot_" );
 		else
 			strcpy( szAnim, "ref_shoot_" );
-		strcat( szAnim, m_szAnimExtention );
+		strcat( szAnim, m_IdealActivity == ACT_RANGE_ATTACK2 ? "mp5" : m_szAnimExtention );
 		animDesired = LookupSequence( szAnim );
 		if (animDesired == -1)
 			animDesired = 0;
@@ -1021,15 +1098,18 @@ void CBasePlayer::SetAnimation( PLAYER_ANIM playerAnim )
 	else if ( speed > 220 )
 	{
 		pev->gaitsequence	= LookupActivity( ACT_RUN );
+		SendCrouchState( pev, CROUCHSTATE_RUN );
 	}
 	else if (speed > 0)
 	{
 		pev->gaitsequence	= LookupActivity( ACT_WALK );
+		SendCrouchState( pev, CROUCHSTATE_WALK );
 	}
 	else
 	{
 		// pev->gaitsequence	= LookupActivity( ACT_WALK );
 		pev->gaitsequence	= LookupSequence( "deep_idle" );
+		SendCrouchState( pev, CROUCHSTATE_WALK );
 	}
 
 
@@ -1116,7 +1196,7 @@ void CBasePlayer::WaterMove()
 				// track drowning damage, give it back when
 				// player finally takes a breath
 
-				m_idrowndmg += pev->dmg;
+				m_idrowndmg += (int)pev->dmg;
 			} 
 		}
 		else
@@ -1185,9 +1265,6 @@ void CBasePlayer::WaterMove()
 		SetBits(pev->flags, FL_INWATER);
 		pev->dmgtime = 0;
 	}
-	
-	if (!FBitSet(pev->flags, FL_WATERJUMP))
-		pev->velocity = pev->velocity - 0.8 * pev->waterlevel * gpGlobals->frametime * pev->velocity;
 }
 
 
@@ -1278,7 +1355,7 @@ void CBasePlayer::PlayerDeathThink(void)
 	// wait for all buttons released
 	if (pev->deadflag == DEAD_DEAD)
 	{
-		if (fAnyButtonDown)
+		if (fAnyButtonDown && gpGlobals->time < m_fDeadTime + 2.0f)
 			return;
 
 		if ( g_pGameRules->FPlayerCanRespawn( this ) )
@@ -1301,7 +1378,7 @@ void CBasePlayer::PlayerDeathThink(void)
 	
 // wait for any button down,  or mp_forcerespawn is set and the respawn time is up
 	if (!fAnyButtonDown 
-		&& !( g_pGameRules->IsMultiplayer() && CVAR_GET_FLOAT("mp_forcerespawn") > 0 && (gpGlobals->time > (m_fDeadTime + 5))) )
+		&& !( g_pGameRules->IsMultiplayer() && forcerespawn.value > 0 && (gpGlobals->time > (m_fDeadTime + 5))) )
 		return;
 
 	pev->button = 0;
@@ -1485,30 +1562,90 @@ void CBasePlayer::PlayerUse ( void )
 	}
 }
 
+#define SF_NO_USEABLE_HIGHLIGHT 0x200
+
+void CBasePlayer::CheckUseable( void )
+{
+	if ( gpGlobals->time < m_flNextUseableCheck )
+		return;
+
+	m_flNextUseableCheck = gpGlobals->time + 0.2f;
+	UTIL_MakeVectors( pev->v_angle );
+
+	CBaseEntity *pObject = NULL;
+	CBaseEntity *pClosest = NULL;
+	float flMaxDot = VIEW_FIELD_NARROW;
+
+	while ( (pObject = UTIL_FindEntityInSphere( pObject, pev->origin, PLAYER_SEARCH_RADIUS )) != NULL )
+	{
+		if ( !(pObject->ObjectCaps() & (FCAP_IMPULSE_USE | FCAP_CONTINUOUS_USE | FCAP_ONOFF_USE)) ||
+			pObject->IsPlayer() || pObject->MyMonsterPointer() || FClassnameIs( pObject->pev, "func_pushable" ) ||
+			FBitSet( pObject->pev->spawnflags, SF_NO_USEABLE_HIGHLIGHT ) )
+			continue;
+
+		Vector vecCenter = pObject->pev->origin;
+
+		if ( pObject->IsBSPModel() )
+			vecCenter = VecBModelOrigin( pObject->pev );
+		else
+		{
+			const char *pszModel = STRING( pObject->pev->model );
+
+			if ( pszModel && *pszModel == '*' )
+				vecCenter = VecBModelOrigin( pObject->pev );
+		}
+
+		Vector vecLOS = vecCenter - (pev->origin + pev->view_ofs);
+		vecLOS = UTIL_ClampVectorToBox( vecLOS, pObject->pev->size * 0.5f );
+		float flDot = DotProduct( vecLOS, gpGlobals->v_forward );
+
+		if ( flDot > flMaxDot )
+		{
+			pClosest = pObject;
+			flMaxDot = flDot;
+		}
+	}
+
+	if ( pClosest )
+		SetUseableHighlight( pClosest );
+	else if ( m_hUseableHighlight )
+	{
+		UTIL_Remove( m_hUseableHighlight );
+		m_hUseableHighlight = NULL;
+		m_hLastUseableItem = NULL;
+	}
+}
+
+void CBasePlayer::SetUseableHighlight( CBaseEntity *pObject )
+{
+	if ( !pObject || m_hLastUseableItem == pObject )
+		return;
+
+	if ( m_hUseableHighlight )
+	{
+		UTIL_Remove( m_hUseableHighlight );
+		m_hUseableHighlight = NULL;
+		m_hLastUseableItem = NULL;
+	}
+
+	int iPlayer = IsUsingISlaveWeapon() ? 3 : (host_numclients == 1 ? m_iTeamNum : entindex());
+	m_hUseableHighlight = CreateUseableGraphic( pObject, iPlayer );
+
+	if ( m_hUseableHighlight )
+		m_hUseableHighlight->pev->renderfx = entindex() == 1 ? 21 : 22;
+
+	m_hLastUseableItem = pObject;
+}
+
 
 
 void CBasePlayer::Jump()
 {
-	float		flScale;
-	Vector		vecWallCheckDir;// direction we're tracing a line to find a wall when walljumping
-	Vector		vecAdjustedVelocity;
-	Vector		vecSpot;
-	TraceResult	tr;
-	
 	if (FBitSet(pev->flags, FL_WATERJUMP))
 		return;
 	
 	if (pev->waterlevel >= 2)
 	{
-		switch ((int)pev->watertype)
-		{
-		case CONTENT_WATER:	flScale = 100;	break;
-		case CONTENT_SLIME:	flScale =  80;	break;
-		default:			flScale =  50;	break;
-		}
-
-		pev->velocity.z = flScale;
-
 		// play swiming sound
 		if (m_flSwimTime < gpGlobals->time)
 		{
@@ -1528,11 +1665,25 @@ void CBasePlayer::Jump()
 
 	// If this isn't the first frame pressing the jump button, break out.
 	if ( !FBitSet( m_afButtonPressed, IN_JUMP ) )
+	{
+		if ( (entindex() == 1 && CVAR_GET_FLOAT( "sv_cjump_style_1" ) > 0) ||
+			(entindex() == 2 && CVAR_GET_FLOAT( "sv_cjump_style_2" ) > 0) )
+		{
+			if ( gpGlobals->time - m_flLastJumpTime > 0.2f )
+			{
+				SetBits( pev->button, IN_DUCK );
+				SetBits( m_afButtonPressed, IN_DUCK );
+				Duck();
+			}
+		}
+
 		return;         // don't pogo stick
+	}
 
 	if ( !(pev->flags & FL_ONGROUND) || !pev->groundentity )
 	{
-		return;
+		if ( gpGlobals->time - m_flLastJumpTime > 0.5f || m_fDoubleJumped || !m_fLongJump )
+			return;
 	}
 
 // many features in this function use v_forward, so makevectors now.
@@ -1551,16 +1702,11 @@ void CBasePlayer::Jump()
 		if ( m_fLongJump && (pev->button & IN_DUCK) && gpGlobals->time - m_flDuckTime < 1 && pev->velocity.Length() > 50 )
 		{// If jump pressed within a second of duck while moving, long jump!
 //			ALERT ( at_console, "LongJump!" );
-			
 			// play longjump 'servo' sound
-			if ( RANDOM_LONG(0,1) )
-			{
-				; // UNDONE: EMIT_SOUND(ENT(pev), CHAN_VOICE, "player/pl_pain2.wav", 1, ATTN_NORM);
-			}
+			if ( RANDOM_LONG(0, 1) )
+				EMIT_SOUND(ENT(pev), CHAN_ITEM, "player/pl_long_jump.wav", 1, ATTN_NORM);
 			else
-			{
-				; // UNDONE: EMIT_SOUND(ENT(pev), CHAN_VOICE, "player/pl_pain4.wav", 1, ATTN_NORM);
-			}
+				EMIT_SOUND(ENT(pev), CHAN_ITEM, "player/pl_long_jump.wav", 1, ATTN_NORM);
 
 			pev->punchangle.x = -5;
 			pev->velocity = gpGlobals->v_forward * (PLAYER_LONGJUMP_SPEED * 1.6);
@@ -1571,11 +1717,32 @@ void CBasePlayer::Jump()
 		{// ducking jump
 			pev->velocity.z = sqrt( 2 * 800 * 45.0 ); // jump 45 units
 		}
+		m_fDoubleJumped = TRUE;
+	}
+	else if ( gpGlobals->time - m_flLastJumpTime < 0.5f )
+	{
+		if ( m_fLongJump && pev->velocity.Length2D() > 50 )
+		{
+			if ( RANDOM_LONG(0, 1) )
+				EMIT_SOUND(ENT(pev), CHAN_ITEM, "player/pl_long_jump.wav", 1, ATTN_NORM);
+			else
+				EMIT_SOUND(ENT(pev), CHAN_ITEM, "player/pl_long_jump.wav", 1, ATTN_NORM);
+
+			pev->punchangle.x = -5;
+			pev->velocity = gpGlobals->v_forward * (PLAYER_LONGJUMP_SPEED * 1.6);
+			pev->velocity.z = sqrt( 2 * 800 * 56.0 );
+
+			SetAnimation( PLAYER_SUPERJUMP );
+		}
+
+		m_fDoubleJumped = TRUE;
 	}
 	else
 	{
 		pev->velocity.z = sqrt( 2 * 800 * 45.0 ); // jump 45 units
+		m_fDoubleJumped = FALSE;
 	}
+	m_flLastJumpTime = gpGlobals->time;
 	
 	// If you're standing on a conveyor, add it's velocity to yours (for momentum)
 	entvars_t *pevGround = VARS(pev->groundentity);
@@ -1624,7 +1791,6 @@ void CBasePlayer::Duck( )
 
 	if (pev->button & IN_DUCK) 
 	{
-#if !defined(DUCKFIX)
 		if ( (m_afButtonPressed & IN_DUCK) && !(pev->flags & FL_DUCKING) )
 		{
 			m_flDuckTime = gpGlobals->time;
@@ -1660,12 +1826,11 @@ void CBasePlayer::Duck( )
 				pev->view_ofs = ((VEC_DUCK_VIEW - (VEC_DUCK_HULL_MIN - VEC_HULL_MIN)) * duckFraction) + (VEC_VIEW * (1-duckFraction));
 			}
 		}
-#endif
+		SendCrouchState( pev, CROUCHSTATE_DUCK );
 		SetAnimation( PLAYER_WALK );
 	}
 	else 
 	{
-#if !defined(DUCKFIX)
 		TraceResult trace;
 		Vector newOrigin = pev->origin;
 
@@ -1682,7 +1847,7 @@ void CBasePlayer::Duck( )
 			UTIL_SetSize(pev, VEC_HULL_MIN, VEC_HULL_MAX);
 			pev->origin = newOrigin;
 		}
-#endif
+		SendCrouchState( pev, CROUCHSTATE_WALK );
 	}
 }
 
@@ -1692,6 +1857,19 @@ void CBasePlayer::Duck( )
 int  CBasePlayer::Classify ( void )
 {
 	return CLASS_PLAYER;
+}
+
+int CBasePlayer::BloodColor( void )
+{
+	if ( m_iHideHUD & HIDEHUD_WEAPON_SELECTION )
+		return BLOOD_COLOR_YELLOW;
+
+	return m_bloodColor;
+}
+
+int CBasePlayer::ISoundMask( void )
+{
+	return bits_SOUND_COMBAT | bits_SOUND_WORLD | bits_SOUND_DANGER;
 }
 
 
@@ -1714,11 +1892,7 @@ void CBasePlayer::AddPoints( int score, BOOL bAllowNegativeScore )
 
 	pev->frags += score;
 
-	MESSAGE_BEGIN( MSG_ALL, gmsgScoreInfo );
-		WRITE_BYTE( ENTINDEX(edict()) );
-		WRITE_SHORT( pev->frags );
-		WRITE_SHORT( m_iDeaths );
-	MESSAGE_END();
+	SendScoreInfo( MSG_ALL, NULL, g_pGameRules->IsCoOp() && host_numclients == 1 ? m_iTeamNum : entindex() );
 }
 
 
@@ -1998,7 +2172,7 @@ void CBasePlayer :: UpdateStepSound( void )
 		{
 			step = STEP_SLOSH;
 			fvol = fWalking ? 0.2 : 0.5;
-			m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;		
+			m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 		}
 		else
 		{
@@ -2022,7 +2196,7 @@ void CBasePlayer :: UpdateStepSound( void )
 				if (*pTextureName == '{' || *pTextureName == '!')
 					pTextureName++;
 				
-				if (_strnicmp(pTextureName, m_szTextureName, CBTEXTURENAMEMAX-1))
+				if (strncasecmp(pTextureName, m_szTextureName, CBTEXTURENAMEMAX-1))
 				{
 					// current texture is different from texture player is on...
 					// set current texture
@@ -2038,43 +2212,37 @@ void CBasePlayer :: UpdateStepSound( void )
 			}
 			
 			step = MapTextureTypeStepType(m_chTextureType);
+			m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 
 			switch (m_chTextureType)
 			{
 			default:
 			case CHAR_TEX_CONCRETE:						
 				fvol = fWalking ? 0.2 : 0.5;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_METAL:	
 				fvol = fWalking ? 0.2 : 0.5;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_DIRT:	
 				fvol = fWalking ? 0.25 : 0.55;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_VENT:	
 				fvol = fWalking ? 0.4 : 0.7;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_GRATE:
 				fvol = fWalking ? 0.2 : 0.5;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_TILE:	
 				fvol = fWalking ? 0.2 : 0.5;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 
 			case CHAR_TEX_SLOSH:
 				fvol = fWalking ? 0.2 : 0.5;
-				m_flTimeStepSound = fWalking ? gpGlobals->time + 0.4 : gpGlobals->time + 0.3;
 				break;
 			}
 		}
@@ -2098,10 +2266,1745 @@ void CBasePlayer :: UpdateStepSound( void )
 #define	CLIMB_PUNCH_X			-7  // how far to 'punch' client X axis when climbing
 #define CLIMB_PUNCH_Z			7	// how far to 'punch' client Z axis when climbing
 
+void CBasePlayer::AcquireTarget( const Vector &, float, float )
+{
+	if ( !g_psv_aim || g_psv_aim->value == 0 )
+	{
+		m_fOnTarget = 1;
+		return;
+	}
+
+	CBaseEntity *pTarget = m_hAutoAimTarget;
+
+	if ( !pTarget || !g_engfuncs.pfnSetLocalClientTarget )
+		return;
+
+	m_hTargetedEnemy = m_hAutoAimTarget;
+	m_vecLastAngle = pev->v_angle;
+
+	CBaseMonster *pMonster = pTarget->MyMonsterPointer();
+
+	if ( pMonster )
+	{
+		m_fOnTarget = 2;
+
+		if ( pMonster->IRelationship( this ) <= R_NO )
+			m_fOnTarget = 3;
+	}
+
+	CBaseEntity *pExistingSpot = m_hTargetingSpot;
+
+	if ( !pExistingSpot )
+	{
+		int iPlayer = IsUsingISlaveWeapon() ? 3 : (host_numclients == 1 ? m_iTeamNum : entindex());
+		CTargetingSpot *pSpot = CreateTargetingSpot( iPlayer );
+
+		if ( !pSpot )
+		{
+			m_hTargetedEnemy = NULL;
+			return;
+		}
+
+		m_hTargetingSpot = pSpot;
+		pSpot->SetTarget( pTarget );
+	}
+
+	SetBits( pTarget->pev->effects, entindex() == 1 ? EF_TARGET_PLAYER1 : EF_TARGET_PLAYER2 );
+	g_engfuncs.pfnSetLocalClientTarget( entindex(), pTarget->entindex() );
+	m_fFirstTargetView = TRUE;
+}
+
+void CBasePlayer::ClearTargetedEnemy( void )
+{
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+
+	if ( pTarget )
+		m_hTargetedEnemy = NULL;
+}
+
+BOOL CBasePlayer::IsUsingISlaveWeapon( void )
+{
+	ItemInfo II;
+
+	if ( m_pActiveItem && m_pActiveItem->GetItemInfo( &II ) )
+		return II.iId == WEAPON_ISLAVE;
+
+	return FALSE;
+}
+
+inline float TargetPitch( const Vector &vecDirection )
+{
+	float flPitch = -UTIL_VecToAngles( vecDirection.Normalize() ).x;
+
+	if ( flPitch > 180 )
+		flPitch -= 360;
+	else if ( flPitch < -180 )
+		flPitch += 360;
+
+	return flPitch;
+}
+
+void CBasePlayer::LocalClientViewChanged( int, float *pAngles, const float *pTargetPosition )
+{
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+
+	if ( !pTarget )
+	{
+		CBaseEntity *pSpot = m_hTargetingSpot;
+
+		if ( pSpot )
+		{
+			UTIL_Remove( pSpot );
+			m_hTargetingSpot = NULL;
+			if ( g_engfuncs.pfnSetLocalClientTarget )
+				g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
+		}
+
+		return;
+	}
+
+	if ( !IsAlive() || pTarget->pev->deadflag != DEAD_NO || pTarget->pev->takedamage == DAMAGE_NO ||
+		FBitSet( pTarget->pev->effects, EF_NODRAW ) )
+	{
+		ClearTarget();
+		return;
+	}
+
+	int iPlayer = entindex();
+	SetBits( pTarget->pev->effects, iPlayer == 1 ? EF_TARGET_PLAYER1 : EF_TARGET_PLAYER2 );
+
+	const char *pszModel = STRING( pTarget->pev->model );
+
+	if ( pszModel && *pszModel == '*' )
+		m_vecLastTargetPos = VecBModelOrigin( pTarget->pev );
+	else
+		m_vecLastTargetPos = Vector( pTargetPosition[0], pTargetPosition[1], pTargetPosition[2] );
+
+	Vector vecEye = EyePosition();
+	float flYaw = UTIL_VecToAngles( (m_vecLastTargetPos - vecEye).Normalize() ).y;
+	Vector vecAngles( pAngles[0], flYaw, pAngles[2] );
+	Vector vecTarget = m_vecLastTargetPos;
+
+	float flHeight;
+
+	if ( m_fFirstTargetView == TRUE || (!g_pGameRules->IsMultiplayer() && !g_pGameRules->IsCoOp() &&
+		g_iSkillLevel == SKILL_EASY && pTarget->pev->deadflag == DEAD_NO) )
+	{
+		flHeight = 0;
+		m_fFirstTargetView = FALSE;
+	}
+	else
+		flHeight = (pTarget->pev->maxs.z - pTarget->pev->mins.z) * 0.5f;
+
+	vecTarget.z += flHeight;
+	float flPitch = TargetPitch( vecTarget - EyePosition() );
+
+	if ( UTIL_AngleDiff( pAngles[0], flPitch ) <= 0 )
+		vecAngles.x = flPitch;
+	else
+	{
+		vecTarget = m_vecLastTargetPos;
+		vecTarget.z -= flHeight;
+		flPitch = TargetPitch( vecTarget - EyePosition() );
+
+		if ( UTIL_AngleDiff( pAngles[0], flPitch ) >= 0 )
+			vecAngles.x = flPitch;
+	}
+
+	vecAngles.CopyToArray( pAngles );
+}
+
+typedef struct
+{
+	int iMinRange;
+	int iMaxRange;
+	float flPrimaryAim[3];
+	float flPrimaryDelay;
+	float flMinEnemyHealth;
+	int iUnknown1;
+
+	int iMinSecondaryRange;
+	int iMaxSecondaryRange;
+	float flSecondaryAim[3];
+	int iUnknown2;
+	float flSecondaryDelay;
+	float flUnknown3;
+
+	int iPriority;
+} FakeClientWeaponChoice;
+
+FakeClientWeaponChoice g_FakeClientWeaponChoices[] =
+{
+	{ 0, 64, { 0, 0, 0 }, 0.1f, 0, 0, 0, 0, { 0, 0, 0 }, 0, 0.1f, 0, -1 },
+	{ 0, 64, { 10, 15, 25 }, 0.1f, 0, 0, 0, 0, { 10, 15, 25 }, 0, 0.1f, 0, 2 },
+	{ 65, 2048, { 10, 15, 25 }, 0.1f, 0, 1, 65, 512, { 10, 15, 25 }, 0, 0.1f, 0, 4 },
+	{ 256, 4096, { 8, 12, 18 }, 0.1f, 21, 1, 65, 1024, { 8, 12, 18 }, 40, 0.1f, 21, 6 },
+	{ 65, 2048, { 10, 15, 25 }, 0.1f, 0, 1, 384, 1152, { 10, 15, 25 }, 0, 4, 100, 5 },
+	{ 0, 0, { 0, 0, 0 }, 0.1f, 0, 0, 0, 0, { 0, 0, 0 }, 0, 0.1f, 0, -1 },
+	{ 512, 4096, { 8, 12, 18 }, 0.1f, 0, 1, 512, 4096, { 8, 12, 18 }, 20, 0.1f, 0, 8 },
+	{ 65, 384, { 10, 15, 25 }, 0.8f, 0, 1, 65, 192, { 10, 15, 25 }, 0, 1, 0, 7 },
+	{ 512, 4096, { 4, 6, 10 }, 5, 100, 1, 512, 4096, { 4, 6, 10 }, 0, 5, 100, 13 },
+	{ 128, 2048, { 10, 15, 25 }, 0.1f, 0, 1, 256, 1024, { 10, 15, 25 }, 0, 0.1f, 0, 11 },
+	{ 65, 768, { 10, 15, 25 }, 0.1f, 0, 0, 0, 0, { 10, 15, 25 }, 0, 0.1f, 0, 10 },
+	{ 65, 4096, { 10, 15, 25 }, 0.1f, 0, 0, 65, 2048, { 10, 15, 25 }, 0, 0.1f, 0, 9 },
+	{ 0, 0, { 10, 15, 25 }, 5, 0, 0, 0, 0, { 10, 15, 25 }, 0, 0.1f, 0, -1 },
+	{ 0, 0, { 0, 0, 0 }, 0.1f, 0, 0, 0, 0, { 0, 0, 0 }, 0, 0.1f, 0, -1 },
+	{ 0, 0, { 0, 0, 0 }, 0.1f, 0, 0, 0, 0, { 0, 0, 0 }, 0, 0.1f, 0, -1 },
+	{ 256, 4096, { 10, 15, 25 }, 0.1f, 0, 0, 0, 0, { 10, 15, 25 }, 0, 0.1f, 0, 3 },
+	{ 0, 64, { 10, 15, 25 }, 0.1f, 0, 1, 192, 4096, { 10, 15, 25 }, 0, 0.1f, 0, 0 },
+};
+
+typedef struct
+{
+	const char *pszClassname;
+	const char *pszAmmo;
+	int iMaxCarry;
+} FakeClientAmmoPickup;
+
+FakeClientAmmoPickup g_FakeClientAmmoPickups[] =
+{
+	{ "ammo_glockclip", "9mm", 250 },
+	{ "ammo_9mmclip", "9mm", 250 },
+	{ "ammo_9mmAR", "9mm", 250 },
+	{ "ammo_9mmbox", "9mm", 250 },
+	{ "ammo_mp5clip", "9mm", 250 },
+	{ "ammo_chainboxclip", "9mm", 250 },
+	{ "ammo_357", "357", 36 },
+	{ "ammo_buckshot", "buckshot", 125 },
+	{ "ammo_mp5grenades", "ARgrenades", 10 },
+	{ "ammo_ARgrenades", "ARgrenades", 10 },
+	{ "ammo_crossbow", "bolts", 50 },
+	{ "ammo_rpgclip", "rockets", 5 },
+	{ "ammo_egonclip", "uranium", 100 },
+	{ "ammo_gaussclip", "uranium", 100 },
+	{ NULL, NULL, 0 },
+};
+
+void CBasePlayer::InitFakeClient( void )
+{
+	pev->flags = FL_CLIENT | FL_FAKECLIENT;
+	pev->ideal_yaw = pev->angles.y;
+	pev->v_angle.y = pev->angles.y;
+	pev->yaw_speed = 20;
+
+	m_iUnusedFakeClient1 = 0;
+	m_vecFakeClientOldOrigin = pev->origin;
+	m_flNextFakeClientAttack = 0;
+	m_flFakeClientMaxSpeed = CVAR_GET_FLOAT( "sv_maxspeed" );
+	m_flFakeClientLadderDirection = 0;
+
+	if ( RANDOM_LONG( 1, 100 ) > 50 )
+		m_flFakeClientMoveRoll = 2;
+	else
+		m_flFakeClientMoveRoll = 1;
+
+	m_iUnusedFakeClient2 = 0;
+	m_afFakeClientFlags = 0;
+
+	m_flFakeClientHealthChargerTime = 0;
+	m_flFakeClientRechargeTime = 0;
+	m_flFakeClientRightBlockedTime = 0;
+	m_flFakeClientLeftBlockedTime = 0;
+	m_flNextFakeClientItemSearch = 0;
+	m_flFakeClientChargeTime = -1;
+
+	m_hEnemy = NULL;
+	m_hFakeClientAttacker = NULL;
+	m_hFakeClientItem = NULL;
+	m_flFakeClientCoverTime = gpGlobals->time;
+
+	SetFakeClientSkill();
+	SetUse( &CBasePlayer::FakeClientUse );
+}
+
+void CBasePlayer::SetFakeClientSkill( void )
+{
+	int iSkill = aiskill.value;
+	m_iFakeClientSkill = iSkill;
+
+	if ( m_iFakeClientSkill >= ARRAYSIZE(g_FakeClientWeaponChoices[0].flPrimaryAim) )
+		m_iFakeClientSkill = 0;
+}
+
+void CBasePlayer::FakeClientUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+}
+
+void CBasePlayer::FakeClientTouch( CBaseEntity *pOther )
+{
+	if ( pOther->IsPlayer() )
+	{
+		float flSpeed = fabs( pOther->pev->velocity.x ) + fabs( pOther->pev->velocity.y );
+
+		if ( flSpeed > 50 )
+		{
+			SetConditions( bits_COND_SPECIAL1 );
+			MakeIdealYaw( pOther->pev->origin );
+		}
+	}
+}
+
+void CBasePlayer::FakeClientThink( void )
+{
+	pev->button = 0;
+
+	if ( (g_pGameRules->IsMultiplayer() && !g_pGameRules->IsCoOp() && pev->health < 1) || pev->deadflag != DEAD_NO )
+	{
+		if ( RANDOM_LONG( 1, 100 ) > 50 )
+			pev->button = IN_ATTACK;
+
+		int msec = gpGlobals->frametime * 1000;
+		g_engfuncs.pfnRunPlayerMove( edict(), pev->v_angle, 0, 0, 0, pev->button, 0, msec );
+		return;
+	}
+
+	Vector vecMoved = m_vecFakeClientOldOrigin - pev->origin;
+	m_vecFakeClientOldOrigin = pev->origin;
+	m_flFakeClientForwardMove = 0;
+	float flTurn = FakeClientChangeYaw( pev->yaw_speed );
+
+	CBaseEntity *pEnemy = m_hEnemy;
+
+	if ( pEnemy )
+	{
+		if ( !(m_afFakeClientConditions & bits_FAKECLIENT_SEE_ENEMY) )
+		{
+			m_flFakeClientEnemyLostTime = 0;
+			m_afFakeClientConditions |= bits_FAKECLIENT_SEE_ENEMY | bits_FAKECLIENT_NEW_ENEMY;
+
+			if ( coopslave.value == 0 && m_flNextFakeClientSentence < gpGlobals->time )
+			{
+				PlaySentence( m_iTeamNum == 1 ? "GINA_ATTACK" : "COL_ATTACK", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+				m_flNextFakeClientSentence = gpGlobals->time + 10;
+			}
+		}
+	}
+	else if ( m_afFakeClientConditions & bits_FAKECLIENT_SEE_ENEMY )
+		m_afFakeClientConditions &= ~bits_FAKECLIENT_SEE_ENEMY;
+
+	if ( !m_fFakeClientAttackPaused )
+	{
+		pEnemy = m_hEnemy;
+
+		if ( pEnemy && pEnemy->IsAlive() )
+			FakeClientAttack( flTurn );
+	}
+
+	if ( pev->deadflag == DEAD_NO )
+	{
+		pev->angles.z = 0;
+		pev->v_angle.z = 0;
+		pev->angles.x = 0;
+	}
+
+	pev->punchangle = g_vecZero;
+
+	int msec = gpGlobals->frametime * 1000;
+	g_engfuncs.pfnRunPlayerMove( edict(), pev->v_angle, m_flFakeClientForwardMove, 0, 0, pev->button, 0, msec );
+}
+
+float CBasePlayer::FakeClientChangeYaw( float flSpeed )
+{
+	float flYaw = pev->v_angle.y;
+	float flIdeal = pev->ideal_yaw;
+	float flTurn = fabs( flYaw - flIdeal );
+
+	if ( flTurn > 180 )
+		flTurn = 360 - flTurn;
+
+	if ( flTurn < 1 )
+	{
+		pev->v_angle.y = flIdeal;
+		pev->angles = Vector( 0, flIdeal, 0 );
+
+		return 0;
+	}
+
+	if ( flTurn < flSpeed )
+		flSpeed = flTurn;
+
+	if ( flYaw >= 0 && flIdeal < 0 )
+	{
+		if ( flIdeal < flYaw - 180 )
+			flYaw += flSpeed;
+		else
+			flYaw -= flSpeed;
+	}
+	else if ( flYaw < 0 && flIdeal >= 0 )
+	{
+		if ( flIdeal < flYaw + 180 )
+			flYaw += flSpeed;
+		else
+			flYaw -= flSpeed;
+	}
+	else if ( flIdeal < flYaw )
+		flYaw -= flSpeed;
+	else
+		flYaw += flSpeed;
+
+	if ( flYaw > 180 )
+		flYaw -= 360;
+	if ( flYaw < -180 )
+		flYaw += 360;
+
+	pev->v_angle.y = flYaw;
+	pev->angles = Vector( 0, flYaw, 0 );
+
+	return flSpeed;
+}
+
+BOOL CBasePlayer::FakeClientHasPrimaryAmmo( CBasePlayerItem *pItem )
+{
+	int iAmmo = pItem->PrimaryAmmoIndex();
+
+	if ( iAmmo == -1 )
+		return m_pLastItem != NULL;
+
+	return iAmmo >= 0 && iAmmo < MAX_AMMO_SLOTS && m_rgAmmo[iAmmo] > 0;
+}
+
+BOOL CBasePlayer::FakeClientTakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
+{
+	if ( !(m_afFakeClientFlags & bits_FAKECLIENT_ATTACK_BLOCKED) && !FNullEnt( pevAttacker ) )
+	{
+		CBaseEntity *pAttacker = CBaseEntity::Instance( pevAttacker );
+
+		if ( pAttacker )
+		{
+			if ( !pAttacker->MyMonsterPointer() )
+			{
+				FakeClientFindEscape( pev->origin, 96 );
+
+				if ( m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER )
+					m_afFakeClientFlags |= bits_FAKECLIENT_ATTACK_BLOCKED;
+
+				if ( m_hFakeClientAttacker && m_flNextFakeClientSentence < gpGlobals->time )
+				{
+					if ( coopslave.value == 0 )
+						PlaySentence( m_iTeamNum == 1 ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+
+					m_flNextFakeClientSentence = gpGlobals->time + 10;
+					m_hFakeClientAttacker = NULL;
+				}
+
+				return TRUE;
+			}
+
+			if ( !m_hEnemy && !pAttacker->IsPlayer() )
+				m_hEnemy = pAttacker;
+		}
+	}
+
+	if ( flDamage > 0 && m_flNextFakeClientSentence < gpGlobals->time )
+	{
+		if ( coopslave.value == 0 )
+			PlaySentence( m_iTeamNum == 1 ? "GINA_PAIN" : "COL_PAIN", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+
+		m_flNextFakeClientSentence = gpGlobals->time + 10;
+	}
+
+	return FALSE;
+}
+
+void CBasePlayer::FakeClientKilled( void )
+{
+	if ( coopslave.value == 0 )
+		PlaySentence( m_iTeamNum == 1 ? "GINA_DIE" : "COL_DIE", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+}
+
+void CBasePlayer::FakeClientFindEscape( const Vector &vecThreat, float flDistance )
+{
+	if ( m_flFakeClientCoverTime >= 2 )
+		m_flFakeClientCoverTime = gpGlobals->time - 2;
+	else
+		m_flFakeClientCoverTime = 0;
+
+	m_afFakeClientFlags &= ~(bits_FAKECLIENT_TAKE_COVER | bits_FAKECLIENT_CHECK_OBSTACLE);
+
+	Vector vecAway = (pev->origin - vecThreat).Normalize();
+	Vector vecStart = pev->origin + Vector( 0, 0, 18 );
+	Vector vecGoal = vecStart + vecAway * flDistance;
+	TraceResult tr;
+
+	UTIL_TraceLineEx( vecStart, vecGoal, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction == 1 )
+	{
+		FakeClientEscapeRoute( vecGoal );
+
+		if ( m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER )
+			return;
+	}
+
+	UTIL_MakeVectors( UTIL_VecToAngles( vecAway ) );
+	vecGoal = vecStart + gpGlobals->v_right * flDistance;
+	UTIL_TraceLineEx( vecStart, vecGoal, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction == 1 )
+	{
+		FakeClientEscapeRoute( pev->origin + gpGlobals->v_right * flDistance );
+
+		if ( m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER )
+			return;
+	}
+
+	vecGoal = vecStart + gpGlobals->v_right * -flDistance;
+	UTIL_TraceLineEx( vecStart, vecGoal, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction == 1 )
+		FakeClientEscapeRoute( pev->origin + gpGlobals->v_right * -flDistance );
+}
+
+void CBasePlayer::FakeClientEscapeRoute( const Vector &vecGoal )
+{
+	if ( gpGlobals->time < m_flFakeClientCoverTime + 2.0f )
+		return;
+
+	CBaseEntity *pAttacker = m_hFakeClientAttacker;
+
+	if ( (!pAttacker || (pAttacker->pev->flags & FL_ONGROUND)) &&
+		 BuildRoute( vecGoal, bits_MF_TO_LOCATION, pAttacker ) )
+		m_afFakeClientFlags |= bits_FAKECLIENT_TAKE_COVER;
+	else
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+
+	m_afFakeClientFlags &= ~bits_FAKECLIENT_CHECK_OBSTACLE;
+	m_flFakeClientCoverTime = gpGlobals->time;
+}
+
+BOOL CBasePlayer::FakeClientCanJump( void )
+{
+	if ( (pev->button & IN_JUMP) || !(pev->flags & FL_ONGROUND) )
+		return FALSE;
+
+	UTIL_MakeVectors( Vector( 0, pev->angles.y, 0 ) );
+
+	TraceResult tr;
+	Vector vecStart = pev->origin + Vector( 0, 0, -21 );
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 24, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction < 1 )
+	{
+		vecStart = pev->origin + Vector( 0, 0, 28 );
+		UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 24, dont_ignore_monsters, edict(), &tr );
+
+		if ( tr.flFraction != 1 )
+			return FALSE;
+
+		vecStart = pev->origin + Vector( 0, 0, -36 ) + gpGlobals->v_forward * 24;
+		UTIL_TraceLineEx( vecStart, vecStart + Vector( 0, 0, -64.1f ), dont_ignore_monsters, edict(), &tr );
+
+		return tr.flFraction != 1 || tr.fStartSolid;
+	}
+
+	vecStart = pev->origin;
+	UTIL_TraceLineEx( vecStart, vecStart + Vector( 0, 0, -108 ), dont_ignore_monsters, edict(), &tr );
+
+	vecStart = tr.vecEndPos + Vector( 0, 0, 1 ) + gpGlobals->v_forward * 24;
+	UTIL_TraceLineEx( vecStart, vecStart + Vector( 0, 0, -17 ), dont_ignore_monsters, edict(), &tr );
+	BOOL fGap = tr.flFraction == 1;
+
+	UTIL_TraceLineEx( vecStart, vecStart + Vector( 0, 0, -64.1f ), dont_ignore_monsters, edict(), &tr );
+
+	return fGap && tr.flFraction != 1;
+}
+
+BOOL CBasePlayer::FakeClientCanDuck( void )
+{
+	UTIL_MakeVectors( Vector( 0, pev->angles.y, 0 ) );
+
+	TraceResult tr;
+	Vector vecStart = pev->origin + Vector( 0, 0, 35 );
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 24, dont_ignore_monsters, edict(), &tr );
+
+	return tr.flFraction < 1;
+}
+
+void CBasePlayer::FakeClientClimbLadder( void )
+{
+	if ( m_flFakeClientLadderDirection == 0 )
+	{
+		edict_t *pentNearest = NULL;
+		edict_t *pentLadder = NULL;
+		float flNearest = 8192;
+
+		while ( !FNullEnt( pentLadder = FIND_ENTITY_BY_STRING( pentLadder, "classname", "func_ladder" ) ) )
+		{
+			float flDistance = (pev->origin - pentLadder->v.origin).Length2D();
+
+			if ( flDistance < flNearest )
+			{
+				flNearest = flDistance;
+				pentNearest = pentLadder;
+			}
+		}
+
+		if ( pentNearest )
+			m_flFakeClientLadderYaw = pentNearest->v.angles.y;
+		else
+			m_flFakeClientLadderYaw = pev->v_angle.y;
+	}
+
+	pev->v_angle.y = m_flFakeClientLadderYaw;
+	pev->ideal_yaw = m_flFakeClientLadderYaw;
+
+	if ( m_flFakeClientLadderDirection == 1 )
+		pev->v_angle.x = -60;
+	else if ( m_flFakeClientLadderDirection == 2 )
+		pev->v_angle.x = 60;
+	else
+	{
+		pev->v_angle.x = -60;
+		m_flFakeClientLadderDirection = 1;
+	}
+
+	pev->button |= IN_FORWARD;
+	m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+}
+
+BOOL CBasePlayer::FakeClientFollowTarget( float flMoved, float flTurn )
+{
+	CBaseEntity *pTarget = m_hFakeClientAttacker;
+	Vector vecEyes = pTarget->pev->origin + pTarget->pev->view_ofs;
+
+	pev->v_angle.x = 0;
+	pev->v_angle.z = 0;
+	pev->angles = Vector( 0, pev->v_angle.y, 0 );
+
+	if ( !pTarget->IsAlive() )
+	{
+		m_hFakeClientAttacker = NULL;
+		return FALSE;
+	}
+
+	BOOL fVisible = FakeClientCanReachTrail( vecEyes );
+	Vector vecTarget = pTarget->pev->origin;
+
+	if ( !fVisible )
+	{
+		FakeClientEscapeRoute( pTarget->pev->origin );
+		return ( m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER ) != 0;
+	}
+
+	m_flFakeClientUseTime = gpGlobals->time;
+
+	if ( flTurn != 0 || !(flMoved < 1) )
+	{
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_CHECK_OBSTACLE;
+	}
+	else if ( !(m_afFakeClientFlags & bits_FAKECLIENT_CHECK_OBSTACLE) )
+	{
+		m_afFakeClientFlags |= bits_FAKECLIENT_CHECK_OBSTACLE;
+		m_flFakeClientObstacleTime = gpGlobals->time;
+	}
+	else if ( m_flFakeClientObstacleTime + 1 < gpGlobals->time )
+	{
+		vecTarget = pTarget->pev->origin;
+
+		if ( FakeClientCanJump() )
+		{
+			pev->button |= IN_JUMP;
+			m_afFakeClientFlags |= bits_FAKECLIENT_JUMPING;
+			m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+		}
+		else if ( FakeClientCanDuck() )
+		{
+			pev->button |= IN_DUCK;
+		}
+		else
+		{
+			FakeClientEscapeRoute( pTarget->pev->origin );
+
+			if ( !(m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER) )
+				return FALSE;
+		}
+	}
+
+	Vector vecDir = vecTarget - pev->origin;
+	pev->ideal_yaw = UTIL_VecToAngles( vecDir ).y;
+
+	if ( pev->ideal_yaw > 180 )
+		pev->ideal_yaw -= 360;
+	if ( pev->ideal_yaw < -180 )
+		pev->ideal_yaw += 360;
+
+	float flDistance = vecDir.Length();
+
+	if ( flDistance > 200 )
+		m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+	else if ( flDistance > 50 )
+		m_flFakeClientForwardMove = m_flFakeClientMaxSpeed * 0.5;
+	else
+	{
+		m_flFakeClientForwardMove = 0;
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+	}
+
+	return TRUE;
+}
+
+BOOL CBasePlayer::FakeClientCanMoveLeft( void )
+{
+	UTIL_MakeVectors( pev->angles );
+	Vector vecStart = pev->origin;
+	TraceResult tr;
+
+	UTIL_TraceLineEx( vecStart, vecStart - gpGlobals->v_right * 40, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction < 1 )
+	{
+		if ( m_flFakeClientLeftBlockedTime == 0 )
+			m_flFakeClientLeftBlockedTime = gpGlobals->time;
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL CBasePlayer::FakeClientCanMoveRight( void )
+{
+	UTIL_MakeVectors( pev->angles );
+	Vector vecStart = pev->origin;
+	TraceResult tr;
+
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_right * 40, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction < 1 )
+	{
+		if ( m_flFakeClientRightBlockedTime == 0 )
+			m_flFakeClientRightBlockedTime = gpGlobals->time;
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+void CBasePlayer::FakeClientFindItem( void )
+{
+	m_hFakeClientItem = NULL;
+
+	CBaseEntity *pBest = NULL;
+	Vector vecBest;
+	float flBestDistance = 501;
+
+	CBaseEntity *pItem = NULL;
+
+	while ( (pItem = UTIL_FindEntityInSphere( pItem, pev->origin, 500 )) != NULL )
+	{
+		char szClassname[48];
+		strcpy( szClassname, STRING( pItem->pev->classname ) );
+
+		BOOL fBrush = !strncmp( "func_", szClassname, 5 );
+		Vector vecTarget = fBrush ? VecBModelOrigin( pItem->pev ) : pItem->pev->origin;
+		Vector vecEyes = pev->origin + pev->view_ofs;
+		int iYawError = FakeClientYawError( vecTarget - vecEyes );
+
+		if ( iYawError >= 46 )
+			continue;
+
+		BOOL fCandidate = FALSE;
+
+		if ( fBrush )
+		{
+			TraceResult tr;
+
+			if ( FStrEq( szClassname, "func_ladder" ) )
+			{
+				vecTarget.z = pev->origin.z;
+				UTIL_TraceLineEx( vecEyes, vecTarget, dont_ignore_monsters, edict(), &tr );
+
+				if ( tr.flFraction >= 1 )
+				{
+					float flDistance = (vecTarget - vecEyes).Length();
+
+					if ( RANDOM_LONG( 1, 100 ) < 101 && m_flFakeClientLadderTime + 5 < gpGlobals->time )
+					{
+						fCandidate = TRUE;
+
+						if ( flDistance < 100 )
+							m_flNextFakeClientItemSearch = gpGlobals->time + 5;
+					}
+				}
+			}
+			else
+			{
+				UTIL_TraceLineEx( vecEyes, vecTarget, dont_ignore_monsters, edict(), &tr );
+
+				if ( !tr.pHit || !FStrEq( szClassname, STRING( tr.pHit->v.classname ) ) )
+					continue;
+
+				float flDistance = (vecTarget - vecEyes).Length();
+				int iFlag;
+				float *pflUseTime;
+				BOOL fCanUse;
+
+				if ( (m_afFakeClientConditions & bits_FAKECLIENT_HEALTHCHARGER) && FStrEq( szClassname, "func_healthcharger" ) )
+				{
+					iFlag = bits_FAKECLIENT_HEALTHCHARGER;
+					pflUseTime = &m_flFakeClientHealthChargerTime;
+					fCanUse = pev->health < 100 && pItem->pev->frame == 0;
+				}
+				else if ( (m_afFakeClientConditions & bits_FAKECLIENT_RECHARGE) && FStrEq( szClassname, "func_recharge" ) )
+				{
+					iFlag = bits_FAKECLIENT_RECHARGE;
+					pflUseTime = &m_flFakeClientRechargeTime;
+					fCanUse = pev->armorvalue < 100 && (pev->weapons & (1U << WEAPON_SUIT)) && pItem->pev->frame == 0;
+				}
+				else if ( (m_afFakeClientConditions & bits_FAKECLIENT_USE_BUTTON) && FStrEq( szClassname, "func_button" ) )
+				{
+					iFlag = bits_FAKECLIENT_USE_BUTTON;
+					pflUseTime = &m_flFakeClientUseTime;
+					fCanUse = RANDOM_LONG( 1, 100 ) < 101 && m_flFakeClientUseTime + 5 < gpGlobals->time;
+				}
+				else
+					continue;
+
+				if ( !fCanUse )
+				{
+					m_afFakeClientFlags &= ~iFlag;
+					continue;
+				}
+
+				if ( m_afFakeClientFlags & iFlag )
+					continue;
+
+				if ( flDistance < 40 && iYawError < 11 )
+				{
+					m_afFakeClientFlags |= iFlag;
+					*pflUseTime = gpGlobals->time;
+				}
+
+				if ( flDistance < 100 )
+					m_flNextFakeClientItemSearch = gpGlobals->time + 5;
+
+				fCandidate = TRUE;
+			}
+		}
+		else
+		{
+			if ( !FakeClientItemVisible( vecTarget ) )
+				continue;
+
+			if ( !strncmp( "weapon_", szClassname, 7 ) )
+			{
+				CBasePlayerItem *pWeapon = (CBasePlayerItem *)pItem;
+
+				if ( !pWeapon->m_pPlayer && !(pItem->pev->effects & EF_NODRAW) )
+					fCandidate = g_pGameRules->CanHavePlayerItem( this, pWeapon ) != 0;
+			}
+			else if ( !strncmp( "ammo_", szClassname, 5 ) )
+			{
+				if ( !(pItem->pev->effects & EF_NODRAW) )
+				{
+					FakeClientAmmoPickup *pAmmo;
+
+					for ( pAmmo = g_FakeClientAmmoPickups; pAmmo->pszClassname; pAmmo++ )
+					{
+						if ( FStrEq( szClassname, pAmmo->pszClassname ) &&
+							 g_pGameRules->CanHaveAmmo( this, pAmmo->pszAmmo, pAmmo->iMaxCarry ) )
+						{
+							fCandidate = TRUE;
+							break;
+						}
+					}
+				}
+			}
+			else if ( FStrEq( szClassname, "item_battery" ) )
+			{
+				if ( !(pItem->pev->effects & EF_NODRAW) && pev->armorvalue < 100 )
+					fCandidate = (pev->weapons & (1U << WEAPON_SUIT)) != 0;
+			}
+			else if ( FStrEq( szClassname, "item_healthkit" ) )
+			{
+				if ( !(pItem->pev->effects & EF_NODRAW) && pev->health < 100 )
+					fCandidate = TRUE;
+			}
+			else if ( FStrEq( szClassname, "weaponbox" ) )
+			{
+				fCandidate = TRUE;
+			}
+			else if ( !FStrEq( szClassname, "laser_spot" ) &&
+					  !FStrEq( szClassname, "monster_tripmine" ) &&
+					  !FStrEq( szClassname, "monster_satchel" ) )
+			{
+				FStrEq( szClassname, "monster_snark" );
+			}
+		}
+
+		if ( fCandidate )
+		{
+			float flDistance = (vecTarget - pev->origin).Length();
+
+			if ( flDistance < flBestDistance )
+			{
+				vecBest = vecTarget;
+				flBestDistance = flDistance;
+				pBest = pItem;
+			}
+		}
+	}
+
+	if ( pBest )
+	{
+		pev->ideal_yaw = UTIL_VecToAngles( vecBest - pev->origin ).y;
+
+		if ( pev->ideal_yaw > 180 )
+			pev->ideal_yaw -= 360;
+		if ( pev->ideal_yaw < -180 )
+			pev->ideal_yaw += 360;
+
+		m_hFakeClientItem = pBest;
+	}
+}
+
+int CBasePlayer::FakeClientYawError( const Vector &vecDir )
+{
+	float flTargetYaw = UTIL_VecToAngles( vecDir ).y;
+
+	if ( flTargetYaw < 0 )
+		flTargetYaw += 360;
+
+	float flViewYaw = pev->v_angle.y;
+
+	if ( flViewYaw < 0 )
+		flViewYaw += 360;
+
+	return abs( (int)flViewYaw - (int)flTargetYaw );
+}
+
+BOOL CBasePlayer::FakeClientItemVisible( const Vector &vecOrigin )
+{
+	TraceResult tr;
+	UTIL_TraceLine( pev->origin + pev->view_ofs, vecOrigin, ignore_monsters, edict(), &tr );
+
+	return tr.flFraction >= 1;
+}
+
+void CBasePlayer::FakeClientUseButton( void )
+{
+	if ( m_flFakeClientUseTime == gpGlobals->time )
+	{
+		pev->button = IN_USE;
+		pev->ideal_yaw = -pev->ideal_yaw;
+
+		if ( pev->ideal_yaw > 180 )
+			pev->ideal_yaw -= 360;
+		if ( pev->ideal_yaw < -180 )
+			pev->ideal_yaw += 360;
+	}
+}
+
+void CBasePlayer::FakeClientSwimOut( void )
+{
+	pev->v_angle.x = -60;
+	pev->button |= IN_FORWARD;
+
+	UTIL_MakeVectors( pev->v_angle );
+
+	Vector vecStart = pev->origin + pev->view_ofs;
+	TraceResult tr;
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 90, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction < 1 || UTIL_PointContents( tr.vecEndPos ) != CONTENTS_EMPTY )
+		return;
+
+	vecStart = tr.vecEndPos;
+	UTIL_TraceLineEx( vecStart, vecStart - Vector( 0, 0, 90 ), dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction < 1 && UTIL_PointContents( tr.vecEndPos ) != CONTENTS_WATER )
+		pev->button |= IN_JUMP;
+}
+
+BOOL CBasePlayer::FakeClientForwardBlocked( TraceResult *ptr )
+{
+	UTIL_MakeVectors( pev->angles );
+	Vector vecStart = pev->origin + pev->view_ofs;
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 40, dont_ignore_monsters, edict(), ptr );
+
+	if ( ptr->flFraction < 1 )
+		return TRUE;
+
+	vecStart = pev->origin;
+	UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_forward * 40, dont_ignore_monsters, edict(), ptr );
+
+	return ptr->flFraction < 1;
+}
+
+void CBasePlayer::FakeClientTurnFromWall( TraceResult *ptr )
+{
+	Vector vecAngles = UTIL_VecToAngles( ptr->vecPlaneNormal );
+	float flBackYaw = pev->angles.y + 180;
+
+	if ( flBackYaw > 359 )
+		flBackYaw -= 360;
+
+	vecAngles.y -= 180;
+
+	if ( vecAngles.y < 0 )
+		vecAngles.y += 360;
+
+	float flLeft = vecAngles.y - 90;
+
+	if ( RANDOM_LONG( 1, 100 ) < 51 )
+		flLeft -= RANDOM_FLOAT( 5, 20 );
+	if ( flLeft < 0 )
+		flLeft += 360;
+
+	float flRight = vecAngles.y + 90;
+
+	if ( RANDOM_LONG( 1, 100 ) < 51 )
+		flRight += RANDOM_FLOAT( 5, 20 );
+	if ( flRight > 359 )
+		flRight -= 360;
+
+	float flLeftError = fabs( flBackYaw - flLeft );
+
+	if ( flLeftError > 179 )
+		flLeftError = fabs( flLeftError - 360 );
+
+	float flRightError = fabs( flBackYaw - flRight );
+
+	if ( flRightError > 179 )
+		flRightError = fabs( flRightError - 360 );
+
+	float flYaw = flRight;
+	if ( flRightError < flLeftError )
+		flYaw = flLeft;
+
+	if ( flYaw > 180 )
+		flYaw -= 360;
+
+	pev->ideal_yaw = flYaw;
+
+	if ( pev->ideal_yaw > 180 )
+		pev->ideal_yaw -= 360;
+	if ( pev->ideal_yaw < -180 )
+		pev->ideal_yaw += 360;
+
+	m_flFakeClientForwardMove = 0;
+	m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+}
+
+void CBasePlayer::FakeClientFollowRoute( float flExpectedMove, float flMoved, float flTurn )
+{
+	if ( m_iRouteIndex < 0 || m_iRouteIndex >= ROUTE_SIZE )
+		return;
+
+	Vector vecDir = m_Route[m_iRouteIndex].vecLocation - pev->origin;
+
+	if ( vecDir.Length2D() < 64 )
+	{
+		if ( m_Route[m_iRouteIndex].iType & bits_MF_IS_GOAL )
+		{
+			m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+			return;
+		}
+
+		m_iRouteIndex++;
+
+		if ( m_hFakeClientAttacker )
+			RouteSimplify( m_hFakeClientAttacker );
+
+		if ( m_iRouteIndex >= ROUTE_SIZE )
+			return;
+
+		vecDir = m_Route[m_iRouteIndex].vecLocation - pev->origin;
+	}
+
+	pev->ideal_yaw = UTIL_VecToAngles( vecDir ).y;
+
+	if ( pev->ideal_yaw > 180 )
+		pev->ideal_yaw -= 360;
+	if ( pev->ideal_yaw < -180 )
+		pev->ideal_yaw += 360;
+
+	if ( pev->yaw_speed <= flTurn )
+		m_flFakeClientForwardMove = 0;
+	else
+		m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+
+	if ( flMoved / flExpectedMove > 2 )
+		flMoved = flExpectedMove;
+
+	if ( flTurn != 0 || flMoved >= 1 )
+	{
+		m_afFakeClientFlags &= ~(bits_FAKECLIENT_CHECK_OBSTACLE | bits_FAKECLIENT_TRIED_OBSTACLE);
+		return;
+	}
+
+	if ( !(m_afFakeClientFlags & bits_FAKECLIENT_CHECK_OBSTACLE) )
+	{
+		m_afFakeClientFlags |= bits_FAKECLIENT_CHECK_OBSTACLE;
+		m_flFakeClientObstacleTime = gpGlobals->time;
+		return;
+	}
+
+	if ( m_flFakeClientObstacleTime + 1 >= gpGlobals->time )
+		return;
+
+	if ( m_afFakeClientFlags & bits_FAKECLIENT_TRIED_OBSTACLE )
+	{
+		m_afFakeClientFlags &= ~(bits_FAKECLIENT_CHECK_OBSTACLE | bits_FAKECLIENT_TRIED_OBSTACLE | bits_FAKECLIENT_TAKE_COVER);
+		m_flFakeClientForwardMove = 0;
+		return;
+	}
+
+	if ( FakeClientCanJump() )
+	{
+		pev->button |= IN_JUMP;
+		m_afFakeClientFlags |= bits_FAKECLIENT_JUMPING | bits_FAKECLIENT_TRIED_OBSTACLE;
+		m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+	}
+	else if ( FakeClientCanDuck() )
+	{
+		pev->button |= IN_DUCK;
+		m_afFakeClientFlags |= bits_FAKECLIENT_TRIED_OBSTACLE;
+	}
+	else
+	{
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+		m_flFakeClientForwardMove = 0;
+
+		if ( m_flNextFakeClientSentence < gpGlobals->time )
+		{
+			if ( coopslave.value == 0 )
+				PlaySentence( m_iTeamNum == 1 ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+			m_flNextFakeClientSentence = gpGlobals->time + 10;
+		}
+
+		if ( m_hFakeClientAttacker )
+			m_hFakeClientAttacker = NULL;
+	}
+
+	m_afFakeClientFlags &= ~bits_FAKECLIENT_CHECK_OBSTACLE;
+}
+
+void CBasePlayer::FakeClientMoveToWaypoint( float flMoved, float flSlowDown )
+{
+	Vector vecDir = m_vecFakeClientWaypoint - pev->origin;
+
+	if ( vecDir.Length2D() < 8 )
+	{
+		if ( !FakeClientAdvanceTrail( m_vecFakeClientWaypoint ) )
+		{
+			m_afFakeClientFlags &= ~bits_FAKECLIENT_FOLLOW_TRAIL;
+			return;
+		}
+
+		vecDir = m_vecFakeClientWaypoint - pev->origin;
+	}
+
+	pev->ideal_yaw = UTIL_VecToAngles( vecDir ).y;
+
+	if ( pev->ideal_yaw > 180 )
+		pev->ideal_yaw -= 360;
+	if ( pev->ideal_yaw < -180 )
+		pev->ideal_yaw += 360;
+
+	m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+
+	if ( flSlowDown > 0 )
+		m_flFakeClientForwardMove *= 0.25f;
+
+	if ( m_flFakeClientForwardMove <= 0 || flMoved >= 1 )
+	{
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_CHECK_OBSTACLE;
+		return;
+	}
+
+	if ( !(m_afFakeClientFlags & bits_FAKECLIENT_CHECK_OBSTACLE) )
+	{
+		m_afFakeClientFlags |= bits_FAKECLIENT_CHECK_OBSTACLE;
+		m_flFakeClientObstacleTime = gpGlobals->time;
+		return;
+	}
+
+	if ( FakeClientCanJump() )
+	{
+		pev->button |= IN_JUMP;
+		m_afFakeClientFlags |= bits_FAKECLIENT_JUMPING;
+		m_flFakeClientForwardMove = m_flFakeClientMaxSpeed;
+	}
+	else if ( FakeClientCanDuck() )
+		pev->button |= IN_DUCK;
+	else
+	{
+		m_flFakeClientForwardMove = 0;
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_FOLLOW_TRAIL;
+	}
+
+	m_afFakeClientFlags &= ~bits_FAKECLIENT_CHECK_OBSTACLE;
+}
+
+void CBasePlayer::FakeClientEscapeBackwards( void )
+{
+	Vector vecAngles = pev->angles;
+	vecAngles.y = pev->ideal_yaw + 180;
+
+	Vector vecForward;
+	g_engfuncs.pfnAngleVectors( vecAngles, vecForward, NULL, NULL );
+	FakeClientEscapeRoute( pev->origin + vecForward * 100 );
+}
+
+void CBasePlayer::FakeClientRecordTrail( void )
+{
+	TraceResult tr;
+	UTIL_TraceLine( pev->origin, pev->origin - Vector( 0, 0, 384 ), ignore_monsters, edict(), &tr );
+
+	m_vecFakeClientTrail[m_iFakeClientTrailEnd] = pev->origin;
+	m_vecFakeClientTrail[m_iFakeClientTrailEnd].z = tr.vecEndPos.z + 8;
+
+	m_iFakeClientTrailEnd++;
+
+	if ( m_iFakeClientTrailEnd >= MAX_FAKECLIENT_TRAIL )
+		m_iFakeClientTrailEnd = 0;
+
+	if ( m_iFakeClientTrailStart == m_iFakeClientTrailEnd )
+	{
+		m_iFakeClientTrailStart++;
+
+		if ( m_iFakeClientTrailStart >= MAX_FAKECLIENT_TRAIL )
+			m_iFakeClientTrailStart = 0;
+	}
+}
+
+BOOL CBasePlayer::FakeClientFindTrail( Vector &vecGoal )
+{
+	if ( m_iFakeClientTrailStart == m_iFakeClientTrailEnd )
+		return FALSE;
+
+	CBaseEntity *pEntity = m_hFakeClientAttacker;
+	CBasePlayer *pPlayer = (CBasePlayer *)pEntity;
+
+	if ( !pPlayer )
+		return FALSE;
+
+	int iPoint = pPlayer->m_iFakeClientTrailStart;
+
+	while ( iPoint != pPlayer->m_iFakeClientTrailEnd )
+	{
+		if ( FakeClientCanReachTrail( pPlayer->m_vecFakeClientTrail[iPoint] ) )
+		{
+			vecGoal = pPlayer->m_vecFakeClientTrail[iPoint];
+			m_iFakeClientTrailGoal = iPoint;
+
+			return TRUE;
+		}
+
+		iPoint++;
+		if ( iPoint >= MAX_FAKECLIENT_TRAIL )
+			iPoint = 0;
+	}
+
+	return FALSE;
+}
+
+BOOL CBasePlayer::FakeClientAdvanceTrail( Vector &vecGoal )
+{
+	CBaseEntity *pEntity = m_hFakeClientAttacker;
+	CBasePlayer *pPlayer = (CBasePlayer *)pEntity;
+
+	if ( !pPlayer )
+		return FALSE;
+
+	m_iFakeClientTrailGoal++;
+
+	if ( m_iFakeClientTrailGoal >= MAX_FAKECLIENT_TRAIL )
+		m_iFakeClientTrailGoal = 0;
+
+	if ( m_iFakeClientTrailGoal == pPlayer->m_iFakeClientTrailEnd )
+		return FALSE;
+
+	vecGoal = pPlayer->m_vecFakeClientTrail[m_iFakeClientTrailGoal];
+
+	return TRUE;
+}
+
+BOOL CBasePlayer::FakeClientCanReachTrail( const Vector &vecGoal )
+{
+	TraceResult tr;
+	UTIL_TraceLine( EyePosition(), vecGoal, ignore_monsters, dont_ignore_glass, edict(), &tr );
+
+	return tr.flFraction == 1;
+}
+
+BOOL CBasePlayer::FakeClientAttack( float flTurn )
+{
+	CBasePlayerWeapon *pWeapon = (CBasePlayerWeapon *)m_pActiveItem;
+
+	if ( !pWeapon )
+		return FALSE;
+
+	if ( pWeapon->iMaxClip() == WEAPON_NOCLIP )
+	{
+		if ( !FakeClientHasPrimaryAmmo( pWeapon ) )
+			FakeClientChooseWeapon();
+	}
+	else if ( pWeapon->m_iClip > 0 )
+	{
+		if ( m_afFakeClientFlags & bits_FAKECLIENT_RELOAD )
+			m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_RELOAD;
+	}
+	else if ( !FakeClientHasPrimaryAmmo( pWeapon ) )
+		FakeClientChooseWeapon();
+	else
+	{
+		if ( m_iFakeClientWeapon == WEAPON_RPG )
+		{
+			m_vecFakeClientAim = FakeClientAimPoint( m_hEnemy );
+			FakeClientAimAtPoint( m_vecFakeClientAim - GetGunPosition() );
+
+			return TRUE;
+		}
+
+		m_afFakeClientFlags |= bits_FAKECLIENT_RELOAD;
+		return FALSE;
+	}
+
+	if ( m_afFakeClientFlags & bits_FAKECLIENT_ATTACK_BLOCKED )
+		return FALSE;
+
+	CBaseEntity *pEnemy = m_hEnemy;
+
+	if ( !pEnemy )
+		return FALSE;
+
+	Vector vecEyes = pEnemy->pev->origin + pEnemy->pev->view_ofs;
+
+	if ( FVisible( vecEyes ) )
+	{
+		m_flFakeClientEnemyLostTime = 0;
+
+		if ( m_iFakeClientWeapon != WEAPON_HANDGRENADE || m_flNextFakeClientAttack <= gpGlobals->time )
+		{
+			pEnemy = m_hEnemy;
+
+			if ( !pEnemy )
+				return FALSE;
+
+			m_vecFakeClientAim = FakeClientAimPoint( pEnemy );
+		}
+
+		Vector vecGun = GetGunPosition();
+		Vector vecAim = m_vecFakeClientAim;
+		FakeClientAimAtPoint( vecAim - vecGun );
+
+		if ( m_flNextFakeClientAttack <= gpGlobals->time )
+		{
+			float flYawError = fabs( pev->v_angle.y - pev->ideal_yaw );
+
+			if ( flYawError > 180 )
+				flYawError = 360 - flYawError;
+
+			if ( !(m_afFakeClientFlags & bits_FAKECLIENT_SKIP_ATTACK) &&
+				 (flYawError < 1 || gpGlobals->time < m_flFakeClientChargeTime) )
+			{
+				FakeClientFireWeapon( vecAim );
+				m_afFakeClientFlags &= ~bits_FAKECLIENT_ATTACK_2000;
+				return TRUE;
+			}
+		}
+
+		m_afFakeClientFlags &= ~bits_FAKECLIENT_SKIP_ATTACK;
+		return TRUE;
+	}
+	else
+	{
+		if ( m_flFakeClientEnemyLostTime == 0 )
+			m_flFakeClientEnemyLostTime = gpGlobals->time;
+
+		if ( m_flFakeClientEnemyLostTime + 2.0f < gpGlobals->time )
+		{
+			m_hEnemy = NULL;
+			m_flFakeClientEnemyLostTime = 0;
+		}
+		else
+		{
+			m_flFakeClientForwardMove = 0;
+			m_afFakeClientFlags &= ~bits_FAKECLIENT_TAKE_COVER;
+		}
+	}
+
+	return FALSE;
+}
+
+void CBasePlayer::FakeClientAimAtPoint( const Vector &vecDirection )
+{
+	Vector vecAngles = UTIL_VecToAngles( vecDirection );
+	pev->v_angle.x = 360 - vecAngles.x;
+	pev->angles.x = 0;
+	pev->angles.y = pev->v_angle.y;
+	pev->angles.z = 0;
+
+	pev->ideal_yaw = vecAngles.y;
+
+	if ( pev->ideal_yaw > 180 )
+		pev->ideal_yaw -= 360;
+	if ( pev->ideal_yaw < -180 )
+		pev->ideal_yaw += 360;
+}
+
+Vector CBasePlayer::FakeClientAimPoint( CBaseEntity *pEnemy )
+{
+	float flDistance = (pEnemy->pev->origin - pev->origin).Length();
+	float flScale;
+
+	if ( flDistance > 1000 )
+		flScale = 1;
+	else if ( flDistance > 100 )
+		flScale = flDistance * 0.001f;
+	else
+		flScale = 0.1f;
+
+	CBasePlayerWeapon *pWeapon = (CBasePlayerWeapon *)m_pActiveItem;
+
+	if ( pWeapon && pWeapon->iMaxClip() != WEAPON_NOCLIP )
+	{
+		int iWeapon = m_iFakeClientWeapon;
+
+		if ( iWeapon >= ARRAYSIZE(g_FakeClientWeaponChoices) )
+			iWeapon = WEAPON_NONE;
+
+		FakeClientWeaponChoice &choice = g_FakeClientWeaponChoices[iWeapon];
+		if ( (pWeapon->m_iClip <= 0 && !FakeClientHasPrimaryAmmo( pWeapon )) ||
+			 flDistance < choice.iMinSecondaryRange || flDistance > choice.iMaxSecondaryRange ||
+			 pEnemy->pev->max_health < choice.flMinEnemyHealth )
+			FakeClientChooseWeapon();
+	}
+
+	if ( !m_iFakeClientWeapon && m_pActiveItem )
+		SetFakeClientWeapon( m_pActiveItem );
+
+	int iWeapon = m_iFakeClientWeapon;
+
+	if ( iWeapon >= ARRAYSIZE(g_FakeClientWeaponChoices) )
+		iWeapon = WEAPON_NONE;
+
+	FakeClientWeaponChoice &choice = g_FakeClientWeaponChoices[iWeapon];
+
+	if ( m_flFakeClientChargeTime == 0 )
+	{
+		m_flFakeClientChargeTime = -1;
+		SetFakeClientSkill();
+	}
+
+	float flError = choice.flPrimaryAim[m_iFakeClientSkill];
+
+	switch ( iWeapon )
+	{
+	case WEAPON_GLOCK:
+	case WEAPON_SHOTGUN:
+	case WEAPON_HORNETGUN:
+		if ( flDistance >= choice.iMinSecondaryRange && flDistance <= choice.iMaxSecondaryRange )
+			flError = choice.flSecondaryAim[m_iFakeClientSkill];
+		break;
+
+	case WEAPON_MP5:
+		if ( RANDOM_LONG( 0, 100 ) < 11 )
+		{
+			int iAmmo = m_pActiveItem->SecondaryAmmoIndex();
+
+			if ( (iAmmo == -1 && m_pLastItem) ||
+				 (iAmmo >= 0 && iAmmo < MAX_AMMO_SLOTS && m_rgAmmo[iAmmo] > 0) )
+			{
+				if ( flDistance >= choice.iMinSecondaryRange && flDistance <= choice.iMaxSecondaryRange )
+					flError = choice.flSecondaryAim[m_iFakeClientSkill];
+			}
+		}
+		break;
+
+	case WEAPON_GAUSS:
+		if ( m_flFakeClientChargeTime == -1 )
+		{
+			if ( flDistance >= choice.iMinSecondaryRange && flDistance <= choice.iMaxSecondaryRange )
+			{
+				m_flFakeClientChargeTime = gpGlobals->time + RANDOM_FLOAT( 0.5, 1.5 );
+			}
+		}
+		else if ( m_flFakeClientChargeTime < gpGlobals->time )
+			flError = choice.flSecondaryAim[m_iFakeClientSkill];
+		break;
+	}
+
+	Vector vecAim;
+
+	if ( RANDOM_LONG( 0, 4 ) == 0 )
+		vecAim = pEnemy->Center() + pEnemy->pev->view_ofs;
+	else
+		vecAim = pEnemy->Center();
+
+	Vector vecError;
+	vecError.x = RANDOM_FLOAT( -flError, flError ) * flScale;
+	vecError.y = RANDOM_FLOAT( -flError, flError ) * flScale;
+	vecError.z = RANDOM_FLOAT( -flError, flError ) * flScale;
+
+	return vecAim + vecError;
+}
+
+BOOL CBasePlayer::FakeClientFireWeapon( Vector vecTarget )
+{
+	CBasePlayerWeapon *pWeapon = (CBasePlayerWeapon *)m_pActiveItem;
+
+	if ( !pWeapon )
+		return FALSE;
+
+	if ( pWeapon->iMaxClip() != WEAPON_NOCLIP && pWeapon->m_iClip <= 0 )
+	{
+		if ( FakeClientHasPrimaryAmmo( pWeapon ) && !(m_afFakeClientFlags & bits_FAKECLIENT_TAKE_COVER) )
+			FakeClientAttackCover();
+
+		return FALSE;
+	}
+
+	float flDistance = (vecTarget - GetGunPosition()).Length();
+	int iWeapon = m_iFakeClientWeapon;
+
+	if ( iWeapon >= ARRAYSIZE(g_FakeClientWeaponChoices) )
+		iWeapon = WEAPON_NONE;
+
+	FakeClientWeaponChoice &choice = g_FakeClientWeaponChoices[iWeapon];
+	m_flNextFakeClientAttack = gpGlobals->time + choice.flPrimaryDelay;
+
+	switch ( iWeapon )
+	{
+	case WEAPON_CROWBAR:
+		if ( flDistance >= choice.iMinRange && flDistance <= choice.iMaxRange )
+			pev->button |= IN_ATTACK;
+		break;
+
+	case WEAPON_GLOCK:
+	case WEAPON_SHOTGUN:
+	case WEAPON_HORNETGUN:
+		if ( flDistance >= choice.iMinSecondaryRange && flDistance <= choice.iMaxSecondaryRange )
+		{
+			pev->button |= IN_ATTACK2;
+			m_flNextFakeClientAttack = gpGlobals->time + choice.flSecondaryDelay;
+		}
+		else
+			pev->button |= IN_ATTACK;
+		break;
+
+	case WEAPON_PYTHON:
+	case WEAPON_CROSSBOW:
+	{
+		CBaseEntity *pEnemy = m_hEnemy;
+
+		if ( !pEnemy )
+			return FALSE;
+
+		if ( pEnemy->pev->max_health <= choice.flMinEnemyHealth )
+		{
+			FakeClientChooseWeapon();
+			return FALSE;
+		}
+
+		pev->button |= IN_ATTACK;
+		break;
+	}
+
+	case WEAPON_MP5:
+		if ( RANDOM_LONG( 0, 100 ) < 11 )
+		{
+			int iAmmo = m_pActiveItem->SecondaryAmmoIndex();
+
+			if ( (iAmmo == -1 && m_pLastItem) ||
+				 (iAmmo >= 0 && iAmmo < MAX_AMMO_SLOTS && m_rgAmmo[iAmmo] > 0) )
+			{
+				float flSecondaryDistance = (vecTarget - GetGunPosition()).Length();
+				CBaseEntity *pEnemy = m_hEnemy;
+
+				if ( flSecondaryDistance >= choice.iMinSecondaryRange && flSecondaryDistance <= choice.iMaxSecondaryRange &&
+					 pEnemy && pEnemy->pev->max_health >= choice.flMinEnemyHealth &&
+					 (pEnemy->Classify() == CLASS_HUMAN_MILITARY || pEnemy->Classify() == CLASS_ALIEN_MILITARY) )
+				{
+					pev->v_angle = UTIL_VecToAngles( VecCheckThrow( pev, GetGunPosition(), vecTarget, 800, 0.5 ) );
+					pev->v_angle.x = 360 - pev->v_angle.x;
+					pev->punchangle = g_vecZero;
+					pev->button |= IN_ATTACK2;
+					m_flNextFakeClientAttack = gpGlobals->time + choice.flSecondaryDelay;
+					break;
+				}
+			}
+		}
+
+		pev->button |= IN_ATTACK;
+		break;
+
+	case WEAPON_RPG:
+	{
+		CBaseEntity *pEnemy = m_hEnemy;
+
+		if ( !pEnemy )
+			return FALSE;
+
+		if ( pEnemy->pev->max_health <= choice.flMinEnemyHealth )
+		{
+			FakeClientChooseWeapon();
+			return FALSE;
+		}
+
+		if ( !FakeClientRocketClear( vecTarget ) )
+			return FALSE;
+
+		pev->button |= IN_ATTACK;
+		break;
+	}
+
+	case WEAPON_GAUSS:
+	case WEAPON_ISLAVE:
+		if ( m_flFakeClientChargeTime == -1 )
+		{
+			if ( flDistance < choice.iMinSecondaryRange || flDistance > choice.iMaxSecondaryRange )
+				pev->button |= IN_ATTACK;
+			else
+			{
+				if ( iWeapon == WEAPON_GAUSS )
+					m_flFakeClientChargeTime = gpGlobals->time + RANDOM_FLOAT( 0.5, 1.5 );
+				else
+					m_flFakeClientChargeTime = gpGlobals->time + RANDOM_FLOAT( 0.5, 2.5 );
+			}
+		}
+		else if ( gpGlobals->time < m_flFakeClientChargeTime )
+		{
+			pev->button |= IN_ATTACK2;
+			m_flNextFakeClientAttack = gpGlobals->time;
+		}
+		else
+			m_flFakeClientChargeTime = -1;
+		break;
+
+	case WEAPON_HANDGRENADE:
+	{
+		pev->v_angle = UTIL_VecToAngles( VecCheckToss( pev, GetGunPosition(), vecTarget, 0.5 ) );
+		pev->v_angle.x = 360 - pev->v_angle.x;
+		pev->punchangle = g_vecZero;
+		pev->button |= IN_ATTACK;
+		break;
+	}
+
+	default:
+		if ( m_pActiveItem )
+			pev->button |= IN_ATTACK;
+		break;
+	}
+
+	return (pev->button & (IN_ATTACK | IN_ATTACK2)) != 0;
+}
+
+BOOL CBasePlayer::FakeClientRocketClear( const Vector &vecTarget )
+{
+	TraceResult tr;
+
+	UTIL_MakeVectors( pev->angles );
+	Vector vecSide = gpGlobals->v_right * 8;
+	UTIL_TraceLineEx( GetGunPosition() + vecSide, vecTarget + vecSide, dont_ignore_monsters, edict(), &tr );
+
+	if ( tr.flFraction != 1 && (!tr.pHit || CBaseEntity::Instance( tr.pHit ) != m_hEnemy) )
+		return FALSE;
+
+	vecSide = gpGlobals->v_right * 8;
+	UTIL_TraceLineEx( GetGunPosition() - vecSide, vecTarget - vecSide, dont_ignore_monsters, edict(), &tr );
+
+	return tr.flFraction == 1 || (tr.pHit && CBaseEntity::Instance( tr.pHit ) == m_hEnemy);
+}
+
+void CBasePlayer::FakeClientAttackCover( void )
+{
+	if ( gpGlobals->time < m_flFakeClientCoverTime + 2.0f || !m_hEnemy )
+		return;
+
+	entvars_t *pevEnemy = m_hEnemy->pev;
+
+	if ( FindLateralCover( pevEnemy->origin, pevEnemy->view_ofs ) ||
+		 FindCover( pevEnemy->origin, pevEnemy->view_ofs, 0, CoverRadius() ) )
+		m_afFakeClientFlags |= bits_FAKECLIENT_TAKE_COVER;
+
+	m_flFakeClientCoverTime = gpGlobals->time;
+}
+
+void CBasePlayer::FakeClientChooseWeapon( void )
+{
+	if ( !IsAlive() )
+		return;
+
+	CBaseEntity *pEnemy = m_hEnemy;
+	float flDistance = 0;
+
+	if ( pEnemy )
+		flDistance = (pEnemy->pev->origin - GetGunPosition()).Length();
+
+	CBasePlayerItem *pBest = NULL;
+	CBasePlayerItem *pFallback = NULL;
+	int iBestPriority = -1;
+	int iFallbackPriority = -1;
+
+	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
+	{
+		for ( CBasePlayerItem *pItem = m_rgpPlayerItems[i]; pItem; pItem = pItem->m_pNext )
+		{
+			CBasePlayerWeapon *pWeapon = (CBasePlayerWeapon *)pItem;
+
+			if ( pWeapon->m_iClip <= 0 && !FakeClientHasPrimaryAmmo( pItem ) )
+				continue;
+
+			if ( pItem->m_iId < 0 || pItem->m_iId >= ARRAYSIZE(g_FakeClientWeaponChoices) )
+				continue;
+
+			FakeClientWeaponChoice &choice = g_FakeClientWeaponChoices[pItem->m_iId];
+
+			if ( choice.iPriority <= 0 || choice.iPriority <= iBestPriority )
+				continue;
+
+			pEnemy = m_hEnemy;
+
+			if ( !pEnemy || (flDistance >= choice.iMinRange && flDistance <= choice.iMaxRange &&
+				 pEnemy->pev->max_health >= choice.flMinEnemyHealth) )
+			{
+				pBest = pItem;
+				iBestPriority = choice.iPriority;
+			}
+			else if ( choice.iPriority > iFallbackPriority )
+			{
+				pFallback = pItem;
+				iFallbackPriority = choice.iPriority;
+			}
+		}
+	}
+
+	if ( !pBest )
+		pBest = pFallback;
+
+	if ( pBest )
+	{
+		ItemInfo info;
+		info.iId = 0;
+		pBest->GetItemInfo( &info );
+
+		if ( m_pActiveItem )
+		{
+			ItemInfo activeInfo;
+			activeInfo.iId = 0;
+			m_pActiveItem->GetItemInfo( &activeInfo );
+
+			if ( activeInfo.iId == info.iId )
+			{
+				if ( !m_iFakeClientWeapon )
+					m_iFakeClientWeapon = info.iId;
+
+				return;
+			}
+		}
+
+		SwitchWeapon( pBest );
+	}
+}
+
 void CBasePlayer::PreThink(void)
 {
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
-	
+
 	// Debounced button codes for pressed/released
 	// UNDONE: Do we need auto-repeat?
 	m_afButtonPressed =  buttonsChanged & pev->button;		// The changed ones still down are "pressed"
@@ -2112,8 +4015,30 @@ void CBasePlayer::PreThink(void)
 	if ( g_fGameOver )
 		return;         // intermission or finale
 
+	if ( !g_pGameRules->IsMultiplayer() && !FBitSet( pev->flags, FL_FAKECLIENT ) )
+	{
+		if ( (buttonsChanged & IN_ALT1) && (m_afButtonPressed & IN_ALT1) )
+		{
+			CBaseEntity *pTarget = m_hTargetedEnemy;
+
+			if ( pTarget )
+				ClearTarget();
+			else if ( g_iSkillLevel == SKILL_EASY )
+				AcquireTarget( GetGunPosition(), 8192, 0.70710677f );
+			else if ( g_iSkillLevel == SKILL_MEDIUM )
+				AcquireTarget( GetGunPosition(), 8192, 0.37460658f );
+			else
+				AcquireTarget( GetGunPosition(), 8192, 0.13052619f );
+		}
+
+		CBaseEntity *pTarget = m_hTargetedEnemy;
+
+		if ( pTarget && (pTarget->pev->deadflag != DEAD_NO || pTarget->pev->takedamage == DAMAGE_NO) )
+			ClearTarget();
+	}
+
 	UTIL_MakeVectors(pev->v_angle);             // is this still used?
-	
+
 	ItemPreFrame( );
 	WaterMove();
 
@@ -2125,7 +4050,7 @@ void CBasePlayer::PreThink(void)
 
 	// JOHN: checks if new client data (for HUD and view control) needs to be sent to the client
 	UpdateClientData();
-	
+
 	CheckTimeBasedDamage();
 
 	CheckSuitUpdate();
@@ -2147,7 +4072,7 @@ void CBasePlayer::PreThink(void)
 	//
 	if ( m_afPhysicsFlags & PFLAG_ONTRAIN )
 		pev->flags |= FL_ONTRAIN;
-	else 
+	else
 		pev->flags &= ~FL_ONTRAIN;
 
 	// Train speed control
@@ -2155,7 +4080,7 @@ void CBasePlayer::PreThink(void)
 	{
 		CBaseEntity *pTrain = CBaseEntity::Instance( pev->groundentity );
 		float vel;
-		
+
 		if ( !pTrain )
 		{
 			TraceResult trainTrace;
@@ -2205,7 +4130,7 @@ void CBasePlayer::PreThink(void)
 	} else if (m_iTrain & TRAIN_ACTIVE)
 		m_iTrain = TRAIN_NEW; // turn off train
 
-	if (pev->button & IN_JUMP)
+	if ( !g_fPlayerFreeze && (pev->button & IN_JUMP) )
 	{
 		// If on a ladder, jump off the ladder
 		// else Jump
@@ -2214,11 +4139,11 @@ void CBasePlayer::PreThink(void)
 
 
 	// If trying to duck, already ducked, or in the process of ducking
-	if ((pev->button & IN_DUCK) || FBitSet(pev->flags,FL_DUCKING) || (m_afPhysicsFlags & PFLAG_DUCKING) )
+	if ( !g_fPlayerFreeze && ((pev->button & IN_DUCK) || FBitSet(pev->flags,FL_DUCKING) || (m_afPhysicsFlags & PFLAG_DUCKING)) )
 		Duck();
 
 	// play a footstep if it's time - this will eventually be frame-based. not time based.
-	
+
 	UpdateStepSound();
 
 	if ( !FBitSet ( pev->flags, FL_ONGROUND ) )
@@ -2228,15 +4153,169 @@ void CBasePlayer::PreThink(void)
 
 	// StudioFrameAdvance( );//!!!HACKHACK!!! Can't be hit by traceline when not animating?
 
-	// Clear out ladder pointer
-	m_hEnemy = NULL;
-
 	if ( m_afPhysicsFlags & PFLAG_ONBARNACLE )
 	{
 		pev->velocity = g_vecZero;
 	}
+
+	ClearConditions( ~0 );
+
+	if ( FBitSet( pev->flags, FL_FAKECLIENT ) )
+	{
+		if ( m_flNextFakeClientLook < gpGlobals->time )
+		{
+			FakeClientLook( m_flDistLook );
+			m_flNextFakeClientLook = gpGlobals->time + 0.5;
+		}
+
+		FakeClientGetEnemy();
+	}
+
+	if ( !FBitSet( pev->flags, FL_FAKECLIENT ) )
+		CheckUseable();
 }
-/* Time based Damage works as follows: 
+
+void CBasePlayer::FakeClientLook( int iDistance )
+{
+	int iSighted = 0;
+	m_pLink = NULL;
+	ClearConditions( bits_COND_SEE_HATE | bits_COND_SEE_DISLIKE | bits_COND_SEE_ENEMY | bits_COND_SEE_FEAR | bits_COND_SEE_NEMESIS | bits_COND_SEE_CLIENT );
+
+	if ( !FBitSet( pev->spawnflags, SF_MONSTER_PRISONER ) )
+	{
+		CBaseEntity *pList[100];
+		Vector delta( iDistance, iDistance, iDistance );
+		int count = UTIL_EntitiesInBox( pList, 100, pev->origin - delta, pev->origin + delta, FL_CLIENT|FL_MONSTER );
+
+		for ( int i = 0; i < count; i++ )
+		{
+			CBaseEntity *pSightEnt = pList[i];
+
+			if ( pSightEnt == this || FBitSet( pSightEnt->pev->spawnflags, SF_MONSTER_PRISONER ) ||
+				 !(pSightEnt->pev->health > 0) || pSightEnt->pev->effects == EF_NODRAW )
+				continue;
+
+			CBaseMonster *pMonster = pSightEnt->MyMonsterPointer();
+			int iRelationship;
+
+			if ( pMonster )
+				iRelationship = pMonster->IRelationship( this );
+			else
+				iRelationship = IRelationship( pSightEnt );
+
+			if ( iRelationship == R_NO || !FInViewCone( pSightEnt ) || FBitSet( pSightEnt->pev->flags, FL_NOTARGET ) ||
+				 !FVisible( pSightEnt ) || pSightEnt->pev->takedamage != DAMAGE_AIM )
+				continue;
+
+			if ( pSightEnt->pev->flags & FL_CLIENT )
+			{
+				if ( pev->spawnflags & SF_MONSTER_WAIT_TILL_SEEN )
+				{
+					CBaseMonster *pClient = pSightEnt->MyMonsterPointer();
+
+					if ( pSightEnt && !pClient->FInViewCone( this ) )
+						continue;
+
+					pev->spawnflags &= ~SF_MONSTER_WAIT_TILL_SEEN;
+				}
+
+				iSighted |= bits_COND_SEE_CLIENT;
+			}
+
+			if ( m_iFakeClientWeapon == WEAPON_RPG && pSightEnt->pev->max_health <= 100 )
+				continue;
+
+			if ( !FVisible( pSightEnt->pev->origin + pSightEnt->pev->view_ofs ) )
+				continue;
+
+			pSightEnt->m_pLink = m_pLink;
+			m_pLink = pSightEnt;
+
+			if ( pSightEnt == m_hEnemy )
+				iSighted |= bits_COND_SEE_ENEMY;
+
+			switch ( iRelationship )
+			{
+			case R_NM: iSighted |= bits_COND_SEE_NEMESIS; break;
+			case R_HT: iSighted |= bits_COND_SEE_HATE; break;
+			case R_DL: iSighted |= bits_COND_SEE_DISLIKE; break;
+			case R_FR: iSighted |= bits_COND_SEE_FEAR; break;
+			case R_AL: break;
+
+			default:
+				ALERT( at_aiconsole, "%s can't assess %s\n", STRING(pev->classname), STRING(pSightEnt->pev->classname) );
+				break;
+			}
+		}
+	}
+
+	SetConditions( iSighted );
+}
+
+CBaseEntity *CBasePlayer::FakeClientBestVisibleEnemy( void )
+{
+	CBaseEntity *pReturn = NULL;
+	float flNearest = 8192;
+	int iBestRelationship = R_NO;
+
+	for ( CBaseEntity *pNextEnt = m_pLink; pNextEnt; pNextEnt = pNextEnt->m_pLink )
+	{
+		if ( !pNextEnt->IsAlive() )
+			continue;
+
+		CBaseMonster *pMonster = pNextEnt->MyMonsterPointer();
+
+		if ( !pMonster )
+			continue;
+
+		if ( pMonster->IRelationship( this ) > iBestRelationship )
+		{
+			pReturn = pNextEnt;
+			iBestRelationship = pMonster->IRelationship( this );
+			flNearest = ( pNextEnt->pev->origin - pev->origin ).Length();
+		}
+		else if ( pMonster->IRelationship( this ) == iBestRelationship )
+		{
+			float flDist = ( pNextEnt->pev->origin - pev->origin ).Length();
+
+			if ( flDist <= flNearest )
+			{
+				flNearest = flDist;
+				pReturn = pNextEnt;
+				iBestRelationship = pMonster->IRelationship( this );
+			}
+		}
+	}
+
+	return pReturn;
+}
+
+BOOL CBasePlayer::FakeClientGetEnemy( void )
+{
+	if ( HasConditions( bits_COND_SEE_HATE | bits_COND_SEE_DISLIKE | bits_COND_SEE_NEMESIS ) )
+	{
+		CBaseEntity *pNewEnemy = FakeClientBestVisibleEnemy();
+
+		if ( pNewEnemy != m_hEnemy && pNewEnemy != NULL )
+		{
+			SetConditions( bits_COND_NEW_ENEMY );
+			m_hEnemy = pNewEnemy;
+		}
+	}
+
+	if ( m_hEnemy == NULL && PopEnemy() )
+	{
+		if ( m_pSchedule && (m_pSchedule->iInterruptMask & bits_COND_NEW_ENEMY) )
+			SetConditions( bits_COND_NEW_ENEMY );
+	}
+
+	if ( m_hEnemy != NULL && m_hEnemy->pev->deadflag != DEAD_NO )
+		m_hEnemy = NULL;
+
+	return m_hEnemy != NULL;
+}
+
+/* Time based Damage works as follows:
 	1) There are several types of timebased damage:
 
 		#define DMG_PARALYZE		(1 << 14)	// slows affected creature down
@@ -2249,12 +4328,12 @@ void CBasePlayer::PreThink(void)
 		#define DMG_SLOWFREEZE		(1 << 21)	// in a subzero freezer
 
 	2) A new hit inflicting tbd restarts the tbd counter - each monster has an 8bit counter,
-		per damage type. The counter is decremented every second, so the maximum time 
+		per damage type. The counter is decremented every second, so the maximum time
 		an effect will last is 255/60 = 4.25 minutes.  Of course, staying within the radius
 		of a damaging effect like fire, nervegas, radiation will continually reset the counter to max.
 
 	3) Every second that a tbd counter is running, the player takes damage.  The damage
-		is determined by the type of tdb.  
+		is determined by the type of tdb.
 			Paralyze		- 1/2 movement rate, 30 second duration.
 			Nervegas		- 5 points per second, 16 second duration = 80 points max dose.
 			Poison			- 2 points per second, 25 second duration = 50 points max dose.
@@ -2319,13 +4398,11 @@ void CBasePlayer::CheckTimeBasedDamage()
 	int i;
 	BYTE bDuration = 0;
 
-	static float gtbdPrev = 0.0;
-
 	if (!(m_bitsDamageType & DMG_TIMEBASED))
 		return;
 
 	// only check for time based damage approx. every 2 seconds
-	if (abs(gpGlobals->time - m_tbdPrev) < 2.0)
+	if (fabsf(gpGlobals->time - m_tbdPrev) < 2.0f)
 		return;
 	
 	m_tbdPrev = gpGlobals->time;
@@ -2592,6 +4669,9 @@ void CBasePlayer::SetSuitUpdate(char *name, int fgroup, int iNoRepeatTime)
 	int iempty = -1;
 	
 	
+	if ( m_iHideHUD & HIDEHUD_WEAPON_SELECTION )
+		return;
+
 	// Ignore suit updates if no suit
 	if ( !(pev->weapons & (1<<WEAPON_SUIT)) )
 		return;
@@ -2601,6 +4681,8 @@ void CBasePlayer::SetSuitUpdate(char *name, int fgroup, int iNoRepeatTime)
 		// due to static channel design, etc. We don't play HEV sounds in multiplayer right now.
 		return;
 	}
+	if ( !g_pGameRules->IsSuitVoiceEnabled() )
+		return;
 
 	// if name == NULL, then clear out the queue
 
@@ -2755,12 +4837,8 @@ void CBasePlayer :: UpdatePlayerSound ( void )
 	}
 
 	// decay weapon volume over time so bits_SOUND_COMBAT stays set for a while
-	m_iWeaponVolume -= 250 * gpGlobals->frametime;
-	if ( m_iWeaponVolume < 0 )
-	{
-		iVolume = 0;
-	}
-
+	int iVolumeDecay = 250.0f * gpGlobals->frametime;
+	m_iWeaponVolume -= iVolumeDecay;
 
 	// if target volume is greater than the player sound's current volume, we paste the new volume in 
 	// immediately. If target is less than the current volume, current volume is not set immediately to the
@@ -2774,7 +4852,7 @@ void CBasePlayer :: UpdatePlayerSound ( void )
 	}
 	else if ( iVolume > m_iTargetVolume )
 	{
-		iVolume -= 250 * gpGlobals->frametime;
+		iVolume -= iVolumeDecay;
 
 		if ( iVolume < m_iTargetVolume )
 		{
@@ -2803,12 +4881,9 @@ void CBasePlayer :: UpdatePlayerSound ( void )
 	}
 
 	// keep track of virtual muzzle flash
-	m_iWeaponFlash -= 256 * gpGlobals->frametime;
+	m_iWeaponFlash -= (int)(256.0f * gpGlobals->frametime);
 	if (m_iWeaponFlash < 0)
 		m_iWeaponFlash = 0;
-
-	UTIL_MakeVectors ( pev->angles );
-	gpGlobals->v_forward.z = 0;
 
 	// Below are a couple of useful little bits that make it easier to determine just how much noise the 
 	// player is making. 
@@ -2820,7 +4895,12 @@ void CBasePlayer :: UpdatePlayerSound ( void )
 void CBasePlayer::PostThink()
 {
 	if ( g_fGameOver )
+	{
+		StudioFrameAdvance();
+		if ( IsAlive() )
+			SetAnimation( PLAYER_IDLE );
 		return;         // intermission or finale
+	}
 
 	if (!IsAlive())
 		return;
@@ -2997,10 +5077,20 @@ edict_t *EntSelectSpawnPoint( CBaseEntity *pPlayer )
 
 	player = pPlayer->edict();
 
-// choose a info_player_deathmatch point
 	if (g_pGameRules->IsCoOp())
 	{
-		pSpot = UTIL_FindEntityByClassname( g_pLastSpawn, "info_player_coop");
+		pSpot = UTIL_FindEntityByClassname( NULL, "info_player_coop" );
+
+		while ( !FNullEnt( pSpot ) )
+		{
+			if ( pSpot->pev->team == ENTINDEX( player ) )
+				goto ReturnSpot;
+
+			pSpot = UTIL_FindEntityByClassname( pSpot, "info_player_coop" );
+		}
+
+// choose a info_player_deathmatch point
+		pSpot = UTIL_FindEntityByClassname( g_pLastSpawn, "info_player_deathmatch" );
 		if ( !FNullEnt(pSpot) )
 			goto ReturnSpot;
 		pSpot = UTIL_FindEntityByClassname( g_pLastSpawn, "info_player_start");
@@ -3079,12 +5169,51 @@ ReturnSpot:
 }
 
 
+inline void ApplyPlayerCheatFlags( entvars_t *pev )
+{
+	cvar_t *pCvar = GetEngineCVar( "cheat_notarget" );
+
+	if ( pCvar )
+	{
+		if ( pCvar->value > 0 )
+			SetBits( pev->flags, FL_NOTARGET );
+		else
+			ClearBits( pev->flags, FL_NOTARGET );
+	}
+
+	pCvar = GetEngineCVar( "cheat_godmode" );
+
+	if ( pCvar )
+	{
+		if ( pCvar->value > 0 )
+			SetBits( pev->flags, FL_GODMODE );
+		else
+			ClearBits( pev->flags, FL_GODMODE );
+	}
+}
+
+inline float PlayerGravityOverride( void )
+{
+	cvar_t *pGravity = GetEngineCVar( "cheat_gravity" );
+
+	return pGravity ? pGravity->value : -1.0f;
+}
+
+void CBasePlayer::SetDefaultGravity( float gravity )
+{
+	if ( PlayerGravityOverride() < 0.0f )
+	{
+		pev->gravity = gravity;
+		m_flDefaultGravity = gravity;
+	}
+}
+
 void CBasePlayer::Spawn( void )
 {
 	pev->classname		= MAKE_STRING("player");
 	pev->health			= 100;
 	pev->armorvalue		= 0;
-	pev->takedamage		= DAMAGE_AIM;
+	pev->takedamage		= DAMAGE_YES;
 	pev->solid			= SOLID_SLIDEBOX;
 	pev->movetype		= MOVETYPE_WALK;
 	pev->max_health		= pev->health;
@@ -3124,9 +5253,18 @@ void CBasePlayer::Spawn( void )
 	g_pGameRules->SetDefaultPlayerTeam( this );
 	g_pGameRules->GetPlayerSpawnSpot( this );
 
-    SET_MODEL(ENT(pev), "models/player.mdl");
-    g_ulModelIndexPlayer = pev->modelindex;
-	pev->sequence		= LookupActivity( ACT_IDLE );
+	if ( g_pGameRules->IsCoOp() )
+	{
+		if ( coopslave.value > 0 )
+			SET_MODEL(ENT(pev), "models/player/dm_slave/dm_slave.dol");
+		else
+			SET_MODEL(ENT(pev), "models/player/ginacol/ginacol.dol");
+	}
+	else if ( g_pGameRules->IsMultiplayer() )
+		SET_MODEL(ENT(pev), "models/player.dol");
+	else
+		SET_MODEL(ENT(pev), "models/player.dol");
+	g_ulModelIndexPlayer = pev->modelindex;
 
 	if ( FBitSet(pev->flags, FL_DUCKING) ) 
 		UTIL_SetSize(pev, VEC_DUCK_HULL_MIN, VEC_DUCK_HULL_MAX);
@@ -3160,7 +5298,26 @@ void CBasePlayer::Spawn( void )
 
 	m_lastx = m_lasty = 0;
 
+	for ( int i = MAX_SWARM_NODE_HISTORY - 1; i >= 0; i-- )
+		m_piSwarmNodeHistory[i] = -1;
+	m_iSwarmHistoryIdx = 0;
+
+	m_flFieldOfView = VIEW_FIELD_WIDE;
+	m_flDistLook = 2048.0f;
+
+	m_hTargetedEnemy = NULL;
+	ClearBits( m_afButtonPressed, IN_ALT1 );
+	ClearBits( m_afButtonReleased, IN_ALT1 );
+
+	m_hUseableHighlight = NULL;
+	m_hLastUseableItem = NULL;
+	m_flNextUseableCheck = 0;
+
 	g_pGameRules->PlayerSpawn( this );
+	ApplyPlayerCheatFlags( pev );
+	float flGravity = PlayerGravityOverride();
+	pev->gravity = flGravity >= 0 ? flGravity : m_flDefaultGravity;
+	SetPlayerDeadCvar( 0.0f );
 }
 
 
@@ -3215,7 +5372,7 @@ void CBasePlayer :: Precache( void )
 	gmsgInitHUD = REG_USER_MSG("InitHUD", 0 );		// called every time a new player joins the server
 	gmsgShowGameTitle = REG_USER_MSG("GameTitle", 1);
 	gmsgDeathMsg = REG_USER_MSG( "DeathMsg", -1 );
-	gmsgScoreInfo = REG_USER_MSG( "ScoreInfo", 5 );
+	gmsgScoreInfo = REG_USER_MSG( "ScoreInfo", 11 );
 	gmsgTeamInfo = REG_USER_MSG( "TeamInfo", -1 );  // sets the name of a player's team
 	gmsgTeamScore = REG_USER_MSG( "TeamScore", -1 );  // sets the score of a team on the scoreboard
 	gmsgGameMode = REG_USER_MSG( "GameMode", 1 );
@@ -3226,9 +5383,17 @@ void CBasePlayer :: Precache( void )
 	gmsgHideWeapon = REG_USER_MSG( "HideWeapon", 1 );
 	gmsgSetFOV = REG_USER_MSG( "SetFOV", 1 );
 	gmsgShowMenu = REG_USER_MSG( "ShowMenu", -1 );
+	gmsgSetActuator = REG_USER_MSG("SetActuator", 4);
 	gmsgShake = REG_USER_MSG("ScreenShake", sizeof(ScreenShake));
 	gmsgFade = REG_USER_MSG("ScreenFade", sizeof(ScreenFade));
 	gmsgAmmoX = REG_USER_MSG("AmmoX", 2);
+	gmsgTankUse = REG_USER_MSG("TankUse", 5);
+	gmsgTankAmmo = REG_USER_MSG("TankAmmo", 2);
+	gmsgISlaveHud = REG_USER_MSG("ISlaveHud", 1);
+	gmsgButtonHud = REG_USER_MSG("ButtonHud", 4);
+	gmsgCrouchState = REG_USER_MSG("CrouchState", 1);
+	gmsgHudColor = REG_USER_MSG("HudColor", 3);
+	REG_USER_MSG("ToggleScore", 0);
 
 	m_iUpdateTime = 5;  // won't update for 1/2 a second
 
@@ -3295,6 +5460,38 @@ int CBasePlayer::Restore( CRestore &restore )
 	}
 
 	RenewItems();
+
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+
+	if ( pTarget )
+	{
+		ClearBits( pTarget->pev->effects, entindex() == 1 ? EF_TARGET_PLAYER1 : EF_TARGET_PLAYER2 );
+		m_hTargetedEnemy = NULL;
+		m_hTargetingSpot = NULL;
+		if ( g_engfuncs.pfnSetLocalClientTarget )
+			g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
+	}
+
+	InitInfiniteAmmo( m_fInfiniteAmmo );
+	ApplyPlayerCheatFlags( pev );
+
+	cvar_t *pGravity = GetEngineCVar( "cheat_gravity" );
+
+	if ( pGravity )
+	{
+		pev->gravity = pGravity->value < 0 ? m_flDefaultGravity : pGravity->value;
+	}
+	else
+	{
+		if ( m_flDefaultGravity == 0.0f )
+			m_flDefaultGravity = pev->gravity;
+		pev->gravity = m_flDefaultGravity;
+	}
+
+	m_fFlashBatteryUpdate = TRUE;
+	m_iClientFOV = -1;
+
+	SetPlayerDeadCvar( 0.0f );
 
 	return status;
 }
@@ -3469,6 +5666,12 @@ public:
 
 void CSprayCan::Spawn ( entvars_t *pevOwner )
 {
+	if ( g_pGameRules->IsCoOp() )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+
 	pev->origin = pevOwner->origin + Vector ( 0 , 0 , 32 );
 	pev->angles = pevOwner->v_angle;
 	pev->owner = ENT(pevOwner);
@@ -3529,7 +5732,7 @@ void CBloodSplat::Spawn ( entvars_t *pevOwner )
 	pev->angles = pevOwner->v_angle;
 	pev->owner = ENT(pevOwner);
 
-	SetThink ( Spray );
+	SetThink ( &CBloodSplat::Spray );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -3544,7 +5747,7 @@ void CBloodSplat::Spray ( void )
 
 		UTIL_BloodDecalTrace( &tr, BLOOD_COLOR_RED );
 	}
-	SetThink ( SUB_Remove );
+	SetThink ( &CBloodSplat::SUB_Remove );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -3605,10 +5808,13 @@ void CBasePlayer :: FlashlightTurnOn( void )
 	{
 		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_FLASHLIGHT_ON, 1.0, ATTN_NORM, 0, PITCH_NORM );
 		SetBits(pev->effects, EF_DIMLIGHT);
-		MESSAGE_BEGIN( MSG_ONE, gmsgFlashlight, NULL, pev );
-		WRITE_BYTE(1);
-		WRITE_BYTE(m_iFlashBattery);
-		MESSAGE_END();
+		if ( !FBitSet( pev->flags, FL_FAKECLIENT ) )
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgFlashlight, NULL, pev );
+			WRITE_BYTE(1);
+			WRITE_BYTE(m_iFlashBattery);
+			MESSAGE_END();
+		}
 
 		m_flFlashLightTime = FLASH_DRAIN_TIME + gpGlobals->time;
 
@@ -3620,10 +5826,13 @@ void CBasePlayer :: FlashlightTurnOff( void )
 {
 	EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_FLASHLIGHT_OFF, 1.0, ATTN_NORM, 0, PITCH_NORM );
     ClearBits(pev->effects, EF_DIMLIGHT);
-	MESSAGE_BEGIN( MSG_ONE, gmsgFlashlight, NULL, pev );
-	WRITE_BYTE(0);
-	WRITE_BYTE(m_iFlashBattery);
-	MESSAGE_END();
+	if ( !FBitSet( pev->flags, FL_FAKECLIENT ) )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgFlashlight, NULL, pev );
+		WRITE_BYTE(0);
+		WRITE_BYTE(m_iFlashBattery);
+		MESSAGE_END();
+	}
 
 	m_flFlashLightTime = FLASH_CHARGE_TIME + gpGlobals->time;
 
@@ -3694,6 +5903,25 @@ void CBasePlayer::ImpulseCommands( )
 		break;
 		}
 	case 100:
+		if ( g_pGameRules->IsCoOp() && host_numclients == 1 )
+		{
+			const char *pszMapName = STRING( gpGlobals->mapname );
+			int length = strlen( pszMapName );
+			if ( length < 5 || strncmp( "outro", pszMapName + length - 5, 5 ) )
+			{
+				char szCommand[32];
+
+				m_fShowScores = !m_fShowScores;
+
+				if ( m_fShowScores )
+					sprintf( szCommand, "+showscores %d\n", entindex() - 1 );
+				else
+					sprintf( szCommand, "-showscores %d\n", entindex() - 1 );
+
+				CLIENT_COMMAND( edict(), szCommand );
+			}
+		}
+
         // temporary flashlight for level designers
         if ( FlashlightIsOn() )
 		{
@@ -3718,7 +5946,7 @@ void CBasePlayer::ImpulseCommands( )
 
 		if ( tr.flFraction != 1.0 )
 		{// line hit something, so paint a decal
-			m_flNextDecalTime = gpGlobals->time + CVAR_GET_FLOAT("decalfrequency");
+			m_flNextDecalTime = gpGlobals->time + decalfrequency.value;
 			CSprayCan *pCan = GetClassPtr((CSprayCan *)NULL);
 			pCan->Spawn( pev );
 		}
@@ -3769,7 +5997,8 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 
 	case 101:
 		gEvilImpulse101 = TRUE;
-		GiveNamedItem( "item_suit" );
+		if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+			GiveNamedItem( "item_suit" );
 		GiveNamedItem( "item_battery" );
 		GiveNamedItem( "weapon_crowbar" );
 		GiveNamedItem( "weapon_9mmhandgun" );
@@ -3781,19 +6010,24 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 		GiveNamedItem( "ammo_ARgrenades" );
 		GiveNamedItem( "weapon_handgrenade" );
 		GiveNamedItem( "weapon_tripmine" );
+			GiveNamedItem( "weapon_islave" );
 #ifndef OEM_BUILD
 		GiveNamedItem( "weapon_357" );
 		GiveNamedItem( "ammo_357" );
 		GiveNamedItem( "weapon_crossbow" );
 		GiveNamedItem( "ammo_crossbow" );
-		GiveNamedItem( "weapon_egon" );
-		GiveNamedItem( "weapon_gauss" );
-		GiveNamedItem( "ammo_gaussclip" );
+		if ( !g_pGameRules->IsCoOp() )
+			GiveNamedItem( "weapon_egon" );
+		if ( !g_pGameRules->IsCoOp() )
+			GiveNamedItem( "weapon_gauss" );
+		if ( !g_pGameRules->IsCoOp() )
+			GiveNamedItem( "ammo_gaussclip" );
 		GiveNamedItem( "weapon_rpg" );
 		GiveNamedItem( "ammo_rpgclip" );
 		GiveNamedItem( "weapon_satchel" );
 		GiveNamedItem( "weapon_snark" );
-		GiveNamedItem( "weapon_hornetgun" );
+		if ( !g_pGameRules->IsCoOp() )
+			GiveNamedItem( "weapon_hornetgun" );
 #endif
 		gEvilImpulse101 = FALSE;
 		break;
@@ -3908,8 +6142,13 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 		if ( pEntity )
 		{
 			if ( pEntity->pev->takedamage )
-				pEntity->SetThink(SUB_Remove);
+				pEntity->SetThink(&CBaseEntity::SUB_Remove);
 		}
+		break;
+
+	case 222:
+		m_fInfiniteAmmo = !m_fInfiniteAmmo;
+		GiveInfiniteAmmo();
 		break;
 	}
 #endif	// HLDEMO_BUILD
@@ -3928,6 +6167,9 @@ int CBasePlayer::AddPlayerItem( CBasePlayerItem *pItem )
 	{
 		if (FClassnameIs( pInsert->pev, STRING( pItem->pev->classname) ))
 		{
+			if (pItem == pInsert)
+				return FALSE;
+
 			if (pItem->AddDuplicate( pInsert ))
 			{
 				g_pGameRules->PlayerGotWeapon ( this, pItem );
@@ -4128,7 +6370,7 @@ int CBasePlayer::GetAmmoIndex(const char *psz)
 		if ( !CBasePlayerItem::AmmoInfoArray[i].pszName )
 			continue;
 
-		if (stricmp( psz, CBasePlayerItem::AmmoInfoArray[i].pszName ) == 0)
+		if (strcasecmp( psz, CBasePlayerItem::AmmoInfoArray[i].pszName ) == 0)
 			return i;
 	}
 
@@ -4263,8 +6505,8 @@ void CBasePlayer :: UpdateClientData( void )
 		int visibleDamageBits = m_bitsDamageType & DMG_SHOWNHUD;
 
 		MESSAGE_BEGIN( MSG_ONE, gmsgDamage, NULL, pev );
-			WRITE_BYTE( pev->dmg_save );
-			WRITE_BYTE( pev->dmg_take );
+			WRITE_BYTE( (int)pev->dmg_save & 0xFF );
+			WRITE_BYTE( (int)pev->dmg_take & 0xFF );
 			WRITE_LONG( visibleDamageBits );
 			WRITE_COORD( damageOrigin.x );
 			WRITE_COORD( damageOrigin.y );
@@ -4280,7 +6522,7 @@ void CBasePlayer :: UpdateClientData( void )
 	}
 
 	// Update Flashlight
-	if ((m_flFlashLightTime) && (m_flFlashLightTime <= gpGlobals->time))
+	if ( (m_flFlashLightTime && m_flFlashLightTime <= gpGlobals->time) || m_fFlashBatteryUpdate )
 	{
 		if (FlashlightIsOn())
 		{
@@ -4307,6 +6549,7 @@ void CBasePlayer :: UpdateClientData( void )
 		MESSAGE_BEGIN( MSG_ONE, gmsgFlashBattery, NULL, pev );
 		WRITE_BYTE(m_iFlashBattery);
 		MESSAGE_END();
+		m_fFlashBatteryUpdate = FALSE;
 	}
 
 
@@ -4462,33 +6705,33 @@ void CBasePlayer :: EnableControl(BOOL fControl)
 //=========================================================
 Vector CBasePlayer :: GetAutoaimVector( float flDelta )
 {
-	if (g_iSkillLevel == SKILL_HARD)
+	if ( g_pGameRules->IsMultiplayer() || FBitSet( pev->flags, FL_FAKECLIENT ) )
 	{
+		m_vecAutoAim = g_vecZero;
+		if ( m_vecAutoAim.x != m_lastx || m_vecAutoAim.y != m_lasty )
+		{
+			SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
+			m_lastx = m_vecAutoAim.x;
+			m_lasty = m_vecAutoAim.y;
+		}
 		UTIL_MakeVectors( pev->v_angle + pev->punchangle );
 		return gpGlobals->v_forward;
 	}
 
-	Vector vecSrc = GetGunPosition( );
-	float flDist = 8192;
+	if ( g_iSkillLevel == SKILL_HARD )
+		flDelta *= 0.5f;
+	else if ( g_iSkillLevel != SKILL_MEDIUM )
+		flDelta *= 2.0f;
 
-	// always use non-sticky autoaim
-	// UNDONE: use sever variable to chose!
-	if (1 || g_iSkillLevel == SKILL_MEDIUM)
-	{
-		m_vecAutoAim = Vector( 0, 0, 0 );
-		// flDelta *= 0.5;
-	}
+	Vector vecSrc = GetGunPosition( );
+	m_vecAutoAim = g_vecZero;
 
 	BOOL m_fOldTargeting = m_fOnTarget;
-	Vector angles = AutoaimDeflection(vecSrc, flDist, flDelta );
+	Vector angles = AutoaimDeflection( vecSrc, 2048, flDelta );
 
 	// update ontarget if changed
-	if ( !g_pGameRules->AllowAutoTargetCrosshair() )
-		m_fOnTarget = 0;
-	else if (m_fOldTargeting != m_fOnTarget)
-	{
+	if ( m_fOldTargeting != m_fOnTarget && m_pActiveItem )
 		m_pActiveItem->UpdateItemInfo( );
-	}
 
 	if (angles.x > 180)
 		angles.x -= 360;
@@ -4499,31 +6742,28 @@ Vector CBasePlayer :: GetAutoaimVector( float flDelta )
 	if (angles.y < -180)
 		angles.y += 360;
 
-	if (angles.x > 25)
-		angles.x = 25;
-	if (angles.x < -25)
-		angles.x = -25;
-	if (angles.y > 12)
-		angles.y = 12;
-	if (angles.y < -12)
-		angles.y = -12;
-
-
-	// always use non-sticky autoaim
-	// UNDONE: use sever variable to chose!
-	if (0 || g_iSkillLevel == SKILL_EASY)
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+	if ( angles.x > 25 || angles.x < -25 )
 	{
-		m_vecAutoAim = m_vecAutoAim * 0.67 + angles * 0.33;
+		angles = g_vecZero;
+		m_hAutoAimTarget = NULL;
+		if ( !pTarget )
+			m_fOnTarget = 1;
 	}
+
+	if ( pTarget )
+		m_vecAutoAim = angles;
 	else
 	{
-		m_vecAutoAim = angles * 0.9;
+		float flBlend = gpGlobals->frametime * 8.0f;
+		if ( flBlend > 1.0f )
+			flBlend = 1.0f;
+		m_vecAutoAim = m_vecLastAutoAim * (1.0f - flBlend) + angles * flBlend;
 	}
-
-	// m_vecAutoAim = m_vecAutoAim * 0.99;
+	m_vecLastAutoAim = m_vecAutoAim;
 
 	// Don't send across network if sv_aim is 0
-	if ( CVAR_GET_FLOAT( "sv_aim" ) != 0 )
+	if ( g_psv_aim && g_psv_aim->value != 0 )
 	{
 		if ( m_vecAutoAim.x != m_lastx ||
 			 m_vecAutoAim.y != m_lasty )
@@ -4535,12 +6775,9 @@ Vector CBasePlayer :: GetAutoaimVector( float flDelta )
 		}
 	}
 
-	// ALERT( at_console, "%f %f\n", angles.x, angles.y );
-
-	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+	UTIL_MakeVectors( pev->v_angle + pev->punchangle );
 	return gpGlobals->v_forward;
 }
-
 
 Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flDelta  )
 {
@@ -4551,34 +6788,84 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 	edict_t		*bestent;
 	TraceResult tr;
 
-	if ( CVAR_GET_FLOAT("sv_aim") == 0 )
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+
+	if ( !g_psv_aim || g_psv_aim->value == 0 )
 	{
-		m_fOnTarget = FALSE;
+		if ( !pTarget )
+			m_fOnTarget = 1;
+
 		return g_vecZero;
 	}
 
-	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+	if ( pTarget && pTarget->pev->deadflag == DEAD_NO && pTarget->pev->takedamage != DAMAGE_NO &&
+		!FBitSet( pTarget->pev->effects, EF_NODRAW ) )
+	{
+		if ( (pev->waterlevel == 3) != (pTarget->pev->waterlevel == 3) )
+			ClearTarget( );
+		else
+		{
+			Vector vecTarget = g_vecZero;
+			GetAutoaimTargetPosition( pTarget, vecTarget );
+
+			Vector angles = UTIL_VecToAngles( (vecTarget - vecSrc).Normalize() );
+			angles.x = -angles.x;
+			angles = angles - pev->v_angle;
+
+			CBaseMonster *pMonster = pTarget->MyMonsterPointer();
+
+			if ( pMonster )
+			{
+				m_fOnTarget = 2;
+				if ( pMonster->IRelationship( this ) < R_NO )
+					m_fOnTarget = 3;
+			}
+
+			return angles;
+		}
+	}
+
+	UTIL_MakeVectors( pev->v_angle + m_vecAutoAim );
 
 	// try all possible entities
 	bestdir = gpGlobals->v_forward;
 	bestdot = flDelta; // +- 10 degrees
 	bestent = NULL;
 
-	m_fOnTarget = FALSE;
+	m_fOnTarget = 1;
 
-	UTIL_TraceLine( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
+	UTIL_TraceLineEx( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
 
 
-	if ( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO)
+	if ( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO &&
+		!(tr.pHit->v.effects & EF_NODRAW) &&
+		!(tr.pHit->v.spawnflags & SF_NO_DIRECT_AUTOAIM) )
 	{
 		// don't look through water
-		if (!((pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3) 
-			|| (pev->waterlevel == 3 && tr.pHit->v.waterlevel == 0)))
+		if ( !((pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3) ||
+			(pev->waterlevel == 3 && tr.pHit->v.waterlevel == 0)) && tr.pHit->v.takedamage == DAMAGE_AIM )
 		{
-			if (tr.pHit->v.takedamage == DAMAGE_AIM)
-				m_fOnTarget = TRUE;
+			pTarget = Instance( tr.pHit );
 
-			return m_vecAutoAim;
+			if ( pTarget )
+			{
+				m_hAutoAimTarget = pTarget;
+
+				CBaseMonster *pMonster = pTarget->MyMonsterPointer();
+
+				if ( pMonster )
+				{
+					m_fOnTarget = 2;
+					if ( pMonster->IRelationship( this ) < R_NO )
+						m_fOnTarget = 3;
+				}
+
+				Vector vecTarget = g_vecZero;
+				GetAutoaimTargetPosition( pTarget, vecTarget );
+				Vector angles = UTIL_VecToAngles( (vecTarget - vecSrc).Normalize() );
+				angles.x = -angles.x;
+				return angles - pev->v_angle;
+			}
 		}
 	}
 
@@ -4599,6 +6886,8 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 //			continue;	// don't aim at teammate
 		if ( !g_pGameRules->ShouldAutoAim( this, pEdict ) )
 			continue;
+		if ( pEdict->v.effects & EF_NODRAW )
+			continue;
 
 		pEntity = Instance( pEdict );
 		if (pEntity == NULL)
@@ -4612,7 +6901,10 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 			|| (pev->waterlevel == 3 && pEntity->pev->waterlevel == 0))
 			continue;
 
-		center = pEntity->BodyTarget( vecSrc );
+		if ( !pEntity->MyMonsterPointer() || FBitSet( pEntity->pev->spawnflags, SF_NO_DIRECT_AUTOAIM ) )
+			continue;
+
+		center = pEntity->Center();
 
 		dir = (center - vecSrc).Normalize( );
 
@@ -4620,8 +6912,8 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 		if (DotProduct (dir, gpGlobals->v_forward ) < 0)
 			continue;
 
-		dot = fabs( DotProduct (dir, gpGlobals->v_right ) ) 
-			+ fabs( DotProduct (dir, gpGlobals->v_up ) ) * 0.5;
+		dot = fabs( DotProduct (dir, gpGlobals->v_up ) )
+			+ fabs( DotProduct (dir, gpGlobals->v_right ) ) * 0.5;
 
 		// tweek for distance
 		dot *= 1.0 + 0.2 * ((center - vecSrc).Length() / flDist);
@@ -4629,19 +6921,11 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 		if (dot > bestdot)
 			continue;	// to far to turn
 
-		UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, edict(), &tr );
+		UTIL_TraceLineEx( vecSrc, center, dont_ignore_monsters, edict(), &tr );
 		if (tr.flFraction != 1.0 && tr.pHit != pEdict)
 		{
 			// ALERT( at_console, "hit %s, can't see %s\n", STRING( tr.pHit->v.classname ), STRING( pEdict->v.classname ) );
 			continue;
-		}
-
-		// don't shoot at friends
-		if (IRelationship( pEntity ) < 0)
-		{
-			if ( !pEntity->IsPlayer() && !g_pGameRules->IsDeathmatch())
-				// ALERT( at_console, "friend\n");
-				continue;
 		}
 
 		// can shoot at this one
@@ -4654,19 +6938,190 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 	{
 		bestdir = UTIL_VecToAngles (bestdir);
 		bestdir.x = -bestdir.x;
-		bestdir = bestdir - pev->v_angle - pev->punchangle;
+		bestdir = bestdir - pev->v_angle;
 
-		if (bestent->v.takedamage == DAMAGE_AIM)
-			m_fOnTarget = TRUE;
+		pTarget = Instance( bestent );
+		m_hAutoAimTarget = pTarget;
+		CBaseMonster *pMonster = pTarget->MyMonsterPointer();
+		if ( pMonster )
+		{
+			m_fOnTarget = 2;
+			if ( pMonster->IRelationship( this ) < R_NO )
+				m_fOnTarget = 3;
+		}
 
 		return bestdir;
 	}
 
+	m_hAutoAimTarget = NULL;
 	return Vector( 0, 0, 0 );
 }
 
 
 void CBasePlayer :: ResetAutoaim( )
+{
+	if ( host_numclients >= 2 )
+	{
+		ResetAutoaimOld();
+		return;
+	}
+
+	if (m_vecAutoAim.x != 0 || m_vecAutoAim.y != 0)
+	{
+		m_vecAutoAim = Vector( 0, 0, 0 );
+		SET_CROSSHAIRANGLE( edict(), 0, 0 );
+	}
+
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+
+	if ( !pTarget )
+		m_fOnTarget = 1;
+}
+
+Vector CBasePlayer :: GetAutoaimVectorOld( float flDelta )
+{
+	if ( g_iSkillLevel == SKILL_HARD )
+	{
+		UTIL_MakeVectors( pev->v_angle + pev->punchangle );
+		return gpGlobals->v_forward;
+	}
+
+	Vector vecSrc = GetGunPosition();
+	m_vecAutoAim = g_vecZero;
+	BOOL m_fOldTargeting = m_fOnTarget;
+	Vector angles = AutoaimDeflectionOld( vecSrc, 2048, flDelta );
+
+	if ( !g_pGameRules->AllowAutoTargetCrosshair() )
+		m_fOnTarget = FALSE;
+	else if ( m_fOldTargeting != m_fOnTarget && m_pActiveItem )
+		m_pActiveItem->UpdateItemInfo();
+
+	if ( angles.x > 180 )
+		angles.x -= 360;
+	if ( angles.x < -180 )
+		angles.x += 360;
+	if ( angles.y > 180 )
+		angles.y -= 360;
+	if ( angles.y < -180 )
+		angles.y += 360;
+
+	if ( angles.x > 25 )
+		angles.x = 25;
+	if ( angles.x < -25 )
+		angles.x = -25;
+	if ( angles.y > 12 )
+		angles.y = 12;
+	if ( angles.y < -12 )
+		angles.y = -12;
+
+	if ( g_iSkillLevel == SKILL_EASY )
+		m_vecAutoAim = m_vecAutoAim * 0.67 + angles * 0.33;
+	else
+		m_vecAutoAim = angles * 0.9;
+
+	if ( g_psv_aim && g_psv_aim->value != 0 )
+	{
+		if ( m_vecAutoAim.x != m_lastx || m_vecAutoAim.y != m_lasty )
+		{
+			SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
+			m_lastx = m_vecAutoAim.x;
+			m_lasty = m_vecAutoAim.y;
+		}
+	}
+
+	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+	return gpGlobals->v_forward;
+}
+
+Vector CBasePlayer :: AutoaimDeflectionOld( Vector &vecSrc, float flDist, float flDelta )
+{
+	edict_t *pEdict = g_engfuncs.pfnPEntityOfEntIndex( 1 );
+	TraceResult tr;
+
+	if ( !g_psv_aim || g_psv_aim->value == 0 )
+	{
+		m_fOnTarget = FALSE;
+		return g_vecZero;
+	}
+
+	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+
+	Vector bestdir = gpGlobals->v_forward;
+	float bestdot = flDelta;
+	edict_t *bestent = NULL;
+	m_fOnTarget = FALSE;
+
+	UTIL_TraceLineEx( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
+	if ( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO )
+	{
+		// don't look through water
+		if ( !((pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3) ||
+			(pev->waterlevel == 3 && tr.pHit->v.waterlevel == 0)) )
+		{
+			if ( tr.pHit->v.takedamage == DAMAGE_AIM )
+				m_fOnTarget = TRUE;
+			return m_vecAutoAim;
+		}
+	}
+
+	for ( int i = 1; i < gpGlobals->maxEntities; i++, pEdict++ )
+	{
+		if ( pEdict->free )
+			continue;
+		if ( pEdict->v.takedamage != DAMAGE_AIM || pEdict == edict() )
+			continue;
+		if ( !g_pGameRules->ShouldAutoAim( this, pEdict ) )
+			continue;
+
+		CBaseEntity *pEntity = Instance( pEdict );
+		if ( !pEntity || !pEntity->MyMonsterPointer() || !pEntity->IsAlive() )
+			continue;
+
+		if ( (pev->waterlevel != 3 && pEntity->pev->waterlevel == 3) ||
+			(pev->waterlevel == 3 && pEntity->pev->waterlevel == 0) )
+			continue;
+
+		Vector center = pEntity->BodyTarget( vecSrc );
+		Vector dir = (center - vecSrc).Normalize();
+		if ( DotProduct( dir, gpGlobals->v_forward ) < 0 )
+			continue;
+
+		float dot = fabs( DotProduct( dir, gpGlobals->v_up ) )
+			+ fabs( DotProduct( dir, gpGlobals->v_right ) ) * 0.5;
+		dot *= 1.0 + 0.2 * ((center - vecSrc).Length() / flDist);
+		if ( dot > bestdot )
+			continue;
+
+		UTIL_TraceLineEx( vecSrc, center, dont_ignore_monsters, edict(), &tr );
+		if ( tr.flFraction != 1.0 && tr.pHit != pEdict )
+			continue;
+
+		// don't shoot at friends
+		if ( IRelationship( pEntity ) < R_NO )
+		{
+			if ( !pEntity->IsPlayer() && !g_pGameRules->IsDeathmatch() )
+				continue;
+		}
+
+		bestdir = dir;
+		bestdot = dot;
+		bestent = pEdict;
+	}
+
+	if ( bestent )
+	{
+		bestdir = UTIL_VecToAngles( bestdir );
+		bestdir.x = -bestdir.x;
+		bestdir = bestdir - pev->v_angle - pev->punchangle;
+		if ( bestent->v.takedamage == DAMAGE_AIM )
+			m_fOnTarget = TRUE;
+		return bestdir;
+	}
+
+	return g_vecZero;
+}
+
+void CBasePlayer :: ResetAutoaimOld( )
 {
 	if (m_vecAutoAim.x != 0 || m_vecAutoAim.y != 0)
 	{
@@ -4712,7 +7167,7 @@ int CBasePlayer :: GetCustomDecalFrames( void )
 //=========================================================
 void CBasePlayer::DropPlayerItem ( char *pszItemName )
 {
-	if ( !g_pGameRules->IsMultiplayer() || (CVAR_GET_FLOAT("mp_weaponstay") > 0) )
+	if ( !g_pGameRules->IsMultiplayer() || weaponstay.value > 0 )
 	{
 		// no dropping in single player.
 		return;
@@ -4852,7 +7307,7 @@ BOOL CBasePlayer::HasNamedPlayerItem( const char *pszItemName )
 //=========================================================
 BOOL CBasePlayer :: SwitchWeapon( CBasePlayerItem *pWeapon ) 
 {
-	if ( !pWeapon->CanDeploy() )
+	if ( pWeapon && !pWeapon->CanDeploy() )
 	{
 		return FALSE;
 	}
@@ -4865,9 +7320,54 @@ BOOL CBasePlayer :: SwitchWeapon( CBasePlayerItem *pWeapon )
 	}
 
 	m_pActiveItem = pWeapon;
-	pWeapon->Deploy( );
+
+	if ( pWeapon )
+		pWeapon->Deploy( );
+	else
+	{
+		pev->viewmodel = 0;
+		pev->weaponmodel = 0;
+		m_szAnimExtention[0] = 0;
+	}
+
+	if ( pev->flags & FL_FAKECLIENT )
+		SetFakeClientWeapon( pWeapon );
 
 	return TRUE;
+}
+
+BOOL CBasePlayer :: IsSameTeam( CBaseEntity *pEntity )
+{
+	if ( pEntity && pEntity->IsPlayer() )
+		return m_iTeamNum == ((CBasePlayer *)pEntity)->m_iTeamNum;
+
+	return FALSE;
+}
+
+BOOL CBasePlayer :: IsSameTeam( entvars_t *pevEntity )
+{
+	if ( pevEntity )
+		return IsSameTeam( CBaseEntity::Instance( pevEntity ) );
+
+	return FALSE;
+}
+
+void CBasePlayer :: SetFakeClientWeapon( CBasePlayerItem *pWeapon )
+{
+	if ( pWeapon )
+	{
+		ItemInfo info;
+		info.iId = 0;
+		pWeapon->GetItemInfo( &info );
+		m_iFakeClientWeapon = info.iId;
+	}
+	else
+		m_iFakeClientWeapon = 0;
+}
+
+void CBasePlayer :: PlaySentence( const char *pszSentence, float duration, float volume, float attenuation )
+{
+	CBaseMonster::PlaySentence( pszSentence, duration, volume, attenuation );
 }
 
 //=========================================================
@@ -4905,13 +7405,14 @@ LINK_ENTITY_TO_CLASS( monster_hevsuit_dead, CDeadHEV );
 //=========================================================
 void CDeadHEV :: Spawn( void )
 {
-	PRECACHE_MODEL("models/player.mdl");
-	SET_MODEL(ENT(pev), "models/player.mdl");
+	PRECACHE_MODEL("models/player.dol");
+	SET_MODEL(ENT(pev), "models/player.dol");
 
 	pev->effects		= 0;
 	pev->yaw_speed		= 8;
 	pev->sequence		= 0;
 	pev->body			= 1;
+	SetBodygroup( 1, 1 );
 	m_bloodColor		= BLOOD_COLOR_RED;
 
 	pev->sequence = LookupSequence( m_szPoses[m_iPose] );
@@ -4920,7 +7421,6 @@ void CDeadHEV :: Spawn( void )
 	{
 		ALERT ( at_console, "Dead hevsuit with bad pose\n" );
 		pev->sequence = 0;
-		pev->effects = EF_BRIGHTFIELD;
 	}
 
 	// Corpses have less health
@@ -4933,12 +7433,33 @@ void CDeadHEV :: Spawn( void )
 class CStripWeapons : public CPointEntity
 {
 public:
+	void	KeyValue( KeyValueData *pkvd );
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	int		Save( CSave &save );
+	int		Restore( CRestore &restore );
 
-private:
+	BOOL m_fStripSuit;
 };
 
 LINK_ENTITY_TO_CLASS( player_weaponstrip, CStripWeapons );
+
+TYPEDESCRIPTION gStripWeaponsSaveData[] =
+{
+	DEFINE_FIELD( CStripWeapons, m_fStripSuit, FIELD_BOOLEAN ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CStripWeapons, CPointEntity, gStripWeaponsSaveData );
+
+void CStripWeapons :: KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "stripsuit" ) )
+	{
+		m_fStripSuit = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else
+		pkvd->fHandled = FALSE;
+}
 
 void CStripWeapons :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
@@ -4950,11 +7471,15 @@ void CStripWeapons :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TY
 	}
 	else if ( !g_pGameRules->IsDeathmatch() )
 	{
-		pPlayer = (CBasePlayer *)CBaseEntity::Instance( g_engfuncs.pfnPEntityOfEntIndex( 1 ) );
+		pPlayer = (CBasePlayer *)CBaseEntity::Instance( INDEXENT( 1 ) );
 	}
 
-	if ( pPlayer )
+	if ( !pPlayer )
+		return;
+	if ( !(pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION) )
 		pPlayer->RemoveAllItems( FALSE );
+	else if ( m_fStripSuit )
+		pPlayer->RemoveAllItems( TRUE );
 }
 
 
@@ -4962,8 +7487,8 @@ class CRevertSaved : public CPointEntity
 {
 public:
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void	EXPORT MessageThink( void );
-	void	EXPORT LoadThink( void );
+	void	MessageThink( void );
+	void	LoadThink( void );
 	void	KeyValue( KeyValueData *pkvd );
 
 	virtual int		Save( CSave &save );
@@ -5025,7 +7550,7 @@ void CRevertSaved :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 {
 	UTIL_ScreenFadeAll( pev->rendercolor, Duration(), HoldTime(), pev->renderamt, FFADE_OUT );
 	pev->nextthink = gpGlobals->time + MessageTime();
-	SetThink( MessageThink );
+	SetThink( &CRevertSaved::MessageThink );
 }
 
 
@@ -5036,7 +7561,7 @@ void CRevertSaved :: MessageThink( void )
 	if ( nextThink > 0 ) 
 	{
 		pev->nextthink = gpGlobals->time + nextThink;
-		SetThink( LoadThink );
+		SetThink( &CRevertSaved::LoadThink );
 	}
 	else
 		LoadThink();
@@ -5087,4 +7612,15 @@ void CInfoIntermission::Think ( void )
 }
 
 LINK_ENTITY_TO_CLASS( info_intermission, CInfoIntermission );
+
+void RegisterPlayerMethods()
+{
+	RegisterMethodPointer("007", &CBasePlayer::FakeClientUse);
+	RegisterMethodPointer("068", &CBasePlayer::FakeClientThink);
+	RegisterMethodPointer("069", &CBasePlayer::FakeClientTouch);
+	RegisterMethodPointer("238", &CRevertSaved::LoadThink);
+	RegisterMethodPointer("239", &CBloodSplat::Spray);
+	RegisterMethodPointer("241", &CRevertSaved::MessageThink);
+	RegisterMethodPointer("242", &CBasePlayer::PlayerDeathThink);
+}
 
