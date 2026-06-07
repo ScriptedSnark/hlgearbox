@@ -23,14 +23,16 @@ extern cvar_t	displaysoundlist;
 extern cvar_t	mapcyclefile;
 extern cvar_t	servercfgfile;
 extern cvar_t	lservercfgfile;
+extern cvar_t	triangulate;
 
 // multiplayer server rules
+extern cvar_t	teamplay;
 extern cvar_t	fraglimit;
 extern cvar_t	timelimit;
-extern cvar_t	friendlyfir;
+extern cvar_t	friendlyfire;
 extern cvar_t	falldamage;
 extern cvar_t	weaponstay;
-extern cvar_t	forcerespaw;
+extern cvar_t	forcerespawn;
 extern cvar_t	footsteps;
 extern cvar_t	flashlight;
 extern cvar_t	aimcrosshair;
@@ -38,5 +40,19 @@ extern cvar_t	decalfrequency;
 extern cvar_t	teamlist;
 extern cvar_t	teamoverride;
 extern cvar_t	defaultteam;
+extern cvar_t	allowmonsters;
+extern cvar_t	coopweprespawn;
+extern cvar_t	coopslave;
+extern cvar_t	aiskill;
+
+extern cvar_t *g_psv_gravity;
+extern cvar_t *g_psv_aim;
+
+inline cvar_t *GetEngineCVar( const char *pszName )
+{
+	if ( g_engfuncs.pfnCVarGetPointer )
+		return g_engfuncs.pfnCVarGetPointer( pszName );
+	return NULL;
+}
 
 #endif		// GAME_H

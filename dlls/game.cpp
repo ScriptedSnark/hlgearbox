@@ -22,10 +22,11 @@ cvar_t	displaysoundlist = {"displaysoundlist","0"};
 cvar_t  mapcyclefile = {"mapcyclefile","mapcycle.txt"};
 cvar_t  servercfgfile = {"servercfgfile","server.cfg"};
 cvar_t  lservercfgfile = {"lservercfgfile","listenserver.cfg"};
+cvar_t  triangulate = {"triangulate","1", FCVAR_SERVER };
 
 // multiplayer server rules
 cvar_t	teamplay	= {"mp_teamplay","0", FCVAR_SERVER };
-cvar_t	fraglimit	= {"mp_fraglimit","0", FCVAR_SERVER };
+cvar_t	fraglimit	= {"mp_fraglimit","50", FCVAR_SERVER };
 cvar_t	timelimit	= {"mp_timelimit","0", FCVAR_SERVER };
 cvar_t	friendlyfire= {"mp_friendlyfire","0", FCVAR_SERVER };
 cvar_t	falldamage	= {"mp_falldamage","0", FCVAR_SERVER };
@@ -39,6 +40,16 @@ cvar_t	teamlist = {"mp_teamlist","hgrunt;scientist", FCVAR_SERVER };
 cvar_t	teamoverride = {"mp_teamoverride","1" };
 cvar_t	defaultteam = {"mp_defaultteam","0" };
 cvar_t	allowmonsters={"mp_allowmonsters","0", FCVAR_SERVER };
+
+cvar_t	coopplay = {"mp_coopplay","0", FCVAR_SERVER };
+cvar_t	defaultcoop = {"mp_defaultcoop","0", FCVAR_SERVER };
+cvar_t	coopweprespawn = {"mp_coopweprespawn","0", FCVAR_SERVER };
+cvar_t	coopslave = {"mp_coopslave","0", FCVAR_SERVER };
+cvar_t	coopskill = {"mp_coopskill","0", FCVAR_SERVER };
+cvar_t	aiskill = {"mp_aiskill","0", FCVAR_SERVER };
+
+cvar_t *g_psv_gravity;
+cvar_t *g_psv_aim;
 
 //CVARS FOR SKILL LEVEL SETTINGS
 // Agrunt
@@ -356,6 +367,14 @@ cvar_t	sk_plr_tripmine1 = {"sk_plr_tripmine1","0"};
 cvar_t	sk_plr_tripmine2 = {"sk_plr_tripmine2","0"};
 cvar_t	sk_plr_tripmine3 = {"sk_plr_tripmine3","0"};
 
+cvar_t	sk_plr_islave1 = {"sk_plr_islave1","0"};
+cvar_t	sk_plr_islave2 = {"sk_plr_islave2","0"};
+cvar_t	sk_plr_islave3 = {"sk_plr_islave3","0"};
+
+cvar_t	sk_plr_islavezap1 = {"sk_plr_islavezap1","0"};
+cvar_t	sk_plr_islavezap2 = {"sk_plr_islavezap2","0"};
+cvar_t	sk_plr_islavezap3 = {"sk_plr_islavezap3","0"};
+
 
 // WORLD WEAPONS
 cvar_t	sk_12mm_bullet1 = {"sk_12mm_bullet1","0"};
@@ -440,12 +459,220 @@ cvar_t	sk_player_leg1	= { "sk_player_leg1","1" };
 cvar_t	sk_player_leg2	= { "sk_player_leg2","1" };
 cvar_t	sk_player_leg3	= { "sk_player_leg3","1" };
 
+#define FCVAR_SYSTEM	0x400
+
+cvar_t	decay_last_mission_p1_kills = {"decay_last_mission_p1_kills","0"};
+cvar_t	decay_last_mission_p2_kills = {"decay_last_mission_p2_kills","0"};
+cvar_t	decay_last_mission_p1_damage = {"decay_last_mission_p1_damage","0"};
+cvar_t	decay_last_mission_p2_damage = {"decay_last_mission_p2_damage","0"};
+cvar_t	decay_last_mission_p1_accuracy = {"decay_last_mission_p1_accuracy","0"};
+cvar_t	decay_last_mission_p2_accuracy = {"decay_last_mission_p2_accuracy","0"};
+cvar_t	decay_last_mission_p1_grade = {"decay_last_mission_p1_grade","0"};
+cvar_t	decay_last_mission_p2_grade = {"decay_last_mission_p2_grade","0"};
+cvar_t	decay_last_mission_completed = {"decay_last_mission_completed","0"};
+cvar_t	last_decay_mission_attempted = {"last_decay_mission_attempted","0"};
+
+cvar_t	decay_ht01_p1_kills = {"decay_ht01_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p2_kills = {"decay_ht01_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p1_damage = {"decay_ht01_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p2_damage = {"decay_ht01_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p1_accuracy = {"decay_ht01_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p2_accuracy = {"decay_ht01_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p1_grade = {"decay_ht01_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_p2_grade = {"decay_ht01_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht01_completed = {"decay_ht01_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht02_p1_kills = {"decay_ht02_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p2_kills = {"decay_ht02_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p1_damage = {"decay_ht02_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p2_damage = {"decay_ht02_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p1_accuracy = {"decay_ht02_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p2_accuracy = {"decay_ht02_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p1_grade = {"decay_ht02_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_p2_grade = {"decay_ht02_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht02_completed = {"decay_ht02_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht03_p1_kills = {"decay_ht03_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p2_kills = {"decay_ht03_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p1_damage = {"decay_ht03_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p2_damage = {"decay_ht03_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p1_accuracy = {"decay_ht03_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p2_accuracy = {"decay_ht03_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p1_grade = {"decay_ht03_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_p2_grade = {"decay_ht03_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht03_completed = {"decay_ht03_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht04_p1_kills = {"decay_ht04_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p2_kills = {"decay_ht04_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p1_damage = {"decay_ht04_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p2_damage = {"decay_ht04_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p1_accuracy = {"decay_ht04_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p2_accuracy = {"decay_ht04_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p1_grade = {"decay_ht04_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_p2_grade = {"decay_ht04_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht04_completed = {"decay_ht04_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht05_p1_kills = {"decay_ht05_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p2_kills = {"decay_ht05_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p1_damage = {"decay_ht05_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p2_damage = {"decay_ht05_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p1_accuracy = {"decay_ht05_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p2_accuracy = {"decay_ht05_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p1_grade = {"decay_ht05_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_p2_grade = {"decay_ht05_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht05_completed = {"decay_ht05_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht06_p1_kills = {"decay_ht06_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p2_kills = {"decay_ht06_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p1_damage = {"decay_ht06_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p2_damage = {"decay_ht06_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p1_accuracy = {"decay_ht06_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p2_accuracy = {"decay_ht06_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p1_grade = {"decay_ht06_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_p2_grade = {"decay_ht06_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht06_completed = {"decay_ht06_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht07_p1_kills = {"decay_ht07_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p2_kills = {"decay_ht07_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p1_damage = {"decay_ht07_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p2_damage = {"decay_ht07_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p1_accuracy = {"decay_ht07_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p2_accuracy = {"decay_ht07_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p1_grade = {"decay_ht07_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_p2_grade = {"decay_ht07_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht07_completed = {"decay_ht07_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht08_p1_kills = {"decay_ht08_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p2_kills = {"decay_ht08_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p1_damage = {"decay_ht08_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p2_damage = {"decay_ht08_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p1_accuracy = {"decay_ht08_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p2_accuracy = {"decay_ht08_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p1_grade = {"decay_ht08_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_p2_grade = {"decay_ht08_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht08_completed = {"decay_ht08_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht09_p1_kills = {"decay_ht09_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p2_kills = {"decay_ht09_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p1_damage = {"decay_ht09_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p2_damage = {"decay_ht09_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p1_accuracy = {"decay_ht09_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p2_accuracy = {"decay_ht09_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p1_grade = {"decay_ht09_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_p2_grade = {"decay_ht09_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht09_completed = {"decay_ht09_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht10_p1_kills = {"decay_ht10_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p2_kills = {"decay_ht10_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p1_damage = {"decay_ht10_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p2_damage = {"decay_ht10_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p1_accuracy = {"decay_ht10_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p2_accuracy = {"decay_ht10_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p1_grade = {"decay_ht10_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_p2_grade = {"decay_ht10_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht10_completed = {"decay_ht10_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht11_p1_kills = {"decay_ht11_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p2_kills = {"decay_ht11_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p1_damage = {"decay_ht11_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p2_damage = {"decay_ht11_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p1_accuracy = {"decay_ht11_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p2_accuracy = {"decay_ht11_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p1_grade = {"decay_ht11_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_p2_grade = {"decay_ht11_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht11_completed = {"decay_ht11_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht12_p1_kills = {"decay_ht12_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p2_kills = {"decay_ht12_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p1_damage = {"decay_ht12_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p2_damage = {"decay_ht12_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p1_accuracy = {"decay_ht12_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p2_accuracy = {"decay_ht12_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p1_grade = {"decay_ht12_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht12_p2_grade = {"decay_ht12_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht13_completed = {"decay_ht13_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht21_p1_kills = {"decay_ht21_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p2_kills = {"decay_ht21_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p1_damage = {"decay_ht21_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p2_damage = {"decay_ht21_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p1_accuracy = {"decay_ht21_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p2_accuracy = {"decay_ht21_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p1_grade = {"decay_ht21_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_p2_grade = {"decay_ht21_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht21_completed = {"decay_ht21_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht22_p1_kills = {"decay_ht22_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p2_kills = {"decay_ht22_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p1_damage = {"decay_ht22_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p2_damage = {"decay_ht22_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p1_accuracy = {"decay_ht22_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p2_accuracy = {"decay_ht22_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p1_grade = {"decay_ht22_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_p2_grade = {"decay_ht22_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht22_completed = {"decay_ht22_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht23_p1_kills = {"decay_ht23_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p2_kills = {"decay_ht23_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p1_damage = {"decay_ht23_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p2_damage = {"decay_ht23_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p1_accuracy = {"decay_ht23_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p2_accuracy = {"decay_ht23_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p1_grade = {"decay_ht23_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_p2_grade = {"decay_ht23_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht23_completed = {"decay_ht23_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht91_p1_kills = {"decay_ht91_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p2_kills = {"decay_ht91_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p1_damage = {"decay_ht91_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p2_damage = {"decay_ht91_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p1_accuracy = {"decay_ht91_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p2_accuracy = {"decay_ht91_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p1_grade = {"decay_ht91_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_p2_grade = {"decay_ht91_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht91_completed = {"decay_ht91_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht92_p1_kills = {"decay_ht92_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p2_kills = {"decay_ht92_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p1_damage = {"decay_ht92_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p2_damage = {"decay_ht92_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p1_accuracy = {"decay_ht92_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p2_accuracy = {"decay_ht92_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p1_grade = {"decay_ht92_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_p2_grade = {"decay_ht92_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht92_completed = {"decay_ht92_completed","0", FCVAR_SYSTEM};
+
+cvar_t	decay_ht93_p1_kills = {"decay_ht93_p1_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p2_kills = {"decay_ht93_p2_kills","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p1_damage = {"decay_ht93_p1_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p2_damage = {"decay_ht93_p2_damage","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p1_accuracy = {"decay_ht93_p1_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p2_accuracy = {"decay_ht93_p2_accuracy","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p1_grade = {"decay_ht93_p1_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_p2_grade = {"decay_ht93_p2_grade","0", FCVAR_SYSTEM};
+cvar_t	decay_ht93_completed = {"decay_ht93_completed","0", FCVAR_SYSTEM};
+
+cvar_t	sk_focus_health1 = {"sk_focus_health1","0"};
+cvar_t	sk_focus_health2 = {"sk_focus_health2","0"};
+cvar_t	sk_focus_health3 = {"sk_focus_health3","0"};
+
+cvar_t	sk_flyer_health1 = {"sk_flyer_health1","0"};
+cvar_t	sk_flyer_health2 = {"sk_flyer_health2","0"};
+cvar_t	sk_flyer_health3 = {"sk_flyer_health3","0"};
+
+cvar_t	sk_flyer_damage1 = {"sk_flyer_damage1","0"};
+cvar_t	sk_flyer_damage2 = {"sk_flyer_damage2","0"};
+cvar_t	sk_flyer_damage3 = {"sk_flyer_damage3","0"};
+
 // END Cvars for Skill Level settings
 
 // Register your console variables here
 // This gets called one time when the game is initialied
 void GameDLLInit( void )
 {
+	g_psv_gravity = g_engfuncs.pfnCVarGetPointer( "sv_gravity" );
+	g_psv_aim = g_engfuncs.pfnCVarGetPointer( "sv_aim" );
+
 	// Register cvars here:
 
 	CVAR_REGISTER (&displaysoundlist);
@@ -469,6 +696,14 @@ void GameDLLInit( void )
 	CVAR_REGISTER (&teamoverride);
 	CVAR_REGISTER (&defaultteam);
 	CVAR_REGISTER (&allowmonsters);
+
+	CVAR_REGISTER (&triangulate);
+	CVAR_REGISTER (&coopplay);
+	CVAR_REGISTER (&defaultcoop);
+	CVAR_REGISTER (&coopweprespawn);
+	CVAR_REGISTER (&coopslave);
+	CVAR_REGISTER (&coopskill);
+	CVAR_REGISTER (&aiskill);
 
 // REGISTER CVARS FOR SKILL LEVEL STUFF
 	// Agrunt
@@ -787,6 +1022,14 @@ void GameDLLInit( void )
 	CVAR_REGISTER ( &sk_plr_tripmine2 );// {"sk_plr_tripmine2","0"};
 	CVAR_REGISTER ( &sk_plr_tripmine3 );// {"sk_plr_tripmine3","0"};
 
+	CVAR_REGISTER ( &sk_plr_islave1 );
+	CVAR_REGISTER ( &sk_plr_islave2 );
+	CVAR_REGISTER ( &sk_plr_islave3 );
+
+	CVAR_REGISTER ( &sk_plr_islavezap1 );
+	CVAR_REGISTER ( &sk_plr_islavezap2 );
+	CVAR_REGISTER ( &sk_plr_islavezap3 );
+
 
 	// WORLD WEAPONS
 	CVAR_REGISTER ( &sk_12mm_bullet1 );// {"sk_12mm_bullet1","0"};
@@ -869,6 +1112,210 @@ void GameDLLInit( void )
 	CVAR_REGISTER ( &sk_player_leg1 );
 	CVAR_REGISTER ( &sk_player_leg2 );
 	CVAR_REGISTER ( &sk_player_leg3 );
+
+	CVAR_REGISTER ( &decay_last_mission_p1_kills );
+	CVAR_REGISTER ( &decay_last_mission_p2_kills );
+	CVAR_REGISTER ( &decay_last_mission_p1_damage );
+	CVAR_REGISTER ( &decay_last_mission_p2_damage );
+	CVAR_REGISTER ( &decay_last_mission_p1_accuracy );
+	CVAR_REGISTER ( &decay_last_mission_p2_accuracy );
+	CVAR_REGISTER ( &decay_last_mission_p1_grade );
+	CVAR_REGISTER ( &decay_last_mission_p2_grade );
+	CVAR_REGISTER ( &decay_last_mission_completed );
+	CVAR_REGISTER ( &last_decay_mission_attempted );
+
+	CVAR_REGISTER ( &decay_ht01_p1_kills );
+	CVAR_REGISTER ( &decay_ht01_p2_kills );
+	CVAR_REGISTER ( &decay_ht01_p1_damage );
+	CVAR_REGISTER ( &decay_ht01_p2_damage );
+	CVAR_REGISTER ( &decay_ht01_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht01_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht01_p1_grade );
+	CVAR_REGISTER ( &decay_ht01_p2_grade );
+	CVAR_REGISTER ( &decay_ht01_completed );
+
+	CVAR_REGISTER ( &decay_ht02_p1_kills );
+	CVAR_REGISTER ( &decay_ht02_p2_kills );
+	CVAR_REGISTER ( &decay_ht02_p1_damage );
+	CVAR_REGISTER ( &decay_ht02_p2_damage );
+	CVAR_REGISTER ( &decay_ht02_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht02_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht02_p1_grade );
+	CVAR_REGISTER ( &decay_ht02_p2_grade );
+	CVAR_REGISTER ( &decay_ht02_completed );
+
+	CVAR_REGISTER ( &decay_ht03_p1_kills );
+	CVAR_REGISTER ( &decay_ht03_p2_kills );
+	CVAR_REGISTER ( &decay_ht03_p1_damage );
+	CVAR_REGISTER ( &decay_ht03_p2_damage );
+	CVAR_REGISTER ( &decay_ht03_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht03_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht03_p1_grade );
+	CVAR_REGISTER ( &decay_ht03_p2_grade );
+	CVAR_REGISTER ( &decay_ht03_completed );
+
+	CVAR_REGISTER ( &decay_ht04_p1_kills );
+	CVAR_REGISTER ( &decay_ht04_p2_kills );
+	CVAR_REGISTER ( &decay_ht04_p1_damage );
+	CVAR_REGISTER ( &decay_ht04_p2_damage );
+	CVAR_REGISTER ( &decay_ht04_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht04_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht04_p1_grade );
+	CVAR_REGISTER ( &decay_ht04_p2_grade );
+	CVAR_REGISTER ( &decay_ht04_completed );
+
+	CVAR_REGISTER ( &decay_ht05_p1_kills );
+	CVAR_REGISTER ( &decay_ht05_p2_kills );
+	CVAR_REGISTER ( &decay_ht05_p1_damage );
+	CVAR_REGISTER ( &decay_ht05_p2_damage );
+	CVAR_REGISTER ( &decay_ht05_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht05_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht05_p1_grade );
+	CVAR_REGISTER ( &decay_ht05_p2_grade );
+	CVAR_REGISTER ( &decay_ht05_completed );
+
+	CVAR_REGISTER ( &decay_ht06_p1_kills );
+	CVAR_REGISTER ( &decay_ht06_p2_kills );
+	CVAR_REGISTER ( &decay_ht06_p1_damage );
+	CVAR_REGISTER ( &decay_ht06_p2_damage );
+	CVAR_REGISTER ( &decay_ht06_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht06_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht06_p1_grade );
+	CVAR_REGISTER ( &decay_ht06_p2_grade );
+	CVAR_REGISTER ( &decay_ht06_completed );
+
+	CVAR_REGISTER ( &decay_ht07_p1_kills );
+	CVAR_REGISTER ( &decay_ht07_p2_kills );
+	CVAR_REGISTER ( &decay_ht07_p1_damage );
+	CVAR_REGISTER ( &decay_ht07_p2_damage );
+	CVAR_REGISTER ( &decay_ht07_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht07_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht07_p1_grade );
+	CVAR_REGISTER ( &decay_ht07_p2_grade );
+	CVAR_REGISTER ( &decay_ht07_completed );
+
+	CVAR_REGISTER ( &decay_ht08_p1_kills );
+	CVAR_REGISTER ( &decay_ht08_p2_kills );
+	CVAR_REGISTER ( &decay_ht08_p1_damage );
+	CVAR_REGISTER ( &decay_ht08_p2_damage );
+	CVAR_REGISTER ( &decay_ht08_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht08_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht08_p1_grade );
+	CVAR_REGISTER ( &decay_ht08_p2_grade );
+	CVAR_REGISTER ( &decay_ht08_completed );
+
+	CVAR_REGISTER ( &decay_ht09_p1_kills );
+	CVAR_REGISTER ( &decay_ht09_p2_kills );
+	CVAR_REGISTER ( &decay_ht09_p1_damage );
+	CVAR_REGISTER ( &decay_ht09_p2_damage );
+	CVAR_REGISTER ( &decay_ht09_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht09_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht09_p1_grade );
+	CVAR_REGISTER ( &decay_ht09_p2_grade );
+	CVAR_REGISTER ( &decay_ht09_completed );
+
+	CVAR_REGISTER ( &decay_ht10_p1_kills );
+	CVAR_REGISTER ( &decay_ht10_p2_kills );
+	CVAR_REGISTER ( &decay_ht10_p1_damage );
+	CVAR_REGISTER ( &decay_ht10_p2_damage );
+	CVAR_REGISTER ( &decay_ht10_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht10_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht10_p1_grade );
+	CVAR_REGISTER ( &decay_ht10_p2_grade );
+	CVAR_REGISTER ( &decay_ht10_completed );
+
+	CVAR_REGISTER ( &decay_ht11_p1_kills );
+	CVAR_REGISTER ( &decay_ht11_p2_kills );
+	CVAR_REGISTER ( &decay_ht11_p1_damage );
+	CVAR_REGISTER ( &decay_ht11_p2_damage );
+	CVAR_REGISTER ( &decay_ht11_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht11_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht11_p1_grade );
+	CVAR_REGISTER ( &decay_ht11_p2_grade );
+	CVAR_REGISTER ( &decay_ht11_completed );
+
+	CVAR_REGISTER ( &decay_ht12_p1_kills );
+	CVAR_REGISTER ( &decay_ht12_p2_kills );
+	CVAR_REGISTER ( &decay_ht12_p1_damage );
+	CVAR_REGISTER ( &decay_ht12_p2_damage );
+	CVAR_REGISTER ( &decay_ht12_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht12_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht12_p1_grade );
+	CVAR_REGISTER ( &decay_ht12_p2_grade );
+	CVAR_REGISTER ( &decay_ht13_completed );
+
+	CVAR_REGISTER ( &decay_ht21_p1_kills );
+	CVAR_REGISTER ( &decay_ht21_p2_kills );
+	CVAR_REGISTER ( &decay_ht21_p1_damage );
+	CVAR_REGISTER ( &decay_ht21_p2_damage );
+	CVAR_REGISTER ( &decay_ht21_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht21_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht21_p1_grade );
+	CVAR_REGISTER ( &decay_ht21_p2_grade );
+	CVAR_REGISTER ( &decay_ht21_completed );
+
+	CVAR_REGISTER ( &decay_ht22_p1_kills );
+	CVAR_REGISTER ( &decay_ht22_p2_kills );
+	CVAR_REGISTER ( &decay_ht22_p1_damage );
+	CVAR_REGISTER ( &decay_ht22_p2_damage );
+	CVAR_REGISTER ( &decay_ht22_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht22_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht22_p1_grade );
+	CVAR_REGISTER ( &decay_ht22_p2_grade );
+	CVAR_REGISTER ( &decay_ht22_completed );
+
+	CVAR_REGISTER ( &decay_ht23_p1_kills );
+	CVAR_REGISTER ( &decay_ht23_p2_kills );
+	CVAR_REGISTER ( &decay_ht23_p1_damage );
+	CVAR_REGISTER ( &decay_ht23_p2_damage );
+	CVAR_REGISTER ( &decay_ht23_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht23_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht23_p1_grade );
+	CVAR_REGISTER ( &decay_ht23_p2_grade );
+	CVAR_REGISTER ( &decay_ht23_completed );
+
+	CVAR_REGISTER ( &decay_ht91_p1_kills );
+	CVAR_REGISTER ( &decay_ht91_p2_kills );
+	CVAR_REGISTER ( &decay_ht91_p1_damage );
+	CVAR_REGISTER ( &decay_ht91_p2_damage );
+	CVAR_REGISTER ( &decay_ht91_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht91_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht91_p1_grade );
+	CVAR_REGISTER ( &decay_ht91_p2_grade );
+	CVAR_REGISTER ( &decay_ht91_completed );
+
+	CVAR_REGISTER ( &decay_ht92_p1_kills );
+	CVAR_REGISTER ( &decay_ht92_p2_kills );
+	CVAR_REGISTER ( &decay_ht92_p1_damage );
+	CVAR_REGISTER ( &decay_ht92_p2_damage );
+	CVAR_REGISTER ( &decay_ht92_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht92_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht92_p1_grade );
+	CVAR_REGISTER ( &decay_ht92_p2_grade );
+	CVAR_REGISTER ( &decay_ht92_completed );
+
+	CVAR_REGISTER ( &decay_ht93_p1_kills );
+	CVAR_REGISTER ( &decay_ht93_p2_kills );
+	CVAR_REGISTER ( &decay_ht93_p1_damage );
+	CVAR_REGISTER ( &decay_ht93_p2_damage );
+	CVAR_REGISTER ( &decay_ht93_p1_accuracy );
+	CVAR_REGISTER ( &decay_ht93_p2_accuracy );
+	CVAR_REGISTER ( &decay_ht93_p1_grade );
+	CVAR_REGISTER ( &decay_ht93_p2_grade );
+	CVAR_REGISTER ( &decay_ht93_completed );
+
+	CVAR_REGISTER ( &sk_focus_health1 );
+	CVAR_REGISTER ( &sk_focus_health2 );
+	CVAR_REGISTER ( &sk_focus_health3 );
+
+	CVAR_REGISTER ( &sk_flyer_health1 );
+	CVAR_REGISTER ( &sk_flyer_health2 );
+	CVAR_REGISTER ( &sk_flyer_health3 );
+
+	CVAR_REGISTER ( &sk_flyer_damage1 );
+	CVAR_REGISTER ( &sk_flyer_damage2 );
+	CVAR_REGISTER ( &sk_flyer_damage3 );
+
 // END REGISTER CVARS FOR SKILL LEVEL STUFF
 
 	SERVER_COMMAND( "exec skill.cfg\n" );
