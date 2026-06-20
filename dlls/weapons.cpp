@@ -30,15 +30,18 @@
 #include "soundent.h"
 #include "decals.h"
 #include "gamerules.h"
+#include "host.h"
+#include "MethodPointerTable.h"
 
 extern CGraph	WorldGraph;
 extern int gEvilImpulse101;
 
 
 #define NOT_USED 255
+#define SF_WEAPON_DONT_DROP 1
 
 DLL_GLOBAL	short	g_sModelIndexLaser;// holds the index for the laser beam
-DLL_GLOBAL  const char *g_pModelNameLaser = "sprites/laserbeam.spr";
+DLL_GLOBAL  const char *g_pModelNameLaser = "sprites/laserbeam.spz";
 DLL_GLOBAL	short	g_sModelIndexLaserDot;// holds the index for the laser beam dot
 DLL_GLOBAL	short	g_sModelIndexFireball;// holds the index for the fireball
 DLL_GLOBAL	short	g_sModelIndexSmoke;// holds the index for the smoke cloud
@@ -202,6 +205,9 @@ void EjectBrass ( const Vector &vecOrigin, const Vector &vecVelocity, float rota
 {
 	// FIX: when the player shoots, their gun isn't in the same position as it is on the model other players see.
 
+	if ( host_numclients != 1 )
+		return;
+
 	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecOrigin );
 		WRITE_BYTE( TE_MODEL);
 		WRITE_COORD( vecOrigin.x);
@@ -247,7 +253,7 @@ void AddAmmoNameToAmmoRegistry( const char *szAmmoname )
 		if ( !CBasePlayerItem::AmmoInfoArray[i].pszName)
 			continue;
 
-		if ( stricmp( CBasePlayerItem::AmmoInfoArray[i].pszName, szAmmoname ) == 0 )
+		if ( strcasecmp( CBasePlayerItem::AmmoInfoArray[i].pszName, szAmmoname ) == 0 )
 			return; // ammo already in registry, just quite
 	}
 
@@ -303,7 +309,7 @@ void UTIL_PrecacheOtherWeapon( const char *szClassname )
 }
 
 // called by worldspawn
-void W_Precache(void)
+void W_Precache( string_t *pItems, string_t *pAlternateItems, int nItems )
 {
 	memset( CBasePlayerItem::ItemInfoArray, 0, sizeof(CBasePlayerItem::ItemInfoArray) );
 	memset( CBasePlayerItem::AmmoInfoArray, 0, sizeof(CBasePlayerItem::AmmoInfoArray) );
@@ -312,100 +318,123 @@ void W_Precache(void)
 	// custom items...
 
 	// common world objects
-	UTIL_PrecacheOther( "item_suit" );
 	UTIL_PrecacheOther( "item_battery" );
-	UTIL_PrecacheOther( "item_antidote" );
-	UTIL_PrecacheOther( "item_security" );
-	UTIL_PrecacheOther( "item_longjump" );
 
-	// shotgun
-	UTIL_PrecacheOtherWeapon( "weapon_shotgun" );
-	UTIL_PrecacheOther( "ammo_buckshot" );
+	if ( pItems )
+	{
+		for ( int i = 0; i < nItems && !FStringNull( pItems[i] ); i++ )
+		{
+			const char *szName = STRING( pItems[i] );
+			if ( !strncmp( szName, "weapon_", 7 ) )
+				UTIL_PrecacheOtherWeapon( szName );
+			else
+				UTIL_PrecacheOther( szName );
 
-	// crowbar
-	UTIL_PrecacheOtherWeapon( "weapon_crowbar" );
+			if ( !FStringNull( pAlternateItems[i] ) )
+			{
+				szName = STRING( pAlternateItems[i] );
+				if ( !strncmp( szName, "weapon_", 7 ) )
+					UTIL_PrecacheOtherWeapon( szName );
+				else
+					UTIL_PrecacheOther( szName );
+			}
+		}
+	}
+	else
+	{
+		if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+			UTIL_PrecacheOther( "item_suit" );
+		UTIL_PrecacheOther( "item_longjump" );
 
-	// glock
-	UTIL_PrecacheOtherWeapon( "weapon_9mmhandgun" );
-	UTIL_PrecacheOther( "ammo_9mmclip" );
+		// shotgun
+		UTIL_PrecacheOtherWeapon( "weapon_shotgun" );
+		UTIL_PrecacheOther( "ammo_buckshot" );
 
-	// mp5
-	UTIL_PrecacheOtherWeapon( "weapon_9mmAR" );
-	UTIL_PrecacheOther( "ammo_9mmAR" );
-	UTIL_PrecacheOther( "ammo_ARgrenades" );
+		// crowbar
+		UTIL_PrecacheOtherWeapon( "weapon_crowbar" );
 
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// python
-	UTIL_PrecacheOtherWeapon( "weapon_357" );
-	UTIL_PrecacheOther( "ammo_357" );
-#endif
-	
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// gauss
-	UTIL_PrecacheOtherWeapon( "weapon_gauss" );
-	UTIL_PrecacheOther( "ammo_gaussclip" );
-#endif
+		// glock
+		UTIL_PrecacheOtherWeapon( "weapon_9mmhandgun" );
+		UTIL_PrecacheOther( "ammo_9mmclip" );
 
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// rpg
-	UTIL_PrecacheOtherWeapon( "weapon_rpg" );
-	UTIL_PrecacheOther( "ammo_rpgclip" );
-#endif
-
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// crossbow
-	UTIL_PrecacheOtherWeapon( "weapon_crossbow" );
-	UTIL_PrecacheOther( "ammo_crossbow" );
-#endif
-
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// egon
-	UTIL_PrecacheOtherWeapon( "weapon_egon" );
-#endif
-
-	// tripmine
-	UTIL_PrecacheOtherWeapon( "weapon_tripmine" );
+		// mp5
+		UTIL_PrecacheOtherWeapon( "weapon_9mmAR" );
+		UTIL_PrecacheOther( "ammo_9mmAR" );
+		UTIL_PrecacheOther( "ammo_ARgrenades" );
+		UTIL_PrecacheOtherWeapon( "weapon_islave" );
 
 #if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// satchel charge
-	UTIL_PrecacheOtherWeapon( "weapon_satchel" );
-#endif
-
-	// hand grenade
-	UTIL_PrecacheOtherWeapon("weapon_handgrenade");
-
-#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// squeak grenade
-	UTIL_PrecacheOtherWeapon( "weapon_snark" );
+		// python
+		UTIL_PrecacheOtherWeapon( "weapon_357" );
+		UTIL_PrecacheOther( "ammo_357" );
 #endif
 
 #if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	// hornetgun
-	UTIL_PrecacheOtherWeapon( "weapon_hornetgun" );
+		// gauss
+		UTIL_PrecacheOtherWeapon( "weapon_gauss" );
+		UTIL_PrecacheOther( "ammo_gaussclip" );
 #endif
 
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+		// rpg
+		UTIL_PrecacheOtherWeapon( "weapon_rpg" );
+		UTIL_PrecacheOther( "ammo_rpgclip" );
+#endif
 
 #if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
-	if ( g_pGameRules->IsDeathmatch() )
+		// crossbow
+		UTIL_PrecacheOtherWeapon( "weapon_crossbow" );
+		UTIL_PrecacheOther( "ammo_crossbow" );
+#endif
+
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+		// egon
+		UTIL_PrecacheOtherWeapon( "weapon_egon" );
+#endif
+
+		// tripmine
+		UTIL_PrecacheOtherWeapon( "weapon_tripmine" );
+
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+		// satchel charge
+		UTIL_PrecacheOtherWeapon( "weapon_satchel" );
+#endif
+
+		// hand grenade
+		UTIL_PrecacheOtherWeapon("weapon_handgrenade");
+
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+		// squeak grenade
+		UTIL_PrecacheOtherWeapon( "weapon_snark" );
+#endif
+
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+		// hornetgun
+		UTIL_PrecacheOtherWeapon( "weapon_hornetgun" );
+#endif
+	}
+
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+	if ( g_pGameRules->IsDeathmatch() || g_pGameRules->IsCoOp() )
 	{
 		UTIL_PrecacheOther( "weaponbox" );// container for dropped deathmatch weapons
 	}
 #endif
 
-	g_sModelIndexFireball = PRECACHE_MODEL ("sprites/zerogxplode.spr");// fireball
-	g_sModelIndexWExplosion = PRECACHE_MODEL ("sprites/WXplo1.spr");// underwater fireball
-	g_sModelIndexSmoke = PRECACHE_MODEL ("sprites/steam1.spr");// smoke
-	g_sModelIndexBubbles = PRECACHE_MODEL ("sprites/bubble.spr");//bubbles
-	g_sModelIndexBloodSpray = PRECACHE_MODEL ("sprites/bloodspray.spr"); // initial blood
-	g_sModelIndexBloodDrop = PRECACHE_MODEL ("sprites/blood.spr"); // splattered blood 
+	g_sModelIndexFireball = PRECACHE_MODEL ("sprites/zerogxplode.spz");// fireball
+	g_sModelIndexWExplosion = PRECACHE_MODEL ("sprites/WXplo1.spz");// underwater fireball
+	g_sModelIndexSmoke = PRECACHE_MODEL ("sprites/steam1.spz");// smoke
+	g_sModelIndexBubbles = PRECACHE_MODEL ("sprites/bubble.spz");//bubbles
+	g_sModelIndexBloodSpray = PRECACHE_MODEL ("sprites/bloodspray.spz"); // initial blood
+	g_sModelIndexBloodDrop = PRECACHE_MODEL ("sprites/blood.spz"); // splattered blood
 
 	g_sModelIndexLaser = PRECACHE_MODEL( (char *)g_pModelNameLaser );
-	g_sModelIndexLaserDot = PRECACHE_MODEL("sprites/laserdot.spr");
+	g_sModelIndexLaserDot = PRECACHE_MODEL("sprites/laserdot.spz");
 
 
 	// used by explosions
-	PRECACHE_MODEL ("models/grenade.mdl");
-	PRECACHE_MODEL ("sprites/explode1.spr");
+	PRECACHE_MODEL ("models/grenade.dol");
+	PRECACHE_MODEL ("sprites/explode1.spz");
 
 	PRECACHE_SOUND ("weapons/debris1.wav");// explosion aftermaths
 	PRECACHE_SOUND ("weapons/debris2.wav");// explosion aftermaths
@@ -419,6 +448,9 @@ void W_Precache(void)
 	PRECACHE_SOUND ("weapons/bullet_hit2.wav");	// hit by bullet
 	
 	PRECACHE_SOUND ("items/weapondrop1.wav");// weapon falls to the ground
+	PRECACHE_MODEL( "sprites/bracket.spz" );
+	UTIL_PrecacheOther( "targeting_spot" );
+	UTIL_PrecacheOther( "useable_graphic" );
 
 }
 
@@ -431,10 +463,24 @@ TYPEDESCRIPTION	CBasePlayerItem::m_SaveData[] =
 	DEFINE_FIELD( CBasePlayerItem, m_pNext, FIELD_CLASSPTR ),
 	//DEFINE_FIELD( CBasePlayerItem, m_fKnown, FIELD_INTEGER ),Reset to zero on load
 	DEFINE_FIELD( CBasePlayerItem, m_iId, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayerItem, m_nPlayerIdx, FIELD_INTEGER ),
 	// DEFINE_FIELD( CBasePlayerItem, m_iIdPrimary, FIELD_INTEGER ),
 	// DEFINE_FIELD( CBasePlayerItem, m_iIdSecondary, FIELD_INTEGER ),
 };
 IMPLEMENT_SAVERESTORE( CBasePlayerItem, CBaseAnimating );
+
+void CBasePlayerItem::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "player_index" ) )
+	{
+		m_nPlayerIdx = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else
+	{
+		CBaseAnimating::KeyValue( pkvd );
+	}
+}
 
 
 TYPEDESCRIPTION	CBasePlayerWeapon::m_SaveData[] = 
@@ -471,8 +517,16 @@ void CBasePlayerItem :: FallInit( void )
 	UTIL_SetOrigin( pev, pev->origin );
 	UTIL_SetSize(pev, Vector( 0, 0, 0), Vector(0, 0, 0) );//pointsize until it lands on the ground.
 	
-	SetTouch( DefaultTouch );
-	SetThink( FallThink );
+	SetTouch( &CBasePlayerItem::DefaultTouch );
+	if ( pev->spawnflags & SF_WEAPON_DONT_DROP )
+	{
+		SetThink( &CBasePlayerItem::Materialize );
+		pev->movetype = MOVETYPE_NONE;
+	}
+	else
+	{
+		SetThink( &CBasePlayerItem::FallThink );
+	}
 
 	pev->nextthink = gpGlobals->time + 0.1;
 }
@@ -522,7 +576,7 @@ void CBasePlayerItem::Materialize( void )
 	pev->solid = SOLID_TRIGGER;
 
 	UTIL_SetOrigin( pev, pev->origin );// link into world.
-	SetTouch (DefaultTouch);
+	SetTouch (&CBasePlayerItem::DefaultTouch);
 	SetThink (NULL);
 
 }
@@ -575,9 +629,10 @@ CBaseEntity* CBasePlayerItem::Respawn( void )
 	{
 		pNewWeapon->pev->effects |= EF_NODRAW;// invisible for now
 		pNewWeapon->SetTouch( NULL );// no touch
-		pNewWeapon->SetThink( AttemptToMaterialize );
+		pNewWeapon->SetThink( &CBasePlayerItem::AttemptToMaterialize );
 
-		DROP_TO_FLOOR ( ENT(pev) );
+		if ( !(pev->spawnflags & SF_WEAPON_DONT_DROP) )
+			DROP_TO_FLOOR( ENT(pev) );
 
 		// not a typo! We want to know when the weapon the player just picked up should respawn! This new entity we created is the replacement,
 		// but when it should respawn is based on conditions belonging to the weapon that was taken.
@@ -598,6 +653,8 @@ void CBasePlayerItem::DefaultTouch( CBaseEntity *pOther )
 		return;
 
 	CBasePlayer *pPlayer = (CBasePlayer *)pOther;
+	if ( !gEvilImpulse101 && (pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION) )
+		return;
 
 	// can I have this?
 	if ( !g_pGameRules->CanHavePlayerItem( pPlayer, this ) )
@@ -608,6 +665,9 @@ void CBasePlayerItem::DefaultTouch( CBaseEntity *pOther )
 		}
 		return;
 	}
+
+	if ( g_pGameRules->IsCoOp() && m_nPlayerIdx && UTIL_FindPlayerByTeamNumber( m_nPlayerIdx ) != pPlayer )
+		return;
 
 	if (pOther->AddPlayerItem( this ))
 	{
@@ -622,12 +682,16 @@ void CBasePlayerWeapon::ItemPostFrame( void )
 {
 	if ((m_fInReload) && (m_pPlayer->m_flNextAttack <= gpGlobals->time))
 	{
-		// complete the reload. 
-		int j = min( iMaxClip() - m_iClip, m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]);	
-
-		// Add them to the clip
-		m_iClip += j;
-		m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= j;
+		if ( m_pPlayer->m_fInfiniteAmmo )
+		{
+			m_iClip = iMaxClip();
+		}
+		else
+		{
+			int j = min( iMaxClip() - m_iClip, m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] );
+			m_iClip += j;
+			m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= j;
+		}
 
 		m_fInReload = FALSE;
 	}
@@ -671,14 +735,12 @@ void CBasePlayerWeapon::ItemPostFrame( void )
 				return;
 			}
 		}
-		else
+
+		// Reload if empty and weapon has waited as long as it has to after firing
+		else if ( m_iClip == 0 && !(iFlags() & ITEM_FLAG_NOAUTORELOAD) && m_flNextPrimaryAttack < gpGlobals->time )
 		{
-			// weapon is useable. Reload if empty and weapon has waited as long as it has to after firing
-			if ( m_iClip == 0 && !(iFlags() & ITEM_FLAG_NOAUTORELOAD) && m_flNextPrimaryAttack < gpGlobals->time )
-			{
-				Reload();
-				return;
-			}
+			Reload();
+			return;
 		}
 
 		WeaponIdle( );
@@ -713,14 +775,14 @@ int CBasePlayerItem::AddToPlayer( CBasePlayer *pPlayer )
 void CBasePlayerItem::Drop( void )
 {
 	SetTouch( NULL );
-	SetThink(SUB_Remove);
+	SetThink(&CBasePlayerItem::SUB_Remove);
 	pev->nextthink = gpGlobals->time + .1;
 }
 
 void CBasePlayerItem::Kill( void )
 {
 	SetTouch( NULL );
-	SetThink(SUB_Remove);
+	SetThink(&CBasePlayerItem::SUB_Remove);
 	pev->nextthink = gpGlobals->time + .1;
 }
 
@@ -781,19 +843,22 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 	int state = 0;
 	if ( pPlayer->m_pActiveItem == this )
 	{
-		if ( pPlayer->m_fOnTarget )
-			state = WEAPON_IS_ONTARGET;
+		if ( host_numclients >= 2 )
+			state = pPlayer->m_fOnTarget ? WEAPON_IS_ONTARGET : 1;
 		else
-			state = 1;
+			state = pPlayer->m_fOnTarget;
 	}
 
 	if ( !pPlayer->m_fWeapon || pPlayer->m_pActiveItem != pPlayer->m_pClientActiveItem || m_iClip != m_iClientClip || state != m_iClientWeaponState || pPlayer->m_iFOV != pPlayer->m_iClientFOV )
 	{
-		MESSAGE_BEGIN( MSG_ONE, gmsgCurWeapon, NULL, pPlayer->pev );
-			WRITE_BYTE( state );
-			WRITE_BYTE( m_iId );
-			WRITE_BYTE( m_iClip );
-		MESSAGE_END();
+		if ( !(m_pPlayer->pev->flags & FL_FAKECLIENT) )
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgCurWeapon, NULL, pPlayer->pev );
+				WRITE_BYTE( state );
+				WRITE_BYTE( m_iId );
+				WRITE_BYTE( m_iClip );
+			MESSAGE_END();
+		}
 
 		m_iClientClip = m_iClip;
 		m_iClientWeaponState = state;
@@ -809,6 +874,9 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 
 void CBasePlayerWeapon::SendWeaponAnim( int iAnim )
 {
+	if ( m_pPlayer->pev->flags & FL_FAKECLIENT )
+		return;
+
 	MESSAGE_BEGIN( MSG_ONE, SVC_WEAPONANIM, NULL, m_pPlayer->pev );
 		WRITE_BYTE( iAnim );						// sequence number
 		WRITE_BYTE( pev->body );					// weaponmodel bodygroup.
@@ -924,8 +992,8 @@ BOOL CBasePlayerWeapon :: DefaultDeploy( char *szViewModel, char *szWeaponModel,
 	if (!CanDeploy( ))
 		return FALSE;
 
-	m_pPlayer->pev->viewmodel = MAKE_STRING(szViewModel);
-	m_pPlayer->pev->weaponmodel = MAKE_STRING(szWeaponModel);
+	m_pPlayer->pev->viewmodel = szViewModel ? MAKE_STRING(szViewModel) : iStringNull;
+	m_pPlayer->pev->weaponmodel = szWeaponModel ? MAKE_STRING(szWeaponModel) : iStringNull;
 	strcpy( m_pPlayer->m_szAnimExtention, szAnimExt );
 	SendWeaponAnim( iAnim );
 
@@ -938,7 +1006,7 @@ BOOL CBasePlayerWeapon :: DefaultDeploy( char *szViewModel, char *szWeaponModel,
 
 BOOL CBasePlayerWeapon :: DefaultReload( int iClipSize, int iAnim, float fDelay )
 {
-	if (m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0)
+	if ( !m_pPlayer->m_fInfiniteAmmo && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0 )
 		return FALSE;
 
 	int j = min(iClipSize - m_iClip, m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]);	
@@ -954,6 +1022,8 @@ BOOL CBasePlayerWeapon :: DefaultReload( int iClipSize, int iAnim, float fDelay 
 	m_fInReload = TRUE;
 
 	m_flTimeWeaponIdle = gpGlobals->time + 3;
+	int localClient = m_pPlayer->entindex() - 1;
+	HUD_SetReloadTime( localClient, gpGlobals->time, fDelay );
 	return TRUE;
 }
 
@@ -1001,7 +1071,7 @@ void CBasePlayerAmmo::Spawn( void )
 	UTIL_SetSize(pev, Vector(-16, -16, 0), Vector(16, 16, 16));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetTouch( DefaultTouch );
+	SetTouch( &CBasePlayerAmmo::DefaultTouch );
 }
 
 CBaseEntity* CBasePlayerAmmo::Respawn( void )
@@ -1011,7 +1081,7 @@ CBaseEntity* CBasePlayerAmmo::Respawn( void )
 
 	UTIL_SetOrigin( pev, g_pGameRules->VecAmmoRespawnSpot( this ) );// move to wherever I'm supposed to repawn.
 
-	SetThink( Materialize );
+	SetThink( &CBasePlayerAmmo::Materialize );
 	pev->nextthink = g_pGameRules->FlAmmoRespawnTime( this );
 
 	return this;
@@ -1027,15 +1097,17 @@ void CBasePlayerAmmo::Materialize( void )
 		pev->effects |= EF_MUZZLEFLASH;
 	}
 
-	SetTouch( DefaultTouch );
+	SetTouch( &CBasePlayerAmmo::DefaultTouch );
 }
 
 void CBasePlayerAmmo :: DefaultTouch( CBaseEntity *pOther )
 {
 	if ( !pOther->IsPlayer() )
-	{
 		return;
-	}
+
+	CBasePlayer *pPlayer = (CBasePlayer *)pOther;
+	if ( !gEvilImpulse101 && (pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION) )
+		return;
 
 	if (AddAmmo( pOther ))
 	{
@@ -1046,7 +1118,7 @@ void CBasePlayerAmmo :: DefaultTouch( CBaseEntity *pOther )
 		else
 		{
 			SetTouch( NULL );
-			SetThink(SUB_Remove);
+			SetThink(&CBasePlayerAmmo::SUB_Remove);
 			pev->nextthink = gpGlobals->time + .1;
 		}
 	}
@@ -1054,7 +1126,7 @@ void CBasePlayerAmmo :: DefaultTouch( CBaseEntity *pOther )
 	{
 		// evil impulse 101 hack, kill always
 		SetTouch( NULL );
-		SetThink(SUB_Remove);
+		SetThink(&CBasePlayerAmmo::SUB_Remove);
 		pev->nextthink = gpGlobals->time + .1;
 	}
 }
@@ -1069,7 +1141,7 @@ void CBasePlayerAmmo :: DefaultTouch( CBaseEntity *pOther )
 //=========================================================
 int CBasePlayerWeapon::ExtractAmmo( CBasePlayerWeapon *pWeapon )
 {
-	int			iReturn;
+	int iReturn = 0;
 
 	if ( pszAmmo1() != NULL )
 	{
@@ -1131,6 +1203,8 @@ TYPEDESCRIPTION	CWeaponBox::m_SaveData[] =
 	DEFINE_ARRAY( CWeaponBox, m_rgiszAmmo, FIELD_STRING, MAX_AMMO_SLOTS ),
 	DEFINE_ARRAY( CWeaponBox, m_rgpPlayerItems, FIELD_CLASSPTR, MAX_ITEM_TYPES ),
 	DEFINE_FIELD( CWeaponBox, m_cAmmoTypes, FIELD_INTEGER ),
+	DEFINE_FIELD( CWeaponBox, m_nPlayerIdx, FIELD_INTEGER ),
+	DEFINE_FIELD( CWeaponBox, m_iNumBatteries, FIELD_INTEGER ),
 };
 
 IMPLEMENT_SAVERESTORE( CWeaponBox, CBaseEntity );
@@ -1140,14 +1214,24 @@ IMPLEMENT_SAVERESTORE( CWeaponBox, CBaseEntity );
 //=========================================================
 void CWeaponBox::Precache( void )
 {
-	PRECACHE_MODEL("models/w_weaponbox.mdl");
+	PRECACHE_MODEL("models/w_weaponbox.dol");
 }
 
 //=========================================================
 //=========================================================
 void CWeaponBox :: KeyValue( KeyValueData *pkvd )
 {
-	if ( m_cAmmoTypes < MAX_AMMO_SLOTS )
+	if ( FStrEq( pkvd->szKeyName, "player_index" ) )
+	{
+		m_nPlayerIdx = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "batteries" ) )
+	{
+		m_iNumBatteries = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else if ( m_cAmmoTypes < MAX_AMMO_SLOTS )
 	{
 		PackAmmo( ALLOC_STRING(pkvd->szKeyName), atoi(pkvd->szValue) );
 		m_cAmmoTypes++;// count this new ammo type.
@@ -1172,7 +1256,7 @@ void CWeaponBox::Spawn( void )
 
 	UTIL_SetSize( pev, g_vecZero, g_vecZero );
 
-	SET_MODEL( ENT(pev), "models/w_weaponbox.mdl");
+	SET_MODEL( ENT(pev), "models/w_weaponbox.dol");
 }
 
 //=========================================================
@@ -1191,7 +1275,7 @@ void CWeaponBox::Kill( void )
 
 		while ( pWeapon )
 		{
-			pWeapon->SetThink(SUB_Remove);
+			pWeapon->SetThink(&CBasePlayerItem::SUB_Remove);
 			pWeapon->pev->nextthink = gpGlobals->time + 0.1;
 			pWeapon = pWeapon->m_pNext;
 		}
@@ -1225,6 +1309,12 @@ void CWeaponBox::Touch( CBaseEntity *pOther )
 	}
 
 	CBasePlayer *pPlayer = (CBasePlayer *)pOther;
+	if ( pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION )
+		return;
+
+	if ( g_pGameRules->IsCoOp() && m_nPlayerIdx && UTIL_FindPlayerByTeamNumber( m_nPlayerIdx ) != pPlayer )
+		return;
+
 	int i;
 
 // dole out ammo
@@ -1242,6 +1332,9 @@ void CWeaponBox::Touch( CBaseEntity *pOther )
 			m_rgAmmo[ i ] = 0;
 		}
 	}
+
+	for ( i = 0; i < m_iNumBatteries; i++ )
+		pPlayer->GiveNamedItem( "item_battery" );
 
 // go through my weapons and try to give the usable ones to the player. 
 // it's important the the player be given ammo first, so the weapons code doesn't refuse 
@@ -1311,7 +1404,7 @@ BOOL CWeaponBox::PackWeapon( CBasePlayerItem *pWeapon )
 	pWeapon->pev->spawnflags |= SF_NORESPAWN;// never respawn
 	pWeapon->pev->movetype = MOVETYPE_NONE;
 	pWeapon->pev->solid = SOLID_NOT;
-	pWeapon->pev->effects = EF_NODRAW;
+	pWeapon->pev->effects |= EF_NODRAW;
 	pWeapon->pev->modelindex = 0;
 	pWeapon->pev->model = iStringNull;
 	pWeapon->pev->owner = edict();
@@ -1359,7 +1452,7 @@ int CWeaponBox::GiveAmmo( int iCount, char *szName, int iMax, int *pIndex/* = NU
 
 	for (i = 1; i < MAX_AMMO_SLOTS && !FStringNull( m_rgiszAmmo[i] ); i++)
 	{
-		if (stricmp( szName, STRING( m_rgiszAmmo[i])) == 0)
+		if (strcasecmp( szName, STRING( m_rgiszAmmo[i])) == 0)
 		{
 			if (pIndex)
 				*pIndex = i;
@@ -1441,6 +1534,22 @@ void CWeaponBox::SetObjectCollisionBox( void )
 {
 	pev->absmin = pev->origin + Vector(-16, -16, 0);
 	pev->absmax = pev->origin + Vector(16, 16, 16); 
+}
+
+void RegisterWeaponItemMethods()
+{
+	RegisterMethodPointer("140", &CBasePlayerItem::DefaultTouch);
+	RegisterMethodPointer("343", &CBasePlayerItem::DefaultTouch);
+	RegisterMethodPointer("141", &CBasePlayerItem::DestroyItem);
+	RegisterMethodPointer("248", &CBasePlayerItem::DestroyItem);
+	RegisterMethodPointer("268", &CBasePlayerItem::DestroyItem);
+	RegisterMethodPointer("314", &CBasePlayerItem::DestroyItem);
+	RegisterMethodPointer("337", &CBasePlayerItem::FallThink);
+	RegisterMethodPointer("338", &CBasePlayerItem::Materialize);
+	RegisterMethodPointer("340", &CBasePlayerItem::AttemptToMaterialize);
+	RegisterMethodPointer("342", &CBasePlayerAmmo::Materialize);
+	RegisterMethodPointer("344", &CBasePlayerAmmo::DefaultTouch);
+	RegisterMethodPointer("351", &CWeaponBox::Kill);
 }
 
 
