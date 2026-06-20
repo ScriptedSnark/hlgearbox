@@ -21,6 +21,7 @@
 #include "nodes.h"
 #include "player.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 
 #define	CROWBAR_BODYHIT_VOLUME 128
@@ -32,11 +33,12 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	int iItemSlot( void ) { return 1; }
-	void EXPORT SwingAgain( void );
-	void EXPORT Smack( void );
+	void SwingAgain( void );
+	void Smack( void );
 	int GetItemInfo(ItemInfo *p);
 
 	void PrimaryAttack( void );
+	void WeaponIdle( void );
 	int Swing( int fFirst );
 	BOOL Deploy( void );
 	void Holster( void );
@@ -44,6 +46,12 @@ public:
 	TraceResult m_trHit;
 };
 LINK_ENTITY_TO_CLASS( weapon_crowbar, CCrowbar );
+
+void RegisterCrowbarMethods()
+{
+	RegisterMethodPointer("075", &CCrowbar::Smack);
+	RegisterMethodPointer("076", &CCrowbar::SwingAgain);
+}
 
 
 
@@ -64,7 +72,7 @@ void CCrowbar::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_CROWBAR;
-	SET_MODEL(ENT(pev), "models/w_crowbar.mdl");
+	SET_MODEL(ENT(pev), "models/w_crowbar.dol");
 	m_iClip = -1;
 
 	FallInit();// get ready to fall down.
@@ -73,9 +81,9 @@ void CCrowbar::Spawn( )
 
 void CCrowbar::Precache( void )
 {
-	PRECACHE_MODEL("models/v_crowbar.mdl");
-	PRECACHE_MODEL("models/w_crowbar.mdl");
-	PRECACHE_MODEL("models/p_crowbar.mdl");
+	PRECACHE_MODEL("models/v_crowbar.dol");
+	PRECACHE_MODEL("models/w_crowbar.dol");
+	PRECACHE_MODEL("models/p_crowbar.dol");
 	PRECACHE_SOUND("weapons/cbar_hit1.wav");
 	PRECACHE_SOUND("weapons/cbar_hit2.wav");
 	PRECACHE_SOUND("weapons/cbar_hitbod1.wav");
@@ -103,7 +111,7 @@ int CCrowbar::GetItemInfo(ItemInfo *p)
 
 BOOL CCrowbar::Deploy( )
 {
-	return DefaultDeploy( "models/v_crowbar.mdl", "models/p_crowbar.mdl", CROWBAR_DRAW, "crowbar" );
+	return DefaultDeploy( "models/v_crowbar.dol", "models/p_crowbar.dol", CROWBAR_DRAW, "crowbar" );
 }
 
 void CCrowbar::Holster( )
@@ -162,14 +170,31 @@ void CCrowbar::PrimaryAttack()
 {
 	if (! Swing( 1 ))
 	{
-		SetThink( SwingAgain );
+		SetThink( &CCrowbar::SwingAgain );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 }
 
+void CCrowbar::WeaponIdle( void )
+{
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+}
 
 void CCrowbar::Smack( )
 {
+	CBaseEntity *pHit = Instance( m_trHit.pHit );
+	if ( pHit )
+	{
+		if ( pHit->Classify() == CLASS_NONE || pHit->Classify() == CLASS_MACHINE )
+			UTIL_SetActuator( m_pPlayer, 1, 170, 25 );
+		else
+			UTIL_SetActuator( m_pPlayer, 1, 120, 50 );
+	}
+	else if ( m_trHit.flFraction != 1.0f )
+	{
+		UTIL_SetActuator( m_pPlayer, 1, 120, 50 );
+	}
+
 	DecalGunshot( &m_trHit, BULLET_PLAYER_CROWBAR );
 }
 
@@ -298,7 +323,7 @@ int CCrowbar::Swing( int fFirst )
 		{
 			float fvolbar = TEXTURETYPE_PlaySound(&tr, vecSrc, vecSrc + (vecEnd-vecSrc)*2, BULLET_PLAYER_CROWBAR);
 
-			if ( g_pGameRules->IsMultiplayer() )
+			if ( !g_pGameRules->PlayTextureSounds() )
 			{
 				// override the volume here, cause we don't play texture sounds in multiplayer, 
 				// and fvolbar is going to be 0 from the above call.
@@ -322,7 +347,7 @@ int CCrowbar::Swing( int fFirst )
 
 		// delay the decal a bit
 		m_trHit = tr;
-		SetThink( Smack );
+		SetThink( &CCrowbar::Smack );
 		pev->nextthink = gpGlobals->time + 0.2;
 
 		m_pPlayer->m_iWeaponVolume = flVol * CROWBAR_WALLHIT_VOLUME;
