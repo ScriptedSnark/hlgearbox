@@ -28,7 +28,22 @@
 #include "decals.h"
 #include "animation.h"
 #include "weapons.h"
+#include "player.h"
+#include "gamerules.h"
+#include "host.h"
 #include "func_break.h"
+#include "MethodPointerTable.h"
+
+void RegisterCombatMethods()
+{
+	RegisterMethodPointer("055", &CGib::BounceGibTouch);
+	RegisterMethodPointer("056", &CGib::StickyGibTouch);
+	RegisterMethodPointer("058", &CBaseEntity::SUB_FadeOut);
+	RegisterMethodPointer("060", &CGib::WaitTillLand);
+	RegisterMethodPointer("061", &CBaseEntity::SUB_StartFadeOut);
+	RegisterMethodPointer("401", &CBaseEntity::SUB_FastFadeOut);
+	RegisterMethodPointer("114", &CBaseEntity::SUB_FadeOut);
+}
 
 extern DLL_GLOBAL Vector		g_vecAttackDir;
 extern DLL_GLOBAL int			g_iSkillLevel;
@@ -39,6 +54,7 @@ extern entvars_t *g_pevLastInflictor;
 #define GERMAN_GIB_COUNT		4
 #define	HUMAN_GIB_COUNT			6
 #define ALIEN_GIB_COUNT			4
+#define SF_WALL_SHOOTTHROUGH		4
 
 
 // HACKHACK -- The gib velocity equations don't work
@@ -67,7 +83,7 @@ void CGib :: SpawnStickyGibs( entvars_t *pevVictim, Vector vecOrigin, int cGibs 
 	{
 		CGib *pGib = GetClassPtr( (CGib *)NULL );
 
-		pGib->Spawn( "models/stickygib.mdl" );
+		pGib->Spawn( "models/stickygib.dol" );
 		pGib->pev->body = RANDOM_LONG(0,2);
 
 		if ( pevVictim )
@@ -115,7 +131,7 @@ void CGib :: SpawnStickyGibs( entvars_t *pevVictim, Vector vecOrigin, int cGibs 
 			pGib->pev->movetype = MOVETYPE_TOSS;
 			pGib->pev->solid = SOLID_BBOX;
 			UTIL_SetSize ( pGib->pev, Vector ( 0, 0 ,0 ), Vector ( 0, 0, 0 ) );
-			pGib->SetTouch ( StickyGibTouch );
+			pGib->SetTouch ( &CGib::StickyGibTouch );
 			pGib->SetThink (NULL);
 		}
 		pGib->LimitVelocity();
@@ -128,12 +144,12 @@ void CGib :: SpawnHeadGib( entvars_t *pevVictim )
 
 	if ( g_Language == LANGUAGE_GERMAN )
 	{
-		pGib->Spawn( "models/germangibs.mdl" );// throw one head
+		pGib->Spawn( "models/germangibs.dol" );// throw one head
 		pGib->pev->body = 0;
 	}
 	else
 	{
-		pGib->Spawn( "models/hgibs.mdl" );// throw one head
+		pGib->Spawn( "models/hgibs.dol" );// throw one head
 		pGib->pev->body = 0;
 	}
 
@@ -180,7 +196,7 @@ void CGib :: SpawnHeadGib( entvars_t *pevVictim )
 	pGib->LimitVelocity();
 }
 
-void CGib :: SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human )
+void CGib :: SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human, BOOL fLarge )
 {
 	int cSplat;
 
@@ -190,7 +206,7 @@ void CGib :: SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human )
 
 		if ( g_Language == LANGUAGE_GERMAN )
 		{
-			pGib->Spawn( "models/germangibs.mdl" );
+			pGib->Spawn( "models/germangibs.dol" );
 			pGib->pev->body = RANDOM_LONG(0,GERMAN_GIB_COUNT-1);
 		}
 		else
@@ -198,13 +214,13 @@ void CGib :: SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human )
 			if ( human )
 			{
 				// human pieces
-				pGib->Spawn( "models/hgibs.mdl" );
+				pGib->Spawn( "models/hgibs.dol" );
 				pGib->pev->body = RANDOM_LONG(1,HUMAN_GIB_COUNT-1);// start at one to avoid throwing random amounts of skulls (0th gib)
 			}
 			else
 			{
 				// aliens
-				pGib->Spawn( "models/agibs.mdl" );
+				pGib->Spawn( "models/agibs.dol" );
 				pGib->pev->body = RANDOM_LONG(0,ALIEN_GIB_COUNT-1);
 			}
 		}
@@ -247,6 +263,11 @@ void CGib :: SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human )
 
 			pGib->pev->solid = SOLID_BBOX;
 			UTIL_SetSize ( pGib->pev, Vector( 0 , 0 , 0 ), Vector ( 0, 0, 0 ) );
+			if ( fLarge )
+			{
+				pGib->SetTouch( &CGib::BounceGibTouch );
+				pGib->pev->scale = 3.0;
+			}
 		}
 		pGib->LimitVelocity();
 	}
@@ -260,7 +281,8 @@ BOOL CBaseMonster :: HasHumanGibs( void )
 	if ( myClass == CLASS_HUMAN_MILITARY ||
 		 myClass == CLASS_PLAYER_ALLY	||
 		 myClass == CLASS_HUMAN_PASSIVE  ||
-		 myClass == CLASS_PLAYER )
+		 myClass == CLASS_PLAYER        ||
+		 myClass == CLASS_UNKNOWN_14 )
 
 		 return TRUE;
 
@@ -331,7 +353,7 @@ void CBaseMonster :: GibMonster( void )
 		if ( gibbed )
 		{
 			// don't remove players!
-			SetThink ( SUB_Remove );
+			SetThink ( &CBaseMonster::SUB_Remove );
 			pev->nextthink = gpGlobals->time;
 		}
 		else
@@ -565,7 +587,7 @@ void CBaseMonster::CallGibMonster( void )
 	}
 	else
 	{
-		pev->effects = EF_NODRAW; // make the model invisible.
+		pev->effects |= EF_NODRAW; // make the model invisible.
 		GibMonster();
 	}
 
@@ -640,7 +662,7 @@ void CBaseMonster :: Killed( entvars_t *pevAttacker, int iGib )
 //
 // fade out - slowly fades a entity out, then removes it.
 //
-// DON'T USE ME FOR GIBS AND STUFF IN MULTIPLAYER! 
+// DON'T USE ME FOR GIBS AND STUFF IN MULTIPLAYER!
 // SET A FUTURE THINK AND A RENDERMODE!!
 void CBaseEntity :: SUB_StartFadeOut ( void )
 {
@@ -654,21 +676,51 @@ void CBaseEntity :: SUB_StartFadeOut ( void )
 	pev->avelocity = g_vecZero;
 
 	pev->nextthink = gpGlobals->time + 0.1;
-	SetThink ( SUB_FadeOut );
+	SetThink( &CBaseEntity::SUB_FadeOut );
 }
 
-void CBaseEntity :: SUB_FadeOut ( void  )
+void CBaseEntity :: SUB_StartFastFadeOut ( void )
+{
+	if (pev->rendermode == kRenderNormal)
+	{
+		pev->renderamt = 255;
+		pev->rendermode = kRenderTransTexture;
+	}
+
+	pev->solid = SOLID_NOT;
+	pev->avelocity = g_vecZero;
+
+	pev->nextthink = gpGlobals->time + 5;
+	SetThink( &CBaseEntity::SUB_FastFadeOut );
+}
+
+void CBaseEntity :: SUB_FadeOut ( void )
 {
 	if ( pev->renderamt > 7 )
 	{
 		pev->renderamt -= 7;
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
-	else 
+	else
 	{
 		pev->renderamt = 0;
 		pev->nextthink = gpGlobals->time + 0.2;
-		SetThink ( SUB_Remove );
+		SetThink( &CBaseEntity::SUB_Remove );
+	}
+}
+
+void CBaseEntity :: SUB_FastFadeOut ( void )
+{
+	if ( pev->renderamt > 21 )
+	{
+		pev->renderamt -= 21;
+		pev->nextthink = gpGlobals->time + 0.1f;
+	}
+	else
+	{
+		pev->renderamt = 0;
+		pev->nextthink = gpGlobals->time + 0.2f;
+		SetThink( &CBaseEntity::SUB_Remove );
 	}
 }
 
@@ -688,7 +740,7 @@ void CGib :: WaitTillLand ( void )
 
 	if ( pev->velocity == g_vecZero )
 	{
-		SetThink (SUB_StartFadeOut);
+		SetThink (&CGib::SUB_StartFadeOut);
 		pev->nextthink = gpGlobals->time + m_lifeTime;
 
 		// If you bleed, you stink!
@@ -746,6 +798,8 @@ void CGib :: BounceGibTouch ( CBaseEntity *pOther )
 			CBreakable::MaterialSoundRandom( edict(), (Materials)m_material, volume );
 		}
 	}
+	if ( pOther && pOther->IsPlayer() )
+		UTIL_Remove( this );
 }
 
 //
@@ -756,7 +810,7 @@ void CGib :: StickyGibTouch ( CBaseEntity *pOther )
 	Vector	vecSpot;
 	TraceResult	tr;
 	
-	SetThink ( SUB_Remove );
+	SetThink ( &CGib::SUB_Remove );
 	pev->nextthink = gpGlobals->time + 10;
 
 	if ( !FClassnameIs( pOther->pev, "worldspawn" ) )
@@ -774,6 +828,9 @@ void CGib :: StickyGibTouch ( CBaseEntity *pOther )
 	pev->velocity = g_vecZero; 
 	pev->avelocity = g_vecZero;
 	pev->movetype = MOVETYPE_NONE;
+
+	if ( pOther->IsPlayer() )
+		UTIL_Remove( this );
 }
 
 //
@@ -797,8 +854,8 @@ void CGib :: Spawn( const char *szGibModel )
 
 	pev->nextthink = gpGlobals->time + 4;
 	m_lifeTime = 25;
-	SetThink ( WaitTillLand );
-	SetTouch ( BounceGibTouch );
+	SetThink ( &CGib::WaitTillLand );
+	SetTouch ( &CGib::BounceGibTouch );
 
 	m_material = matNone;
 	m_cBloodDecals = 5;// how many blood decals this gib can place (1 per bounce until none remain). 
@@ -899,7 +956,7 @@ int CBaseMonster :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker,
 	pev->health -= flTake;
 
 	// HACKHACK Don't kill monsters in a script.  Let them break their scripts first
-	if ( m_MonsterState == MONSTERSTATE_SCRIPT )
+	if ( m_MonsterState == MONSTERSTATE_SCRIPT && !(pev->spawnflags & SF_MONSTER_DAMAGE_WHILE_SCRIPTED) )
 	{
 		SetConditions( bits_COND_LIGHT_DAMAGE );
 		return 0;
@@ -908,6 +965,8 @@ int CBaseMonster :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker,
 	if ( pev->health <= 0 )
 	{
 		g_pevLastInflictor = pevInflictor;
+		if ( g_pGameRules && pev->deadflag == DEAD_NO )
+			g_pGameRules->MonsterKilled( this, pevAttacker, pevInflictor );
 
 		if ( bitsDamageType & DMG_ALWAYSGIB )
 		{
@@ -923,9 +982,14 @@ int CBaseMonster :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker,
 		}
 
 		g_pevLastInflictor = NULL;
+		if ( m_MonsterState == MONSTERSTATE_SCRIPT )
+			FCheckAITrigger();
 
 		return 0;
 	}
+
+	if ( m_MonsterState == MONSTERSTATE_SCRIPT )
+		FCheckAITrigger();
 
 	// react to the damage (get mad)
 	if ( (pev->flags & FL_MONSTER) && !FNullEnt(pevAttacker) )
@@ -1072,7 +1136,7 @@ void RadiusDamage( Vector vecSrc, entvars_t *pevInflictor, entvars_t *pevAttacke
 
 			vecSpot = pEntity->BodyTarget( vecSrc );
 			
-			UTIL_TraceLine ( vecSrc, vecSpot, dont_ignore_monsters, ENT(pevInflictor), &tr );
+			UTIL_TraceLineEx ( vecSrc, vecSpot, dont_ignore_monsters, ENT(pevInflictor), &tr );
 
 			if ( tr.flFraction == 1.0 || tr.pHit == pEntity->edict() )
 			{// the explosion can 'see' this entity, so hurt them!
@@ -1236,6 +1300,12 @@ BOOL CBaseEntity :: FVisible ( CBaseEntity *pEntity )
 	vecTargetOrigin = pEntity->EyePosition();
 
 	UTIL_TraceLine(vecLookerOrigin, vecTargetOrigin, ignore_monsters, ignore_glass, ENT(pev)/*pentIgnore*/, &tr);
+	if ( !FNullEnt( tr.pHit ) )
+	{
+		CBaseEntity *pHit = CBaseEntity::Instance( tr.pHit );
+		if ( pHit && !strncmp( STRING( pHit->pev->classname ), "func_wall", 9 ) && (pHit->pev->spawnflags & SF_WALL_SHOOTTHROUGH) )
+			UTIL_TraceLine( tr.vecEndPos, vecTargetOrigin, ignore_monsters, ignore_glass, pHit->edict(), &tr );
+	}
 	
 	if (tr.flFraction != 1.0)
 	{
@@ -1259,6 +1329,12 @@ BOOL CBaseEntity :: FVisible ( const Vector &vecOrigin )
 	vecLookerOrigin = EyePosition();//look through the caller's 'eyes'
 
 	UTIL_TraceLine(vecLookerOrigin, vecOrigin, ignore_monsters, ignore_glass, ENT(pev)/*pentIgnore*/, &tr);
+	if ( !FNullEnt( tr.pHit ) )
+	{
+		CBaseEntity *pHit = CBaseEntity::Instance( tr.pHit );
+		if ( pHit && !strncmp( STRING( pHit->pev->classname ), "func_wall", 9 ) && (pHit->pev->spawnflags & SF_WALL_SHOOTTHROUGH) )
+			UTIL_TraceLine( tr.vecEndPos, vecOrigin, ignore_monsters, ignore_glass, pHit->edict(), &tr );
+	}
 	
 	if (tr.flFraction != 1.0)
 	{
@@ -1383,6 +1459,12 @@ void CBaseEntity::FireBullets(ULONG cShots, Vector vecSrc, Vector vecDirShooting
 	ClearMultiDamage();
 	gMultiDamage.type = DMG_BULLET | DMG_NEVERGIB;
 
+	CBaseEntity *pAttacker = FNullEnt(pevAttacker) ? NULL : CBaseEntity::Instance(pevAttacker);
+	CBasePlayer *pShooter = pAttacker && pAttacker->IsPlayer() ? (CBasePlayer *)pAttacker : NULL;
+	enum { SHOT_MISSED, SHOT_HIT, SHOT_EXCLUDED } shotResult = SHOT_MISSED;
+	if ( pShooter )
+		pShooter->m_iShotsFired++;
+
 	for (ULONG iShot = 1; iShot <= cShots; iShot++)
 	{
 		// get circular gaussian spread
@@ -1400,6 +1482,13 @@ void CBaseEntity::FireBullets(ULONG cShots, Vector vecSrc, Vector vecDirShooting
 
 		vecEnd = vecSrc + vecDir * flDistance;
 		UTIL_TraceLine(vecSrc, vecEnd, dont_ignore_monsters, ENT(pev)/*pentIgnore*/, &tr);
+
+		if ( RANDOM_LONG(0,4) && !FNullEnt( tr.pHit ) )
+		{
+			CBaseEntity *pHit = CBaseEntity::Instance( tr.pHit );
+			if ( pHit && !strncmp( STRING( pHit->pev->classname ), "func_wall", 9 ) && (pHit->pev->spawnflags & SF_WALL_SHOOTTHROUGH) )
+				UTIL_TraceLine( tr.vecEndPos, vecEnd, dont_ignore_monsters, pHit->edict(), &tr );
+		}
 
 		tracer = 0;
 		if (iTracerFreq != 0 && (tracerCount++ % iTracerFreq) == 0)
@@ -1537,9 +1626,27 @@ void CBaseEntity::FireBullets(ULONG cShots, Vector vecSrc, Vector vecDirShooting
 
 				break;
 			}
+			if ( pShooter )
+			{
+				if ( pEntity->MyMonsterPointer() && g_pGameRules->FPlayerCanTakeDamage( pShooter, pEntity ) )
+					shotResult = SHOT_HIT;
+				else if ( pEntity->pev->takedamage && g_pGameRules->FPlayerCanTakeDamage( pShooter, pEntity ) )
+					shotResult = SHOT_EXCLUDED;
+			}
 		}
 		// make bullet trails
 		UTIL_BubbleTrail( vecSrc, tr.vecEndPos, (flDistance * tr.flFraction) / 64.0 );
+	}
+	if ( pShooter )
+	{
+		if ( shotResult == SHOT_HIT )
+			pShooter->m_iShotsHit++;
+		else if ( shotResult == SHOT_EXCLUDED )
+			pShooter->m_iShotsFired--;
+		if ( g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+		{
+			pShooter->SendScoreInfo( MSG_ALL, NULL, g_pGameRules->IsCoOp() && host_numclients == 1 ? pShooter->m_iTeamNum : pShooter->entindex() );
+		}
 	}
 	ApplyMultiDamage(pev, pevAttacker);
 }
