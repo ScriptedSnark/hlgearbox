@@ -22,6 +22,8 @@
 #include "nodes.h"
 #include "player.h"
 #include "gamerules.h"
+#include "host.h"
+#include "MethodPointerTable.h"
 
 #define BOLT_AIR_VELOCITY	2000
 #define BOLT_WATER_VELOCITY	1000
@@ -33,12 +35,14 @@
 // speed - the ideal magnitude of my velocity
 class CCrossbowBolt : public CBaseEntity
 {
+	friend void RegisterCrossbowMethods();
+
 	void Spawn( void );
 	void Precache( void );
 	int  Classify ( void );
-	void EXPORT BubbleThink( void );
-	void EXPORT BoltTouch( CBaseEntity *pOther );
-	void EXPORT ExplodeThink( void );
+	void BubbleThink( void );
+	void BoltTouch( CBaseEntity *pOther );
+	void ExplodeThink( void );
 
 	int m_iTrail;
 
@@ -46,6 +50,13 @@ public:
 	static CCrossbowBolt *BoltCreate( void );
 };
 LINK_ENTITY_TO_CLASS( crossbow_bolt, CCrossbowBolt );
+
+void RegisterCrossbowMethods()
+{
+	RegisterMethodPointer("071", &CCrossbowBolt::BubbleThink);
+	RegisterMethodPointer("072", &CCrossbowBolt::ExplodeThink);
+	RegisterMethodPointer("074", &CCrossbowBolt::BoltTouch);
+}
 
 CCrossbowBolt *CCrossbowBolt::BoltCreate( void )
 {
@@ -65,26 +76,26 @@ void CCrossbowBolt::Spawn( )
 
 	pev->gravity = 0.5;
 
-	SET_MODEL(ENT(pev), "models/crossbow_bolt.mdl");
+	SET_MODEL(ENT(pev), "models/crossbow_bolt.dol");
 
 	UTIL_SetOrigin( pev, pev->origin );
 	UTIL_SetSize(pev, Vector(0, 0, 0), Vector(0, 0, 0));
 
-	SetTouch( BoltTouch );
-	SetThink( BubbleThink );
+	SetTouch( &CCrossbowBolt::BoltTouch );
+	SetThink( &CCrossbowBolt::BubbleThink );
 	pev->nextthink = gpGlobals->time + 0.2;
 }
 
 
 void CCrossbowBolt::Precache( )
 {
-	PRECACHE_MODEL ("models/crossbow_bolt.mdl");
+	PRECACHE_MODEL ("models/crossbow_bolt.dol");
 	PRECACHE_SOUND("weapons/xbow_hitbod1.wav");
 	PRECACHE_SOUND("weapons/xbow_hitbod2.wav");
 	PRECACHE_SOUND("weapons/xbow_fly1.wav");
 	PRECACHE_SOUND("weapons/xbow_hit1.wav");
 	PRECACHE_SOUND("fvox/beep.wav");
-	m_iTrail = PRECACHE_MODEL("sprites/streak.spr");
+	m_iTrail = PRECACHE_MODEL("sprites/streak.spz");
 }
 
 
@@ -97,6 +108,10 @@ void CCrossbowBolt::BoltTouch( CBaseEntity *pOther )
 {
 	SetTouch( NULL );
 	SetThink( NULL );
+	CBaseEntity *pOwner = CBaseEntity::Instance( pev->owner );
+	CBasePlayer *pShooter = NULL;
+	if ( pOwner && pOwner->IsPlayer() )
+		pShooter = (CBasePlayer *)pOwner;
 
 	if (pOther->pev->takedamage)
 	{
@@ -133,12 +148,14 @@ void CCrossbowBolt::BoltTouch( CBaseEntity *pOther )
 		{
 			Killed( pev, GIB_NEVER );
 		}
+		if ( pShooter && pOther->MyMonsterPointer() && g_pGameRules->FPlayerCanTakeDamage( pShooter, pOther ) )
+			pShooter->m_iShotsHit++;
 	}
 	else
 	{
 		EMIT_SOUND_DYN(ENT(pev), CHAN_WEAPON, "weapons/xbow_hit1.wav", RANDOM_FLOAT(0.95, 1.0), ATTN_NORM, 0, 98 + RANDOM_LONG(0,7));
 
-		SetThink( SUB_Remove );
+		SetThink( &CCrossbowBolt::SUB_Remove );
 		pev->nextthink = gpGlobals->time;// this will get changed below if the bolt is allowed to stick in what it hit.
 
 		if ( FClassnameIs( pOther->pev, "worldspawn" ) )
@@ -163,8 +180,13 @@ void CCrossbowBolt::BoltTouch( CBaseEntity *pOther )
 
 	if ( g_pGameRules->IsMultiplayer() )
 	{
-		SetThink( ExplodeThink );
+		SetThink( &CCrossbowBolt::ExplodeThink );
 		pev->nextthink = gpGlobals->time + 0.1;
+	}
+	if ( pShooter && (g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer()) )
+	{
+		int playerIndex = g_pGameRules->IsCoOp() && host_numclients == 1 ? pShooter->m_iTeamNum : pShooter->entindex();
+		pShooter->SendScoreInfo( MSG_ALL, NULL, playerIndex );
 	}
 }
 
@@ -238,6 +260,9 @@ enum crossbow_e {
 class CCrossbow : public CBasePlayerWeapon
 {
 public:
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+
 	void Spawn( void );
 	void Precache( void );
 	int iItemSlot( ) { return 3; }
@@ -253,15 +278,22 @@ public:
 	void Reload( void );
 	void WeaponIdle( void );
 
-	int m_fInZoom; // don't save this
+	int m_fInZoom;
 };
 LINK_ENTITY_TO_CLASS( weapon_crossbow, CCrossbow );
+
+TYPEDESCRIPTION gCrossbowSaveData[] =
+{
+	DEFINE_FIELD( CCrossbow, m_fInZoom, FIELD_INTEGER ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CCrossbow, CBasePlayerWeapon, gCrossbowSaveData );
 
 void CCrossbow::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_CROSSBOW;
-	SET_MODEL(ENT(pev), "models/w_crossbow.mdl");
+	SET_MODEL(ENT(pev), "models/w_crossbow.dol");
 
 	m_iDefaultAmmo = CROSSBOW_DEFAULT_GIVE;
 
@@ -282,9 +314,9 @@ int CCrossbow::AddToPlayer( CBasePlayer *pPlayer )
 
 void CCrossbow::Precache( void )
 {
-	PRECACHE_MODEL("models/w_crossbow.mdl");
-	PRECACHE_MODEL("models/v_crossbow.mdl");
-	PRECACHE_MODEL("models/p_crossbow.mdl");
+	PRECACHE_MODEL("models/w_crossbow.dol");
+	PRECACHE_MODEL("models/v_crossbow.dol");
+	PRECACHE_MODEL("models/p_crossbow.dol");
 
 	PRECACHE_SOUND("weapons/xbow_fire1.wav");
 	PRECACHE_SOUND("weapons/xbow_reload1.wav");
@@ -313,8 +345,8 @@ int CCrossbow::GetItemInfo(ItemInfo *p)
 BOOL CCrossbow::Deploy( )
 {
 	if (m_iClip)
-		return DefaultDeploy( "models/v_crossbow.mdl", "models/p_crossbow.mdl", CROSSBOW_DRAW1, "bow" );
-	return DefaultDeploy( "models/v_crossbow.mdl", "models/p_crossbow.mdl", CROSSBOW_DRAW2, "bow" );
+		return DefaultDeploy( "models/v_crossbow.dol", "models/p_crossbow.dol", CROSSBOW_DRAW1, "bow" );
+	return DefaultDeploy( "models/v_crossbow.dol", "models/p_crossbow.dol", CROSSBOW_DRAW2, "bow" );
 }
 
 void CCrossbow::Holster( )
@@ -335,6 +367,7 @@ void CCrossbow::Holster( )
 
 void CCrossbow::PrimaryAttack( void )
 {
+	m_pPlayer->m_iShotsFired++;
 	if ( m_fInZoom && g_pGameRules->IsMultiplayer() )
 	{
 		FireSniperBolt();
@@ -368,7 +401,7 @@ void CCrossbow::FireSniperBolt()
 		EMIT_SOUND_DYN(ENT(m_pPlayer->pev), CHAN_ITEM, "weapons/xbow_reload1.wav", RANDOM_FLOAT(0.95, 1.0), ATTN_NORM, 0, 93 + RANDOM_LONG(0,0xF));
 		SendWeaponAnim( CROSSBOW_FIRE1 );
 	}
-	else if (m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] == 0)
+	else if (!m_pPlayer->m_fInfiniteAmmo && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] == 0)
 	{
 		SendWeaponAnim( CROSSBOW_FIRE3 );
 	}
@@ -394,8 +427,11 @@ void CCrossbow::FireSniperBolt()
 		}
 
 		ClearMultiDamage( );
-		CBaseEntity::Instance(tr.pHit)->TraceAttack(m_pPlayer->pev, 120, vecDir, &tr, DMG_BULLET | DMG_NEVERGIB ); 
+		CBaseEntity *pTarget = CBaseEntity::Instance( tr.pHit );
+		pTarget->TraceAttack(m_pPlayer->pev, 120, vecDir, &tr, DMG_BULLET | DMG_NEVERGIB );
 		ApplyMultiDamage( pev, m_pPlayer->pev );
+		if ( pTarget->MyMonsterPointer() && g_pGameRules->FPlayerCanTakeDamage( m_pPlayer, pTarget ) )
+			m_pPlayer->m_iShotsHit++;
 	}
 	else
 	{
@@ -405,7 +441,7 @@ void CCrossbow::FireSniperBolt()
 		pBolt->pev->angles = UTIL_VecToAngles( vecDir );
 		pBolt->pev->solid = SOLID_NOT;
 		pBolt->SetTouch( NULL );
-		pBolt->SetThink( SUB_Remove );
+		pBolt->SetThink( &CCrossbowBolt::SUB_Remove );
 
 		EMIT_SOUND( pBolt->edict(), CHAN_WEAPON, "weapons/xbow_hit1.wav", RANDOM_FLOAT(0.95, 1.0), ATTN_NORM );
 
@@ -424,6 +460,11 @@ void CCrossbow::FireSniperBolt()
 			pBolt->pev->nextthink = gpGlobals->time;
 		}
 	}
+	if ( g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+	{
+		int playerIndex = g_pGameRules->IsCoOp() && host_numclients == 1 ? m_pPlayer->m_iTeamNum : m_pPlayer->entindex();
+		m_pPlayer->SendScoreInfo( MSG_ALL, NULL, playerIndex );
+	}
 }
 
 void CCrossbow::FireBolt()
@@ -436,6 +477,7 @@ void CCrossbow::FireBolt()
 		return;
 	}
 
+	UTIL_SetActuator( m_pPlayer, 1, RANDOM_LONG(50, 200), 50 );
 	m_pPlayer->m_iWeaponVolume = QUIET_GUN_VOLUME;
 
 	m_iClip--;
@@ -445,11 +487,10 @@ void CCrossbow::FireBolt()
 
 	if (m_iClip)
 	{
-
 		EMIT_SOUND_DYN(ENT(m_pPlayer->pev), CHAN_ITEM, "weapons/xbow_reload1.wav", RANDOM_FLOAT(0.95, 1.0), ATTN_NORM, 0, 93 + RANDOM_LONG(0,0xF));
 		SendWeaponAnim( CROSSBOW_FIRE1 );
 	}
-	else if (m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] == 0)
+	else if (!m_pPlayer->m_fInfiniteAmmo && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] == 0)
 	{
 		SendWeaponAnim( CROSSBOW_FIRE3 );
 	}
@@ -467,7 +508,7 @@ void CCrossbow::FireBolt()
 
 	//CBaseEntity *pBolt = CBaseEntity::Create( "crossbow_bolt", vecSrc, anglesAim, m_pPlayer->edict() );
 	CCrossbowBolt *pBolt = CCrossbowBolt::BoltCreate();
-	pBolt->pev->origin = vecSrc;
+	UTIL_SetOrigin( pBolt->pev, vecSrc );
 	pBolt->pev->angles = anglesAim;
 	pBolt->pev->owner = m_pPlayer->edict();
 
@@ -483,7 +524,7 @@ void CCrossbow::FireBolt()
 	}
 	pBolt->pev->avelocity.z = 10;
 
-	if (!m_iClip && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0)
+	if (!m_iClip && !m_pPlayer->m_fInfiniteAmmo && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0)
 		// HEV suit - indicate out of ammo condition
 		m_pPlayer->SetSuitUpdate("!HEV_AMO0", FALSE, 0);
 
@@ -533,9 +574,8 @@ void CCrossbow::Reload( void )
 
 void CCrossbow::WeaponIdle( void )
 {
-	m_pPlayer->GetAutoaimVector( AUTOAIM_2DEGREES );  // get the autoaim vector but ignore it;  used for autoaim crosshair in DM
-
 	ResetEmptySound( );
+	m_pPlayer->GetAutoaimVector( AUTOAIM_2DEGREES );  // get the autoaim vector but ignore it;  used for autoaim crosshair in DM
 	
 	if (m_flTimeWeaponIdle < gpGlobals->time)
 	{
@@ -575,12 +615,12 @@ class CCrossbowAmmo : public CBasePlayerAmmo
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_crossbow_clip.mdl");
+		SET_MODEL(ENT(pev), "models/w_crossbow_clip.dol");
 		CBasePlayerAmmo::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_crossbow_clip.mdl");
+		PRECACHE_MODEL ("models/w_crossbow_clip.dol");
 		PRECACHE_SOUND("items/9mmclip1.wav");
 	}
 	BOOL AddAmmo( CBaseEntity *pOther ) 
