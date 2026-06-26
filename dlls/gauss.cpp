@@ -24,6 +24,7 @@
 #include "soundent.h"
 #include "shake.h"
 #include "gamerules.h"
+#include "host.h"
 
 
 #define	GAUSS_PRIMARY_CHARGE_VOLUME	256// how loud gauss is while charging
@@ -106,7 +107,7 @@ void CGauss::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_GAUSS;
-	SET_MODEL(ENT(pev), "models/w_gauss.mdl");
+	SET_MODEL(ENT(pev), "models/w_gauss.dol");
 
 	m_iDefaultAmmo = GAUSS_DEFAULT_GIVE;
 
@@ -116,9 +117,9 @@ void CGauss::Spawn( )
 
 void CGauss::Precache( void )
 {
-	PRECACHE_MODEL("models/w_gauss.mdl");
-	PRECACHE_MODEL("models/v_gauss.mdl");
-	PRECACHE_MODEL("models/p_gauss.mdl");
+	PRECACHE_MODEL("models/w_gauss.dol");
+	PRECACHE_MODEL("models/v_gauss.dol");
+	PRECACHE_MODEL("models/p_gauss.dol");
 
 	PRECACHE_SOUND("items/9mmclip1.wav");
 
@@ -128,9 +129,9 @@ void CGauss::Precache( void )
 	PRECACHE_SOUND("weapons/electro6.wav");
 	PRECACHE_SOUND("ambience/pulsemachine.wav");
 	
-	m_iGlow = PRECACHE_MODEL( "sprites/hotglow.spr" );
-	m_iBalls = PRECACHE_MODEL( "sprites/hotglow.spr" );
-	m_iBeam = PRECACHE_MODEL( "sprites/smoke.spr" );
+	m_iGlow = PRECACHE_MODEL( "sprites/hotglow.spz" );
+	m_iBalls = PRECACHE_MODEL( "sprites/hotglow.spz" );
+	m_iBeam = PRECACHE_MODEL( "sprites/smoke.spz" );
 }
 
 int CGauss::AddToPlayer( CBasePlayer *pPlayer )
@@ -165,7 +166,7 @@ int CGauss::GetItemInfo(ItemInfo *p)
 
 BOOL CGauss::Deploy( )
 {
-	return DefaultDeploy( "models/v_gauss.mdl", "models/p_gauss.mdl", GAUSS_DRAW, "gauss" );
+	return DefaultDeploy( "models/v_gauss.dol", "models/p_gauss.dol", GAUSS_DRAW, "gauss" );
 }
 
 
@@ -200,8 +201,10 @@ void CGauss::PrimaryAttack()
 
 	m_fPrimaryFire = TRUE;
 
-	m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= 2;
+	if (!m_pPlayer->m_fInfiniteAmmo)
+		m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= 2;
 
+	UTIL_SetActuator( m_pPlayer, 1, RANDOM_LONG(50, 200), 50 );
 	StartFire();
 	m_fInAttack = 0;
 	m_flTimeWeaponIdle = gpGlobals->time + 1.0;
@@ -210,6 +213,8 @@ void CGauss::PrimaryAttack()
 
 void CGauss::SecondaryAttack()
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	// don't fire underwater
 	if (m_pPlayer->pev->waterlevel == 3)
 	{
@@ -239,7 +244,8 @@ void CGauss::SecondaryAttack()
 
 		m_fPrimaryFire = FALSE;
 
-		m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;// take one ammo just to start the spin
+		if (!m_pPlayer->m_fInfiniteAmmo)
+			m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;// take one ammo just to start the spin
 		m_flNextAmmoBurn = gpGlobals->time;
 
 		// spin up
@@ -265,6 +271,7 @@ void CGauss::SecondaryAttack()
 		if ( m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] == 0 )
 		{
 			// out of ammo! force the gun to fire
+			UTIL_SetActuator( m_pPlayer, 1, 255, 125 );
 			StartFire();
 			m_fInAttack = 0;
 			m_flTimeWeaponIdle = gpGlobals->time + 1.0;
@@ -275,21 +282,17 @@ void CGauss::SecondaryAttack()
 		// during the charging process, eat one bit of ammo every once in a while
 		if ( gpGlobals->time > m_flNextAmmoBurn && m_flNextAmmoBurn != -1 )
 		{
-			if ( g_pGameRules->IsMultiplayer() )
-			{
+			UTIL_SetActuator( m_pPlayer, 1, (BYTE)(int)((gpGlobals->time - m_flStartCharge) / GetFullChargeTime() * 225), 50 );
+			BOOL fMultiplayer = g_pGameRules->IsMultiplayer();
+			if (!m_pPlayer->m_fInfiniteAmmo)
 				m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;
-				m_flNextAmmoBurn = gpGlobals->time + 0.1;
-			}
-			else
-			{
-				m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;
-				m_flNextAmmoBurn = gpGlobals->time + 0.3;
-			}
+			m_flNextAmmoBurn = gpGlobals->time + (fMultiplayer ? 0.1 : 0.3);
 		}
 		
 		if ( gpGlobals->time - m_flStartCharge >= GetFullChargeTime() )
 		{
 			// don't eat any more ammo after gun is fully charged.
+			UTIL_SetActuator( m_pPlayer, 1, 250, 20 );
 			m_flNextAmmoBurn = -1;
 		}
 
@@ -322,6 +325,7 @@ void CGauss::SecondaryAttack()
 	
 			UTIL_ScreenFade( m_pPlayer, Vector(255,128,0), 2, 0.5, 128, FFADE_IN );
 			SendWeaponAnim( GAUSS_IDLE );
+			UTIL_SetActuator( m_pPlayer, 1, 255, 90 );
 			
 			// Player may have been killed and this weapon dropped, don't execute any more code after this!
 			return;
@@ -382,7 +386,7 @@ void CGauss::StartFire( void )
 		m_pPlayer->SetAnimation( PLAYER_ATTACK1 );
 	}
 	STOP_SOUND( ENT(m_pPlayer->pev), CHAN_WEAPON, "ambience/pulsemachine.wav" );
-	EMIT_SOUND_DYN(ENT(m_pPlayer->pev), CHAN_WEAPON, "weapons/gauss2.wav", 0.5 + flDamage * (1.0 / 400.0), ATTN_NORM, 0, 85 + RANDOM_LONG(0,0x1f)); 
+	EMIT_SOUND_DYN(ENT(m_pPlayer->pev), CHAN_WEAPON, "weapons/gauss2.wav", 0.5 + flDamage * (1.0 / 400.0), ATTN_NORM, 0, 85 + RANDOM_LONG(0,0x1f));
 	// time until aftershock 'static discharge' sound
 	m_flPlayAftershock = gpGlobals->time + RANDOM_FLOAT(0.3, 0.8);
 
@@ -404,6 +408,7 @@ void CGauss::Fire( Vector vecOrigSrc, Vector vecDir, float flDamage )
 	int	nMaxHits = 10;
 
 	pentIgnore = ENT( m_pPlayer->pev );
+	m_pPlayer->m_iShotsFired++;
 
 	/*
 	ALERT( at_console, "%f %f %f\n%f %f %f\n", 
@@ -538,6 +543,8 @@ void CGauss::Fire( Vector vecOrigSrc, Vector vecDir, float flDamage )
 			ClearMultiDamage();
 			pEntity->TraceAttack( m_pPlayer->pev, flDamage, vecDir, &tr, DMG_BULLET );
 			ApplyMultiDamage(m_pPlayer->pev, m_pPlayer->pev);
+			if ( g_pGameRules->FPlayerCanTakeDamage( m_pPlayer, pEntity ) )
+				m_pPlayer->m_iShotsHit++;
 		}
 
 		// ALERT( at_console, "%s\n", STRING( pEntity->pev->classname ));
@@ -756,6 +763,11 @@ void CGauss::Fire( Vector vecOrigSrc, Vector vecDir, float flDamage )
 			pentIgnore = ENT( pEntity->pev );
 		}
 	}
+	if ( g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+	{
+		int playerIndex = g_pGameRules->IsCoOp() && host_numclients == 1 ? m_pPlayer->m_iTeamNum : m_pPlayer->entindex();
+		m_pPlayer->SendScoreInfo( MSG_ALL, NULL, playerIndex );
+	}
 	// ALERT( at_console, "%d bytes\n", nTotal );
 }
 
@@ -765,6 +777,7 @@ void CGauss::Fire( Vector vecOrigSrc, Vector vecDir, float flDamage )
 void CGauss::WeaponIdle( void )
 {
 	ResetEmptySound( );
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 
 	// play aftershock static discharge
 	if (m_flPlayAftershock && m_flPlayAftershock < gpGlobals->time)
@@ -784,6 +797,7 @@ void CGauss::WeaponIdle( void )
 
 	if (m_fInAttack != 0)
 	{
+		UTIL_SetActuator( m_pPlayer, 1, 255, 125 );
 		StartFire();
 		m_fInAttack = 0;
 		m_flTimeWeaponIdle = gpGlobals->time + 2.0;
@@ -824,12 +838,12 @@ class CGaussAmmo : public CBasePlayerAmmo
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_gaussammo.mdl");
+		SET_MODEL(ENT(pev), "models/w_gaussammo.dol");
 		CBasePlayerAmmo::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_gaussammo.mdl");
+		PRECACHE_MODEL ("models/w_gaussammo.dol");
 		PRECACHE_SOUND("items/9mmclip1.wav");
 	}
 	BOOL AddAmmo( CBaseEntity *pOther ) 
