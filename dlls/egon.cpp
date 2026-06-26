@@ -26,8 +26,8 @@
 #include "gamerules.h"
 
 #define	EGON_PRIMARY_VOLUME		450
-#define EGON_BEAM_SPRITE		"sprites/xbeam1.spr"
-#define EGON_FLARE_SPRITE		"sprites/XSpark1.spr"
+#define EGON_BEAM_SPRITE		"sprites/xbeam1.spz"
+#define EGON_FLARE_SPRITE		"sprites/XSpark1.spz"
 #define EGON_SOUND_OFF			"weapons/egon_off1.wav"
 #define EGON_SOUND_RUN			"weapons/egon_run3.wav"
 #define EGON_SOUND_STARTUP		"weapons/egon_windup2.wav"
@@ -74,6 +74,7 @@ public:
 	void EndAttack( void );
 	void Attack( void );
 	void PrimaryAttack( void );
+	void SecondaryAttack( void );
 	void WeaponIdle( void );
 	static int g_fireAnims1[];
 	static int g_fireAnims2[];
@@ -94,6 +95,9 @@ public:
 
 	void UseAmmo( int count )
 	{
+		if ( m_pPlayer->m_fInfiniteAmmo )
+			return;
+
 		if ( m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] >= count )
 			m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= count;
 		else
@@ -138,7 +142,7 @@ void CEgon::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_EGON;
-	SET_MODEL(ENT(pev), "models/w_egon.mdl");
+	SET_MODEL(ENT(pev), "models/w_egon.dol");
 
 	m_iDefaultAmmo = EGON_DEFAULT_GIVE;
 
@@ -148,11 +152,11 @@ void CEgon::Spawn( )
 
 void CEgon::Precache( void )
 {
-	PRECACHE_MODEL("models/w_egon.mdl");
-	PRECACHE_MODEL("models/v_egon.mdl");
-	PRECACHE_MODEL("models/p_egon.mdl");
+	PRECACHE_MODEL("models/w_egon.dol");
+	PRECACHE_MODEL("models/v_egon.dol");
+	PRECACHE_MODEL("models/p_egon.dol");
 
-	PRECACHE_MODEL("models/w_9mmclip.mdl");
+	PRECACHE_MODEL("models/w_9mmclip.dol");
 	PRECACHE_SOUND("items/9mmclip1.wav");
 
 	PRECACHE_SOUND( EGON_SOUND_OFF );
@@ -169,7 +173,7 @@ void CEgon::Precache( void )
 BOOL CEgon::Deploy( void )
 {
 	m_deployed = FALSE;
-	return DefaultDeploy( "models/v_egon.mdl", "models/p_egon.mdl", EGON_DRAW, "egon" );
+	return DefaultDeploy( "models/v_egon.dol", "models/p_egon.dol", EGON_DRAW, "egon" );
 }
 
 int CEgon::AddToPlayer( CBasePlayer *pPlayer )
@@ -298,6 +302,7 @@ void CEgon::Attack( void )
 		{
 			Fire( vecSrc, vecAiming );
 			m_pPlayer->m_iWeaponVolume = EGON_PRIMARY_VOLUME;
+			UTIL_SetActuator( m_pPlayer, 1, RANDOM_LONG(40, 175), RANDOM_LONG(5, 15) );
 
 			if ( m_shootTime != 0 && gpGlobals->time > m_shootTime )
 			{
@@ -329,6 +334,11 @@ void CEgon::PrimaryAttack( void )
 	m_fireMode = FIRE_WIDE;
 	Attack();
 
+}
+
+void CEgon::SecondaryAttack( void )
+{
+	WeaponIdle();
 }
 
 void CEgon::Fire( const Vector &vecOrigSrc, const Vector &vecDir )
@@ -364,7 +374,7 @@ void CEgon::Fire( const Vector &vecOrigSrc, const Vector &vecDir )
 		}
 	}
 
-	float timedist;
+	float timedist = 0;
 
 	switch ( m_fireMode )
 	{
@@ -470,6 +480,7 @@ void CEgon::UpdateEffect( const Vector &startPoint, const Vector &endPoint, floa
 		CreateEffect();
 	}
 
+	m_pBeam->RelinkBeam();
 	m_pBeam->SetStartPos( endPoint );
 	m_pBeam->SetBrightness( 255 - (timeBlend*180) );
 	m_pBeam->SetWidth( 40 - (timeBlend*20) );
@@ -486,6 +497,7 @@ void CEgon::UpdateEffect( const Vector &startPoint, const Vector &endPoint, floa
 		m_pSprite->pev->frame = 0;
 
 	m_pNoise->SetStartPos( endPoint );
+	m_pNoise->RelinkBeam();
 }
 
 
@@ -554,6 +566,7 @@ void CEgon::DestroyEffect( void )
 void CEgon::WeaponIdle( void )
 {
 	ResetEmptySound( );
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 
 	if ( m_flTimeWeaponIdle > gpGlobals->time )
 		return;
@@ -600,12 +613,12 @@ class CEgonAmmo : public CBasePlayerAmmo
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_chainammo.mdl");
+		SET_MODEL(ENT(pev), "models/w_chainammo.dol");
 		CBasePlayerAmmo::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_chainammo.mdl");
+		PRECACHE_MODEL ("models/w_chainammo.dol");
 		PRECACHE_SOUND("items/9mmclip1.wav");
 	}
 	BOOL AddAmmo( CBaseEntity *pOther ) 
