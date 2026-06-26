@@ -20,8 +20,11 @@
 #include "monsters.h"
 #include "weapons.h"
 #include "nodes.h"
+#include "soundent.h"
+#include "decals.h"
 #include "player.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 
 enum rpg_e {
@@ -47,7 +50,7 @@ class CLaserSpot : public CBaseEntity
 
 public:
 	void Suspend( float flSuspendTime );
-	void EXPORT Revive( void );
+	void Revive( void );
 	
 	static CLaserSpot *CreateSpot( void );
 };
@@ -81,7 +84,9 @@ public:
 
 	CLaserSpot *m_pSpot;
 	int m_fSpotActive;
+	int m_fSpotVisible;
 	int m_cActiveRockets;// how many missiles in flight from this launcher right now?
+	float m_flNextEmptySound;
 
 };
 LINK_ENTITY_TO_CLASS( weapon_rpg, CRpg );
@@ -90,6 +95,8 @@ TYPEDESCRIPTION	CRpg::m_SaveData[] =
 {
 	DEFINE_FIELD( CRpg, m_fSpotActive, FIELD_INTEGER ),
 	DEFINE_FIELD( CRpg, m_cActiveRockets, FIELD_INTEGER ),
+	DEFINE_FIELD( CRpg, m_flNextEmptySound, FIELD_TIME ),
+	DEFINE_FIELD( CRpg, m_fSpotVisible, FIELD_INTEGER ),
 };
 IMPLEMENT_SAVERESTORE( CRpg, CBasePlayerWeapon );
 
@@ -117,7 +124,7 @@ void CLaserSpot::Spawn( void )
 	pev->renderfx = kRenderFxNoDissipation;
 	pev->renderamt = 255;
 
-	SET_MODEL(ENT(pev), "sprites/laserdot.spr");
+	SET_MODEL(ENT(pev), "sprites/laserdot.spz");
 	UTIL_SetOrigin( pev, pev->origin );
 };
 
@@ -128,7 +135,7 @@ void CLaserSpot::Suspend( float flSuspendTime )
 {
 	pev->effects |= EF_NODRAW;
 	
-	SetThink( Revive );
+	SetThink( &CLaserSpot::Revive );
 	pev->nextthink = gpGlobals->time + flSuspendTime;
 }
 
@@ -144,7 +151,7 @@ void CLaserSpot::Revive( void )
 
 void CLaserSpot::Precache( void )
 {
-	PRECACHE_MODEL("sprites/laserdot.spr");
+	PRECACHE_MODEL("sprites/laserdot.spz");
 };
 
 
@@ -159,9 +166,11 @@ public:
 	static	TYPEDESCRIPTION m_SaveData[];
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT FollowThink( void );
-	void EXPORT IgniteThink( void );
-	void EXPORT RocketTouch( CBaseEntity *pOther );
+	void FollowThink( void );
+	void IgniteThink( void );
+	void RocketTouch( CBaseEntity *pOther );
+	void Explode( TraceResult *pTrace, int bitsDamageType );
+	void Smoke( void );
 	static CRpgRocket *CreateRpgRocket( Vector vecOrigin, Vector vecAngles, CBaseEntity *pOwner, CRpg *pLauncher );
 
 	int m_iTrail;
@@ -186,7 +195,7 @@ CRpgRocket *CRpgRocket::CreateRpgRocket( Vector vecOrigin, Vector vecAngles, CBa
 	UTIL_SetOrigin( pRocket->pev, vecOrigin );
 	pRocket->pev->angles = vecAngles;
 	pRocket->Spawn();
-	pRocket->SetTouch( CRpgRocket::RocketTouch );
+	pRocket->SetTouch( &CRpgRocket::RocketTouch );
 	pRocket->m_pLauncher = pLauncher;// remember what RPG fired me. 
 	pRocket->m_pLauncher->m_cActiveRockets++;// register this missile as active for the launcher
 	pRocket->pev->owner = pOwner->edict();
@@ -203,14 +212,14 @@ void CRpgRocket :: Spawn( void )
 	pev->movetype = MOVETYPE_BOUNCE;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/rpgrocket.mdl");
+	SET_MODEL(ENT(pev), "models/rpgrocket.dol");
 	UTIL_SetSize(pev, Vector( 0, 0, 0), Vector(0, 0, 0));
 	UTIL_SetOrigin( pev, pev->origin );
 
 	pev->classname = MAKE_STRING("rpg_rocket");
 
-	SetThink( IgniteThink );
-	SetTouch( ExplodeTouch );
+	SetThink( &CRpgRocket::IgniteThink );
+	SetTouch( &CRpgRocket::ExplodeTouch );
 
 	pev->angles.x -= 30;
 	UTIL_MakeVectors( pev->angles );
@@ -238,12 +247,92 @@ void CRpgRocket :: RocketTouch ( CBaseEntity *pOther )
 	ExplodeTouch( pOther );
 }
 
+void CRpgRocket::Explode( TraceResult *pTrace, int bitsDamageType )
+{
+	pev->model = iStringNull;
+	pev->solid = SOLID_NOT;
+	pev->takedamage = DAMAGE_NO;
+
+	int iContents = UTIL_PointContents( pev->origin );
+
+	MESSAGE_BEGIN( MSG_PAS, SVC_TEMPENTITY, pev->origin );
+		WRITE_BYTE( TE_EXPLOSION );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		if ( iContents != CONTENTS_WATER )
+			WRITE_SHORT( g_sModelIndexFireball );
+		else
+			WRITE_SHORT( g_sModelIndexWExplosion );
+		WRITE_BYTE( (BYTE)(int)((pev->dmg - 50) * 0.60) );
+		WRITE_BYTE( 15 );
+		WRITE_BYTE( TE_EXPLFLAG_NONE );
+	MESSAGE_END();
+
+	CSoundEnt::InsertSound( bits_SOUND_COMBAT, pev->origin, NORMAL_EXPLOSION_VOLUME, 3.0 );
+	entvars_t *pevOwner;
+	if ( pev->owner )
+		pevOwner = VARS( pev->owner );
+	else
+		pevOwner = NULL;
+
+	pev->owner = NULL;
+	RadiusDamage( pev, pevOwner, pev->dmg, CLASS_NONE, bitsDamageType );
+
+	if ( RANDOM_FLOAT( 0, 1 ) < 0.5 )
+		UTIL_DecalTrace( pTrace, DECAL_SCORCH1 );
+	else
+		UTIL_DecalTrace( pTrace, DECAL_SCORCH2 );
+
+	RANDOM_FLOAT( 0, 1 );
+	switch ( RANDOM_LONG( 0, 2 ) )
+	{
+	case 0: EMIT_SOUND( ENT(pev), CHAN_VOICE, "weapons/debris1.wav", 0.55, ATTN_NORM ); break;
+	case 1: EMIT_SOUND( ENT(pev), CHAN_VOICE, "weapons/debris2.wav", 0.55, ATTN_NORM ); break;
+	case 2: EMIT_SOUND( ENT(pev), CHAN_VOICE, "weapons/debris3.wav", 0.55, ATTN_NORM ); break;
+	}
+
+	pev->effects |= EF_NODRAW;
+	SetThink( &CRpgRocket::Smoke );
+	pev->velocity = g_vecZero;
+	pev->nextthink = gpGlobals->time + 0.3;
+
+	if ( iContents != CONTENTS_WATER )
+	{
+		int iSparkCount = RANDOM_LONG( 0, 3 );
+		for ( int i = 0; i < iSparkCount; i++ )
+			Create( "spark_shower", pev->origin, pTrace->vecPlaneNormal, NULL );
+	}
+}
+
+void CRpgRocket::Smoke( void )
+{
+	if ( UTIL_PointContents( pev->origin ) == CONTENTS_WATER )
+	{
+		UTIL_Bubbles( pev->origin - Vector( 64, 64, 64 ), pev->origin + Vector( 64, 64, 64 ), 100 );
+	}
+	else
+	{
+		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
+			WRITE_BYTE( TE_SMOKE );
+			WRITE_COORD( pev->origin.x );
+			WRITE_COORD( pev->origin.y );
+			WRITE_COORD( pev->origin.z );
+			WRITE_SHORT( g_sModelIndexSmoke );
+			WRITE_BYTE( (BYTE)(int)((pev->dmg - 50) * 0.80) );
+			WRITE_BYTE( 12 );
+		MESSAGE_END();
+	}
+	SetThink( &CBaseEntity::SUB_Remove );
+	pev->nextthink = gpGlobals->time + 10.0;
+}
+
 //=========================================================
 //=========================================================
 void CRpgRocket :: Precache( void )
 {
-	PRECACHE_MODEL("models/rpgrocket.mdl");
-	m_iTrail = PRECACHE_MODEL("sprites/smoke.spr");
+	PRECACHE_MODEL("models/rpgrocket.dol");
+	m_iTrail = PRECACHE_MODEL("sprites/smoke.spz");
 	PRECACHE_SOUND ("weapons/rocket1.wav");
 }
 
@@ -290,7 +379,7 @@ void CRpgRocket :: IgniteThink( void  )
 	m_flIgniteTime = gpGlobals->time;
 
 	// set to follow laser spot
-	SetThink( FollowThink );
+	SetThink( &CRpgRocket::FollowThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -362,6 +451,8 @@ void CRpgRocket :: FollowThink( void  )
 		if (pev->waterlevel == 0 && pev->velocity.Length() < 1500)
 		{
 			Detonate( );
+			if ( m_pLauncher )
+				m_pLauncher->m_cActiveRockets--;
 		}
 	}
 	// ALERT( at_console, "%.0f\n", flSpeed );
@@ -378,7 +469,7 @@ void CRpgRocket :: FollowThink( void  )
 
 void CRpg::Reload( void )
 {
-	int iResult;
+	int iResult = 0;
 
 	if ( m_iClip == 1 )
 	{
@@ -424,10 +515,11 @@ void CRpg::Reload( void )
 
 void CRpg::Spawn( )
 {
+	pev->classname = MAKE_STRING( "weapon_rpg" );
 	Precache( );
 	m_iId = WEAPON_RPG;
 
-	SET_MODEL(ENT(pev), "models/w_rpg.mdl");
+	SET_MODEL(ENT(pev), "models/w_rpg.dol");
 	m_fSpotActive = 1;
 
 	if ( g_pGameRules->IsMultiplayer() )
@@ -441,14 +533,15 @@ void CRpg::Spawn( )
 	}
 
 	FallInit();// get ready to fall down.
+	m_flNextEmptySound = 0;
 }
 
 
 void CRpg::Precache( void )
 {
-	PRECACHE_MODEL("models/w_rpg.mdl");
-	PRECACHE_MODEL("models/v_rpg.mdl");
-	PRECACHE_MODEL("models/p_rpg.mdl");
+	PRECACHE_MODEL("models/w_rpg.dol");
+	PRECACHE_MODEL("models/v_rpg.dol");
+	PRECACHE_MODEL("models/p_rpg.dol");
 
 	PRECACHE_SOUND("items/9mmclip1.wav");
 
@@ -491,12 +584,13 @@ int CRpg::AddToPlayer( CBasePlayer *pPlayer )
 
 BOOL CRpg::Deploy( )
 {
+	m_fSpotVisible = TRUE;
 	if ( m_iClip == 0 )
 	{
-		return DefaultDeploy( "models/v_rpg.mdl", "models/p_rpg.mdl", RPG_DRAW_UL, "rpg" );
+		return DefaultDeploy( "models/v_rpg.dol", "models/p_rpg.dol", RPG_DRAW_UL, "rpg" );
 	}
 
-	return DefaultDeploy( "models/v_rpg.mdl", "models/p_rpg.mdl", RPG_DRAW1, "rpg" );
+	return DefaultDeploy( "models/v_rpg.dol", "models/p_rpg.dol", RPG_DRAW1, "rpg" );
 }
 
 
@@ -520,7 +614,9 @@ void CRpg::Holster( )
 	SendWeaponAnim( RPG_HOLSTER1 );
 	if (m_pSpot)
 	{
+		m_pSpot->pev->effects |= EF_NODRAW;
 		m_pSpot->Killed( NULL, GIB_NEVER );
+		m_fSpotVisible = FALSE;
 		m_pSpot = NULL;
 	}
 }
@@ -543,6 +639,7 @@ void CRpg::PrimaryAttack()
 		Vector vecSrc = m_pPlayer->GetGunPosition( ) + gpGlobals->v_forward * 16 + gpGlobals->v_right * 8 + gpGlobals->v_up * -8;
 		
 		CRpgRocket *pRocket = CRpgRocket::CreateRpgRocket( vecSrc, m_pPlayer->pev->v_angle, m_pPlayer, this );
+		UTIL_SetActuator( m_pPlayer, 1, 255, 125 );
 
 		UTIL_MakeVectors( m_pPlayer->pev->v_angle );// RpgRocket::Create stomps on globals, so remake.
 		pRocket->pev->velocity = pRocket->pev->velocity + gpGlobals->v_forward * DotProduct( m_pPlayer->pev->velocity, gpGlobals->v_forward );
@@ -561,8 +658,9 @@ void CRpg::PrimaryAttack()
 		m_flTimeWeaponIdle = gpGlobals->time + 1.5;
 		m_pPlayer->pev->punchangle.x -= 5;
 	}
-	else
+	else if ( m_flNextEmptySound <= gpGlobals->time )
 	{
+		m_flNextEmptySound = gpGlobals->time + 1.5;
 		PlayEmptySound( );
 	}
 	UpdateSpot( );
@@ -585,6 +683,7 @@ void CRpg::SecondaryAttack()
 
 void CRpg::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 	UpdateSpot( );
 
 	ResetEmptySound( );
@@ -627,7 +726,7 @@ void CRpg::WeaponIdle( void )
 
 void CRpg::UpdateSpot( void )
 {
-	if (m_fSpotActive)
+	if (m_fSpotActive && m_fSpotVisible)
 	{
 		if (!m_pSpot)
 		{
@@ -660,12 +759,12 @@ class CRpgAmmo : public CBasePlayerAmmo
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_rpgammo.mdl");
+		SET_MODEL(ENT(pev), "models/w_rpgammo.dol");
 		CBasePlayerAmmo::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_rpgammo.mdl");
+		PRECACHE_MODEL ("models/w_rpgammo.dol");
 		PRECACHE_SOUND("items/9mmclip1.wav");
 	}
 	BOOL AddAmmo( CBaseEntity *pOther ) 
@@ -691,5 +790,14 @@ class CRpgAmmo : public CBasePlayerAmmo
 	}
 };
 LINK_ENTITY_TO_CLASS( ammo_rpgclip, CRpgAmmo );
+
+void RegisterRpgMethods()
+{
+	RegisterMethodPointer("244", &CLaserSpot::Revive);
+	RegisterMethodPointer("245", &CRpgRocket::FollowThink);
+	RegisterMethodPointer("246", &CRpgRocket::IgniteThink);
+	RegisterMethodPointer("346", &CRpgRocket::Smoke);
+	RegisterMethodPointer("348", &CRpgRocket::RocketTouch);
+}
 
 #endif
