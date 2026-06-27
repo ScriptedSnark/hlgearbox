@@ -58,7 +58,7 @@ void CHandGrenade::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_HANDGRENADE;
-	SET_MODEL(ENT(pev), "models/w_grenade.mdl");
+	SET_MODEL(ENT(pev), "models/w_grenade.dol");
 
 	pev->dmg = gSkillData.plrDmgHandGrenade;
 
@@ -70,9 +70,9 @@ void CHandGrenade::Spawn( )
 
 void CHandGrenade::Precache( void )
 {
-	PRECACHE_MODEL("models/w_grenade.mdl");
-	PRECACHE_MODEL("models/v_grenade.mdl");
-	PRECACHE_MODEL("models/p_grenade.mdl");
+	PRECACHE_MODEL("models/w_grenade.dol");
+	PRECACHE_MODEL("models/v_grenade.dol");
+	PRECACHE_MODEL("models/p_grenade.dol");
 }
 
 int CHandGrenade::GetItemInfo(ItemInfo *p)
@@ -96,7 +96,7 @@ int CHandGrenade::GetItemInfo(ItemInfo *p)
 BOOL CHandGrenade::Deploy( )
 {
 	m_flReleaseThrow = -1;
-	return DefaultDeploy( "models/v_grenade.mdl", "models/p_grenade.mdl", HANDGRENADE_DRAW, "crowbar" );
+	return DefaultDeploy( "models/v_grenade.dol", "models/p_grenade.dol", HANDGRENADE_DRAW, "crowbar" );
 }
 
 BOOL CHandGrenade::CanHolster( void )
@@ -116,7 +116,7 @@ void CHandGrenade::Holster( )
 	{
 		// no more grenades!
 		m_pPlayer->pev->weapons &= ~(1<<WEAPON_HANDGRENADE);
-		SetThink( DestroyItem );
+		SetThink( &CHandGrenade::DestroyItem );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 
@@ -131,6 +131,7 @@ void CHandGrenade::PrimaryAttack()
 		m_flReleaseThrow = 0;
 
 		SendWeaponAnim( HANDGRENADE_PINPULL );
+		UTIL_SetActuator( m_pPlayer, 1, 80, 15 );
 		m_flTimeWeaponIdle = gpGlobals->time + 0.5;
 	}
 }
@@ -138,6 +139,8 @@ void CHandGrenade::PrimaryAttack()
 
 void CHandGrenade::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if (m_flReleaseThrow == 0)
 		m_flReleaseThrow = gpGlobals->time;
 
@@ -161,13 +164,14 @@ void CHandGrenade::WeaponIdle( void )
 
 		Vector vecSrc = m_pPlayer->pev->origin + m_pPlayer->pev->view_ofs + gpGlobals->v_forward * 16;
 
-		Vector vecThrow = gpGlobals->v_forward * flVel + m_pPlayer->pev->velocity;
+		Vector vecThrow = gpGlobals->v_forward * flVel + m_pPlayer->pev->velocity * 0.5;
 
 		// alway explode 3 seconds after the pin was pulled
 		float time = m_flStartThrow - gpGlobals->time + 3.0;
 		if (time < 0)
 			time = 0;
 
+		UTIL_SetActuator( m_pPlayer, 1, 255, 125 );
 		CGrenade::ShootTimed( m_pPlayer->pev, vecSrc, vecThrow, time );
 
 		if (flVel < 500)
@@ -190,7 +194,8 @@ void CHandGrenade::WeaponIdle( void )
 		m_flNextPrimaryAttack = gpGlobals->time + 0.5;
 		m_flTimeWeaponIdle = gpGlobals->time + 0.5;
 
-		m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;
+		if (!m_pPlayer->m_fInfiniteAmmo)
+			m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;
 
 		if ( !m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] )
 		{
