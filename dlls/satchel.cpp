@@ -22,6 +22,7 @@
 #include "nodes.h"
 #include "player.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 enum satchel_e {
 	SATCHEL_IDLE1 = 0,
@@ -42,12 +43,14 @@ enum satchel_radio_e {
 
 class CSatchelCharge : public CGrenade
 {
+	friend void RegisterSatchelMethods();
+
 	void Spawn( void );
 	void Precache( void );
 	void BounceSound( void );
 
-	void EXPORT SatchelSlide( CBaseEntity *pOther );
-	void EXPORT SatchelThink( void );
+	void SatchelSlide( CBaseEntity *pOther );
+	void SatchelThink( void );
 
 public:
 	void Deactivate( void );
@@ -72,14 +75,14 @@ void CSatchelCharge :: Spawn( void )
 	pev->movetype = MOVETYPE_BOUNCE;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/w_satchel.mdl");
+	SET_MODEL(ENT(pev), "models/w_satchel.dol");
 	//UTIL_SetSize(pev, Vector( -16, -16, -4), Vector(16, 16, 32));	// Old box -- size of headcrab monsters/players get blocked by this
 	UTIL_SetSize(pev, Vector( -4, -4, -4), Vector(4, 4, 4));	// Uses point-sized, and can be stepped over
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetTouch( SatchelSlide );
-	SetUse( DetonateUse );
-	SetThink( SatchelThink );
+	SetTouch( &CSatchelCharge::SatchelSlide );
+	SetUse( &CSatchelCharge::DetonateUse );
+	SetThink( &CSatchelCharge::SatchelThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 
 	pev->gravity = 0.5;
@@ -151,7 +154,7 @@ void CSatchelCharge :: SatchelThink( void )
 
 void CSatchelCharge :: Precache( void )
 {
-	PRECACHE_MODEL("models/grenade.mdl");
+	PRECACHE_MODEL("models/grenade.dol");
 	PRECACHE_SOUND("weapons/g_bounce1.wav");
 	PRECACHE_SOUND("weapons/g_bounce2.wav");
 	PRECACHE_SOUND("weapons/g_bounce3.wav");
@@ -240,7 +243,7 @@ void CSatchel::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_SATCHEL;
-	SET_MODEL(ENT(pev), "models/w_satchel.mdl");
+	SET_MODEL(ENT(pev), "models/w_satchel.dol");
 
 	m_iDefaultAmmo = SATCHEL_DEFAULT_GIVE;
 		
@@ -250,11 +253,11 @@ void CSatchel::Spawn( )
 
 void CSatchel::Precache( void )
 {
-	PRECACHE_MODEL("models/v_satchel.mdl");
-	PRECACHE_MODEL("models/v_satchel_radio.mdl");
-	PRECACHE_MODEL("models/w_satchel.mdl");
-	PRECACHE_MODEL("models/p_satchel.mdl");
-	PRECACHE_MODEL("models/p_satchel_radio.mdl");
+	PRECACHE_MODEL("models/v_satchel.dol");
+	PRECACHE_MODEL("models/v_satchel_radio.dol");
+	PRECACHE_MODEL("models/w_satchel.dol");
+	PRECACHE_MODEL("models/p_satchel.dol");
+	PRECACHE_MODEL("models/p_satchel_radio.dol");
 
 	UTIL_PrecacheOther( "monster_satchel" );
 }
@@ -317,16 +320,16 @@ BOOL CSatchel::Deploy( )
 {
 	if (m_chargeReady)
 	{
-		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel_radio.mdl");
-		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel_radio.mdl");
+		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel_radio.dol");
+		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel_radio.dol");
 		SendWeaponAnim( SATCHEL_RADIO_DRAW );
 		// use hivehand animations
 		strcpy( m_pPlayer->m_szAnimExtention, "hive" );
 	}
 	else
 	{
-		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel.mdl");
-		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel.mdl");
+		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel.dol");
+		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel.dol");
 		SendWeaponAnim( SATCHEL_DRAW );
 		// use tripmine animations
 		strcpy( m_pPlayer->m_szAnimExtention, "trip" );
@@ -355,7 +358,7 @@ void CSatchel::Holster( )
 	if ( !m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] && !m_chargeReady )
 	{
 		m_pPlayer->pev->weapons &= ~(1<<WEAPON_SATCHEL);
-		SetThink( DestroyItem );
+		SetThink( &CSatchel::DestroyItem );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 }
@@ -430,6 +433,7 @@ void CSatchel::Throw( void )
 	if (m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType])
 	{
 		Vector vecSrc = m_pPlayer->pev->origin;
+		UTIL_MakeVectors( m_pPlayer->pev->v_angle );
 
 		Vector vecThrow = gpGlobals->v_forward * 274 + m_pPlayer->pev->velocity;
 
@@ -437,8 +441,8 @@ void CSatchel::Throw( void )
 		pSatchel->pev->velocity = vecThrow;
 		pSatchel->pev->avelocity.y = 400;
 
-		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel_radio.mdl");
-		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel_radio.mdl");
+		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel_radio.dol");
+		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel_radio.dol");
 		SendWeaponAnim( SATCHEL_RADIO_DRAW );
 
 		// player "shoot" animation
@@ -456,6 +460,8 @@ void CSatchel::Throw( void )
 
 void CSatchel::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if (m_flTimeWeaponIdle > gpGlobals->time)
 		return;
 
@@ -479,8 +485,8 @@ void CSatchel::WeaponIdle( void )
 			return;
 		}
 
-		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel.mdl");
-		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel.mdl");
+		m_pPlayer->pev->viewmodel = MAKE_STRING("models/v_satchel.dol");
+		m_pPlayer->pev->weaponmodel = MAKE_STRING("models/p_satchel.dol");
 		SendWeaponAnim( SATCHEL_DRAW );
 
 		// use tripmine animations
@@ -521,6 +527,12 @@ void DeactivateSatchels( CBasePlayer *pOwner )
 
 		pFind = FIND_ENTITY_BY_CLASSNAME( pFind, "monster_satchel" );
 	}
+}
+
+void RegisterSatchelMethods()
+{
+	RegisterMethodPointer("249", &CSatchelCharge::SatchelThink);
+	RegisterMethodPointer("250", &CSatchelCharge::SatchelSlide);
 }
 
 #endif
