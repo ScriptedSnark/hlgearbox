@@ -21,6 +21,7 @@
 #include "player.h"
 #include "effects.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 #define	TRIPMINE_PRIMARY_VOLUME		450
 
@@ -42,8 +43,11 @@ enum tripmine_e {
 
 class CTripmineGrenade : public CGrenade
 {
+	friend void RegisterTripmineMethods();
+
 	void Spawn( void );
 	void Precache( void );
+	void Touch( CBaseEntity *pOther );
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -52,10 +56,10 @@ class CTripmineGrenade : public CGrenade
 
 	int TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
 	
-	void EXPORT WarningThink( void );
-	void EXPORT PowerupThink( void );
-	void EXPORT BeamBreakThink( void );
-	void EXPORT DelayDeathThink( void );
+	void WarningThink( void );
+	void PowerupThink( void );
+	void BeamBreakThink( void );
+	void DelayDeathThink( void );
 	void Killed( entvars_t *pevAttacker, int iGib );
 
 	void MakeBeam( void );
@@ -98,7 +102,7 @@ void CTripmineGrenade :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_NOT;
 
-	SET_MODEL(ENT(pev), "models/v_tripmine.mdl");
+	SET_MODEL(ENT(pev), "models/v_tripmine.dol");
 	pev->frame = 0;
 	pev->body = 3;
 	pev->sequence = TRIPMINE_WORLD;
@@ -119,10 +123,10 @@ void CTripmineGrenade :: Spawn( void )
 		m_flPowerUp = gpGlobals->time + 2.5;
 	}
 
-	SetThink( PowerupThink );
+	SetThink( &CTripmineGrenade::PowerupThink );
 	pev->nextthink = gpGlobals->time + 0.2;
 
-	pev->takedamage = DAMAGE_YES;
+	pev->takedamage = DAMAGE_AIM;
 	pev->dmg = gSkillData.plrDmgTripmine;
 	pev->health = 1; // don't let die normally
 
@@ -144,7 +148,7 @@ void CTripmineGrenade :: Spawn( void )
 
 void CTripmineGrenade :: Precache( void )
 {
-	PRECACHE_MODEL("models/v_tripmine.mdl");
+	PRECACHE_MODEL("models/v_tripmine.dol");
 	PRECACHE_SOUND("weapons/mine_deploy.wav");
 	PRECACHE_SOUND("weapons/mine_activate.wav");
 	PRECACHE_SOUND("weapons/mine_charge.wav");
@@ -157,7 +161,7 @@ void CTripmineGrenade :: WarningThink( void  )
 	// EMIT_SOUND( ENT(pev), CHAN_VOICE, "buttons/Blip2.wav", 1.0, ATTN_NORM );
 
 	// set to power up
-	SetThink( PowerupThink );
+	SetThink( &CTripmineGrenade::PowerupThink );
 	pev->nextthink = gpGlobals->time + 1.0;
 }
 
@@ -190,7 +194,7 @@ void CTripmineGrenade :: PowerupThink( void  )
 		{
 			STOP_SOUND( ENT(pev), CHAN_VOICE, "weapons/mine_deploy.wav" );
 			STOP_SOUND( ENT(pev), CHAN_BODY, "weapons/mine_charge.wav" );
-			SetThink( SUB_Remove );
+			SetThink( &CTripmineGrenade::SUB_Remove );
 			pev->nextthink = gpGlobals->time + 0.1;
 			ALERT( at_console, "WARNING:Tripmine at %.0f, %.0f, %.0f removed\n", pev->origin.x, pev->origin.y, pev->origin.z );
 			KillBeam();
@@ -205,7 +209,7 @@ void CTripmineGrenade :: PowerupThink( void  )
 		CBaseEntity *pMine = Create( "weapon_tripmine", pev->origin + m_vecDir * 24, pev->angles );
 		pMine->pev->spawnflags |= SF_NORESPAWN;
 
-		SetThink( SUB_Remove );
+		SetThink( &CTripmineGrenade::SUB_Remove );
 		KillBeam();
 		pev->nextthink = gpGlobals->time + 0.1;
 		return;
@@ -248,7 +252,7 @@ void CTripmineGrenade :: MakeBeam( void )
 	m_flBeamLength = tr.flFraction;
 
 	// set to follow laser spot
-	SetThink( BeamBreakThink );
+	SetThink( &CTripmineGrenade::BeamBreakThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 
 	Vector vecTmpEnd = pev->origin + m_vecDir * 2048 * m_flBeamLength;
@@ -310,13 +314,25 @@ void CTripmineGrenade :: BeamBreakThink( void  )
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
+void CTripmineGrenade :: Touch( CBaseEntity *pOther )
+{
+	if ( pOther->IsPlayer() && pev->origin.z < pOther->pev->origin.z + pOther->pev->mins.z )
+	{
+		pev->owner = m_pRealOwner;
+		pev->health = 0;
+		Killed( VARS( pev->owner ), GIB_NORMAL );
+	}
+
+	CGrenade::Touch( pOther );
+}
+
 int CTripmineGrenade :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
 {
 	if (gpGlobals->time < m_flPowerUp && flDamage < pev->health)
 	{
 		// disable
 		// Create( "weapon_tripmine", pev->origin + m_vecDir * 24, pev->angles );
-		SetThink( SUB_Remove );
+		SetThink( &CTripmineGrenade::SUB_Remove );
 		pev->nextthink = gpGlobals->time + 0.1;
 		KillBeam();
 		return FALSE;
@@ -334,7 +350,7 @@ void CTripmineGrenade::Killed( entvars_t *pevAttacker, int iGib )
 		pev->owner = ENT( pevAttacker );
 	}
 
-	SetThink( DelayDeathThink );
+	SetThink( &CTripmineGrenade::DelayDeathThink );
 	pev->nextthink = gpGlobals->time + RANDOM_FLOAT( 0.1, 0.3 );
 
 	EMIT_SOUND( ENT(pev), CHAN_BODY, "common/null.wav", 0.5, ATTN_NORM ); // shut off chargeup
@@ -376,7 +392,7 @@ void CTripmine::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_TRIPMINE;
-	SET_MODEL(ENT(pev), "models/v_tripmine.mdl");
+	SET_MODEL(ENT(pev), "models/v_tripmine.dol");
 	pev->frame = 0;
 	pev->body = 3;
 	pev->sequence = TRIPMINE_GROUND;
@@ -395,8 +411,8 @@ void CTripmine::Spawn( )
 
 void CTripmine::Precache( void )
 {
-	PRECACHE_MODEL ("models/v_tripmine.mdl");
-	PRECACHE_MODEL ("models/p_tripmine.mdl");
+	PRECACHE_MODEL ("models/v_tripmine.dol");
+	PRECACHE_MODEL ("models/p_tripmine.dol");
 	UTIL_PrecacheOther( "monster_tripmine" );
 }
 
@@ -420,7 +436,7 @@ int CTripmine::GetItemInfo(ItemInfo *p)
 BOOL CTripmine::Deploy( )
 {
 	pev->body = 0;
-	return DefaultDeploy( "models/v_tripmine.mdl", "models/p_tripmine.mdl", TRIPMINE_DRAW, "trip" );
+	return DefaultDeploy( "models/v_tripmine.dol", "models/p_tripmine.dol", TRIPMINE_DRAW, "trip" );
 }
 
 
@@ -432,12 +448,23 @@ void CTripmine::Holster( )
 	{
 		// out of mines
 		m_pPlayer->pev->weapons &= ~(1<<WEAPON_TRIPMINE);
-		SetThink( DestroyItem );
+		SetThink( &CTripmine::DestroyItem );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 
 	SendWeaponAnim( TRIPMINE_HOLSTER );
 	EMIT_SOUND(ENT(m_pPlayer->pev), CHAN_WEAPON, "common/null.wav", 1.0, ATTN_NORM);
+}
+
+BOOL TripmineNear( Vector vecOrigin )
+{
+	CBaseEntity *pMine = NULL;
+	while ( (pMine = UTIL_FindEntityByClassname( pMine, "monster_tripmine" )) != NULL )
+	{
+		if ( (vecOrigin - pMine->pev->origin).Length() < 16 )
+			return TRUE;
+	}
+	return FALSE;
 }
 
 void CTripmine::PrimaryAttack( void )
@@ -458,7 +485,7 @@ void CTripmine::PrimaryAttack( void )
 		// ALERT( at_console, "hit %f\n", tr.flFraction );
 
 		CBaseEntity *pEntity = CBaseEntity::Instance( tr.pHit );
-		if (pEntity && !(pEntity->pev->flags & FL_CONVEYOR))
+		if (pEntity && !(pEntity->pev->flags & FL_CONVEYOR) && !TripmineNear( tr.vecEndPos ))
 		{
 			Vector angles = UTIL_VecToAngles( tr.vecPlaneNormal );
 
@@ -474,6 +501,7 @@ void CTripmine::PrimaryAttack( void )
 			if (m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] > 0)
 			{
 				SendWeaponAnim( TRIPMINE_DRAW );
+				UTIL_SetActuator( m_pPlayer, 1, 195, 28 );
 			}
 			else
 			{
@@ -498,6 +526,8 @@ void CTripmine::PrimaryAttack( void )
 
 void CTripmine::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if (m_flTimeWeaponIdle > gpGlobals->time)
 		return;
 
@@ -533,6 +563,11 @@ void CTripmine::WeaponIdle( void )
 	
 }
 
-
+void RegisterTripmineMethods()
+{
+	RegisterMethodPointer("315", &CTripmineGrenade::BeamBreakThink);
+	RegisterMethodPointer("316", &CTripmineGrenade::DelayDeathThink);
+	RegisterMethodPointer("317", &CTripmineGrenade::PowerupThink);
+}
 
 
