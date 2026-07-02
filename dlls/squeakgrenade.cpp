@@ -23,6 +23,7 @@
 #include "player.h"
 #include "soundent.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 enum w_squeak_e {
 	WSQUEAK_IDLE1 = 0,
@@ -42,11 +43,13 @@ enum squeak_e {
 
 class CSqueakGrenade : public CGrenade
 {
+	friend void RegisterSqueakGrenadeMethods();
+
 	void Spawn( void );
 	void Precache( void );
 	int  Classify( void );
-	void EXPORT SuperBounceTouch( CBaseEntity *pOther );
-	void EXPORT HuntThink( void );
+	void SuperBounceTouch( CBaseEntity *pOther );
+	void HuntThink( void );
 	int  BloodColor( void ) { return BLOOD_COLOR_YELLOW; }
 	void Killed( entvars_t *pevAttacker, int iGib );
 	void GibMonster( void );
@@ -114,12 +117,12 @@ void CSqueakGrenade :: Spawn( void )
 	pev->movetype = MOVETYPE_BOUNCE;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/w_squeak.mdl");
+	SET_MODEL(ENT(pev), "models/w_squeak.dol");
 	UTIL_SetSize(pev, Vector( -4, -4, 0), Vector(4, 4, 8));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetTouch( SuperBounceTouch );
-	SetThink( HuntThink );
+	SetTouch( &CSqueakGrenade::SuperBounceTouch );
+	SetThink( &CSqueakGrenade::HuntThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 	m_flNextHunt = gpGlobals->time + 1E6;
 
@@ -146,7 +149,7 @@ void CSqueakGrenade :: Spawn( void )
 
 void CSqueakGrenade::Precache( void )
 {
-	PRECACHE_MODEL("models/w_squeak.mdl");
+	PRECACHE_MODEL("models/w_squeak.dol");
 	PRECACHE_SOUND("squeek/sqk_blast1.wav");
 	PRECACHE_SOUND("common/bodysplat.wav");
 	PRECACHE_SOUND("squeek/sqk_die1.wav");
@@ -160,7 +163,7 @@ void CSqueakGrenade::Precache( void )
 void CSqueakGrenade :: Killed( entvars_t *pevAttacker, int iGib )
 {
 	pev->model = iStringNull;// make invisible
-	SetThink( SUB_Remove );
+	SetThink( &CSqueakGrenade::SUB_Remove );
 	SetTouch( NULL );
 	pev->nextthink = gpGlobals->time + 0.1;
 
@@ -228,7 +231,7 @@ void CSqueakGrenade::HuntThink( void )
 		pev->velocity = pev->velocity * 0.9;
 		pev->velocity.z += 8.0;
 	}
-	else if (pev->movetype = MOVETYPE_FLY)
+	else if (pev->movetype == MOVETYPE_FLY)
 	{
 		pev->movetype = MOVETYPE_BOUNCE;
 	}
@@ -429,7 +432,7 @@ void CSqueak::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_SNARK;
-	SET_MODEL(ENT(pev), "models/w_sqknest.mdl");
+	SET_MODEL(ENT(pev), "models/w_sqknest.dol");
 
 	FallInit();//get ready to fall down.
 
@@ -443,9 +446,9 @@ void CSqueak::Spawn( )
 
 void CSqueak::Precache( void )
 {
-	PRECACHE_MODEL("models/w_sqknest.mdl");
-	PRECACHE_MODEL("models/v_squeak.mdl");
-	PRECACHE_MODEL("models/p_squeak.mdl");
+	PRECACHE_MODEL("models/w_sqknest.dol");
+	PRECACHE_MODEL("models/v_squeak.dol");
+	PRECACHE_MODEL("models/p_squeak.dol");
 	PRECACHE_SOUND("squeek/sqk_hunt2.wav");
 	PRECACHE_SOUND("squeek/sqk_hunt3.wav");
 	UTIL_PrecacheOther("monster_snark");
@@ -483,7 +486,7 @@ BOOL CSqueak::Deploy( )
 
 	m_pPlayer->m_iWeaponVolume = QUIET_GUN_VOLUME;
 
-	return DefaultDeploy( "models/v_squeak.mdl", "models/p_squeak.mdl", SQUEAK_UP, "squeak" );
+	return DefaultDeploy( "models/v_squeak.dol", "models/p_squeak.dol", SQUEAK_UP, "squeak" );
 }
 
 
@@ -494,7 +497,7 @@ void CSqueak::Holster( )
 	if (!m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType])
 	{
 		m_pPlayer->pev->weapons &= ~(1<<WEAPON_SNARK);
-		SetThink( DestroyItem );
+		SetThink( &CSqueak::DestroyItem );
 		pev->nextthink = gpGlobals->time + 0.1;
 		return;
 	}
@@ -554,6 +557,8 @@ void CSqueak::SecondaryAttack( void )
 
 void CSqueak::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if (m_flTimeWeaponIdle > gpGlobals->time)
 		return;
 
@@ -590,6 +595,12 @@ void CSqueak::WeaponIdle( void )
 		m_flTimeWeaponIdle = gpGlobals->time + 80.0 / 16.0;
 	}
 	SendWeaponAnim( iAnim );
+}
+
+void RegisterSqueakGrenadeMethods()
+{
+	RegisterMethodPointer("269", &CSqueakGrenade::HuntThink);
+	RegisterMethodPointer("271", &CSqueakGrenade::SuperBounceTouch);
 }
 
 #endif
