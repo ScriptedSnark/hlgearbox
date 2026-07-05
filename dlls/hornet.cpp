@@ -24,12 +24,24 @@
 #include	"soundent.h"
 #include	"hornet.h"
 #include	"gamerules.h"
+#include	"host.h"
+#include	"MethodPointerTable.h"
 
 
 int iHornetTrail;
 int iHornetPuff;
 
 LINK_ENTITY_TO_CLASS( hornet, CHornet );
+
+void RegisterHornetMethods()
+{
+	RegisterMethodPointer("158", &CHornet::StartTrack);
+	RegisterMethodPointer("159", &CHornet::TrackTarget);
+	RegisterMethodPointer("160", &CHornet::DartTouch);
+	RegisterMethodPointer("161", &CHornet::DieTouch);
+	RegisterMethodPointer("162", &CHornet::TrackTouch);
+	RegisterMethodPointer("350", &CHornet::StartDart);
+}
 
 //=========================================================
 // Save/Restore
@@ -90,11 +102,11 @@ void CHornet :: Spawn( void )
 		m_flFlySpeed = HORNET_ORANGE_SPEED;
 	}
 
-	SET_MODEL(ENT( pev ), "models/hornet.mdl");
+	SET_MODEL(ENT( pev ), "models/hornet.dol");
 	UTIL_SetSize( pev, Vector( -4, -4, -4 ), Vector( 4, 4, 4 ) );
 
-	SetTouch( DieTouch );
-	SetThink( StartTrack );
+	SetTouch( &CHornet::DieTouch );
+	SetThink( &CHornet::StartTrack );
 
 	edict_t *pSoundEnt = pev->owner;
 	if ( !pSoundEnt )
@@ -124,7 +136,7 @@ void CHornet :: Spawn( void )
 
 void CHornet :: Precache()
 {
-	PRECACHE_MODEL("models/hornet.mdl");
+	PRECACHE_MODEL("models/hornet.dol");
 
 	PRECACHE_SOUND( "agrunt/ag_fire1.wav" );
 	PRECACHE_SOUND( "agrunt/ag_fire2.wav" );
@@ -138,8 +150,8 @@ void CHornet :: Precache()
 	PRECACHE_SOUND( "hornet/ag_hornethit2.wav" );
 	PRECACHE_SOUND( "hornet/ag_hornethit3.wav" );
 
-	iHornetPuff = PRECACHE_MODEL( "sprites/muz1.spr" );
-	iHornetTrail = PRECACHE_MODEL("sprites/laserbeam.spr");
+	iHornetPuff = PRECACHE_MODEL( "sprites/muz1.spz" );
+	iHornetTrail = PRECACHE_MODEL("sprites/laserbeam.spz");
 }	
 
 //=========================================================
@@ -176,8 +188,8 @@ void CHornet :: StartTrack ( void )
 {
 	IgniteTrail();
 
-	SetTouch( TrackTouch );
-	SetThink( TrackTarget );
+	SetTouch( &CHornet::TrackTouch );
+	SetThink( &CHornet::TrackTarget );
 
 	pev->nextthink = gpGlobals->time + 0.1;
 }
@@ -189,9 +201,9 @@ void CHornet :: StartDart ( void )
 {
 	IgniteTrail();
 
-	SetTouch( DartTouch );
+	SetTouch( &CHornet::DartTouch );
 
-	SetThink( SUB_Remove );
+	SetThink( &CHornet::SUB_Remove );
 	pev->nextthink = gpGlobals->time + 4;
 }
 
@@ -228,7 +240,7 @@ old colors
 		WRITE_BYTE(  TE_BEAMFOLLOW );
 		WRITE_SHORT( entindex() );	// entity
 		WRITE_SHORT( iHornetTrail );	// model
-		WRITE_BYTE( 10 ); // life
+		WRITE_BYTE( 3 ); // life
 		WRITE_BYTE( 2 );  // width
 		
 		switch ( m_iHornetType )
@@ -264,7 +276,7 @@ void CHornet :: TrackTarget ( void )
 	if (gpGlobals->time > m_flStopAttack)
 	{
 		SetTouch( NULL );
-		SetThink( SUB_Remove );
+		SetThink( &CHornet::SUB_Remove );
 		pev->nextthink = gpGlobals->time + 0.1;
 		return;
 	}
@@ -343,16 +355,19 @@ void CHornet :: TrackTarget ( void )
 	{
 		if ( flDelta >= 0.4 && ( pev->origin - m_vecEnemyLKP ).Length() <= 300 )
 		{
-			MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
-				WRITE_BYTE( TE_SPRITE );
-				WRITE_COORD( pev->origin.x);	// pos
-				WRITE_COORD( pev->origin.y);
-				WRITE_COORD( pev->origin.z);
-				WRITE_SHORT( iHornetPuff );		// model
-				// WRITE_BYTE( 0 );				// life * 10
-				WRITE_BYTE( 2 );				// size * 10
-				WRITE_BYTE( 128 );			// brightness
-			MESSAGE_END();
+			if ( host_numclients == 1 )
+			{
+				MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
+					WRITE_BYTE( TE_SPRITE );
+					WRITE_COORD( pev->origin.x);	// pos
+					WRITE_COORD( pev->origin.y);
+					WRITE_COORD( pev->origin.z);
+					WRITE_SHORT( iHornetPuff );		// model
+					// WRITE_BYTE( 0 );				// life * 10
+					WRITE_BYTE( 2 );				// size * 10
+					WRITE_BYTE( 128 );			// brightness
+				MESSAGE_END();
+			}
 
 			switch (RANDOM_LONG(0,2))
 			{
@@ -419,8 +434,10 @@ void CHornet::DieTouch ( CBaseEntity *pOther )
 
 	pev->modelindex = 0;// so will disappear for the 0.1 secs we wait until NEXTTHINK gets rid
 	pev->solid = SOLID_NOT;
+	pev->velocity = g_vecZero;
 
-	SetThink ( SUB_Remove );
+	SetTouch( NULL );
+	SetThink ( &CHornet::SUB_Remove );
 	pev->nextthink = gpGlobals->time + 1;// stick around long enough for the sound to finish!
 }
 
