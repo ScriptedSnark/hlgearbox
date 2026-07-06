@@ -67,7 +67,7 @@ void CHgun::Spawn( )
 {
 	Precache( );
 	m_iId = WEAPON_HORNETGUN;
-	SET_MODEL(ENT(pev), "models/w_hgun.mdl");
+	SET_MODEL(ENT(pev), "models/w_hgun.dol");
 
 	m_iDefaultAmmo = HIVEHAND_DEFAULT_GIVE;
 	m_iFirePhase = 0;
@@ -78,9 +78,9 @@ void CHgun::Spawn( )
 
 void CHgun::Precache( void )
 {
-	PRECACHE_MODEL("models/v_hgun.mdl");
-	PRECACHE_MODEL("models/w_hgun.mdl");
-	PRECACHE_MODEL("models/p_hgun.mdl");
+	PRECACHE_MODEL("models/v_hgun.dol");
+	PRECACHE_MODEL("models/w_hgun.dol");
+	PRECACHE_MODEL("models/p_hgun.dol");
 
 	UTIL_PrecacheOther("hornet");
 }
@@ -123,7 +123,7 @@ int CHgun::GetItemInfo(ItemInfo *p)
 
 BOOL CHgun::Deploy( )
 {
-	return DefaultDeploy( "models/v_hgun.mdl", "models/p_hgun.mdl", HGUN_UP, "hive" );
+	return DefaultDeploy( "models/v_hgun.dol", "models/p_hgun.dol", HGUN_UP, "hive" );
 }
 
 void CHgun::Holster( )
@@ -149,6 +149,7 @@ void CHgun::PrimaryAttack()
 		return;
 	}
 
+	UTIL_SetActuator( m_pPlayer, 1, RANDOM_LONG(50, 200), 50 );
 	UTIL_MakeVectors( m_pPlayer->pev->v_angle );
 
 	CBaseEntity *pHornet = CBaseEntity::Create( "hornet", m_pPlayer->GetGunPosition( ) + gpGlobals->v_forward * 16 + gpGlobals->v_right * 8 + gpGlobals->v_up * -12, m_pPlayer->pev->v_angle, m_pPlayer->edict() );
@@ -189,6 +190,7 @@ void CHgun::SecondaryAttack( void )
 	CBaseEntity *pHornet;
 	Vector vecSrc;
 
+	UTIL_SetActuator( m_pPlayer, 1, RANDOM_LONG(50, 180), 25 );
 	UTIL_MakeVectors( m_pPlayer->pev->v_angle );
 
 	vecSrc = m_pPlayer->GetGunPosition( ) + gpGlobals->v_forward * 16 + gpGlobals->v_right * 8 + gpGlobals->v_up * -12;
@@ -231,7 +233,7 @@ void CHgun::SecondaryAttack( void )
 	pHornet->pev->velocity = gpGlobals->v_forward * 1200;
 	pHornet->pev->angles = UTIL_VecToAngles( pHornet->pev->velocity );
 
-	pHornet->SetThink( CHornet::StartDart );
+	pHornet->SetThink( &CHornet::StartDart );
 
 	m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType]--;
 	m_pPlayer->m_iWeaponVolume = NORMAL_GUN_VOLUME;
@@ -265,6 +267,7 @@ void CHgun::Reload( void )
 
 void CHgun::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 	Reload( );
 
 	if (m_flTimeWeaponIdle > gpGlobals->time)
