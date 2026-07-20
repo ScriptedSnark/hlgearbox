@@ -29,6 +29,7 @@ extern DLL_GLOBAL BOOL	g_fGameOver;
 extern int gmsgDeathMsg;	// client dll messages
 extern int gmsgScoreInfo;
 extern int gmsgMOTD;
+extern int gmsgHudColor;
 
 //=========================================================
 //=========================================================
@@ -41,6 +42,35 @@ CHalfLifeRules::CHalfLifeRules( void )
 //=========================================================
 void CHalfLifeRules::Think ( void )
 {
+	cvar_t *pSlowmo = GetEngineCVar( "cheat_slowmo" );
+	if ( pSlowmo && pSlowmo->value > 0 && m_flSlowmoEndTime <= gpGlobals->time )
+		SERVER_COMMAND( "host_framerate 0\n" );
+}
+
+BOOL CHalfLifeRules::ClientCommand( CBasePlayer *pPlayer, const char *pcmd )
+{
+	if ( FStrEq( pcmd, "coopswitch" ) )
+		return TRUE;
+
+	if ( FStrEq( pcmd, "slavemode" ) )
+	{
+		pPlayer->GiveNamedItem( "weapon_islave" );
+		return TRUE;
+	}
+
+	if ( FStrEq( pcmd, "slowmo" ) )
+	{
+		cvar_t *pSlowmo = GetEngineCVar( "cheat_slowmo" );
+		if ( pSlowmo && pSlowmo->value > 0 && m_flNextSlowmoTime <= gpGlobals->time )
+		{
+			m_flSlowmoEndTime = gpGlobals->time + 4.0f;
+			m_flNextSlowmoTime = gpGlobals->time + 25.0f;
+			SERVER_COMMAND( "host_framerate 0.006\n" );
+		}
+		return TRUE;
+	}
+
+	return FALSE;
 }
 
 //=========================================================
@@ -99,6 +129,14 @@ BOOL CHalfLifeRules :: ClientConnected( edict_t *pEntity, const char *pszName, c
 
 void CHalfLifeRules :: InitHUD( CBasePlayer *pl )
 {
+	MESSAGE_BEGIN( MSG_ONE, gmsgHudColor, NULL, pl->edict() );
+		WRITE_BYTE( 255 );
+		WRITE_BYTE( 160 );
+		WRITE_BYTE( 0 );
+	MESSAGE_END();
+
+	if ( m_fInfiniteAmmo )
+		pl->SendAmmoUpdate();
 }
 
 //=========================================================
@@ -121,6 +159,10 @@ float CHalfLifeRules::FlPlayerFallDamage( CBasePlayer *pPlayer )
 //=========================================================
 void CHalfLifeRules :: PlayerSpawn( CBasePlayer *pPlayer )
 {
+	pPlayer->InitInfiniteAmmo( FALSE, &m_fInfiniteAmmo );
+	cvar_t *pSlaveMode = GetEngineCVar( "cheat_slavemode" );
+	if ( pSlaveMode && pSlaveMode->value > 0 )
+		pPlayer->GiveNamedItem( "weapon_islave" );
 }
 
 //=========================================================
