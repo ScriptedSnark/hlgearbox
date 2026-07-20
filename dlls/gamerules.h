@@ -20,6 +20,7 @@
 //#include "items.h"
 class CBasePlayerItem;
 class CBasePlayer;
+class CBaseMonster;
 class CItem;
 class CBasePlayerAmmo;
 
@@ -59,6 +60,14 @@ enum
 class CGameRules
 {
 public:
+	CGameRules( void )
+	{
+		m_fSuitVoiceEnabled = TRUE;
+		m_flSlowmoEndTime = 0;
+		m_flNextSlowmoTime = 0;
+		m_fInfiniteAmmo = FALSE;
+	}
+
 	virtual void RefreshSkillData( void );// fill skill data struct with proper values
 	virtual void Think( void ) = 0;// GR_Think - runs every server frame, should handle any timer tasks, periodic events, etc.
 	virtual BOOL IsAllowedToSpawn( CBaseEntity *pEntity ) = 0;  // Can this item spawn (eg monsters don't spawn in deathmatch).
@@ -72,6 +81,7 @@ public:
 	virtual BOOL IsDeathmatch( void ) = 0;//is this a deathmatch game?
 	virtual BOOL IsTeamplay( void ) { return FALSE; };// is this deathmatch game being played with team rules?
 	virtual BOOL IsCoOp( void ) = 0;// is this a coop game?
+	virtual BOOL IsCoopplay( void ) { return FALSE; }
 	virtual const char *GetGameDescription( void ) { return "Half-Life"; }  // this is the game name that gets seen in the server browser
 	
 // Client connection/disconnection
@@ -100,6 +110,7 @@ public:
 	virtual int IPointsForKill( CBasePlayer *pAttacker, CBasePlayer *pKilled ) = 0;// how many points do I award whoever kills this player?
 	virtual void PlayerKilled( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor ) = 0;// Called each time a player dies
 	virtual void DeathNotice( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor )=  0;// Call this from within a GameRules class to report an obituary.
+	virtual void MonsterKilled( CBaseMonster *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
 // Weapon retrieval
 	virtual BOOL CanHavePlayerItem( CBasePlayer *pPlayer, CBasePlayerItem *pWeapon );// The player is touching an CBasePlayerItem, do I give it to him?
 	virtual void PlayerGotWeapon( CBasePlayer *pPlayer, CBasePlayerItem *pWeapon ) = 0;// Called each time a player picks up a weapon from the ground
@@ -157,6 +168,16 @@ public:
 
 	// Immediately end a multiplayer game
 	virtual void EndMultiplayerGame( void ) {}
+	virtual void LocalClientViewChanged( int iPlayer, float *pAngles, const float *pTargetPosition );
+	virtual CBasePlayer *GetPlayerByTeamNumber( int teamNumber ) { return NULL; }
+	virtual void SetSuitVoiceEnabled( BOOL enabled ) { m_fSuitVoiceEnabled = enabled; }
+	virtual BOOL IsSuitVoiceEnabled( void ) { return m_fSuitVoiceEnabled; }
+
+protected:
+	BOOL m_fSuitVoiceEnabled;
+	float m_flSlowmoEndTime;
+	float m_flNextSlowmoTime;
+	BOOL m_fInfiniteAmmo;
 };
 
 extern CGameRules *InstallGameRules( void );
@@ -183,6 +204,7 @@ public:
 	virtual BOOL IsMultiplayer( void );
 	virtual BOOL IsDeathmatch( void );
 	virtual BOOL IsCoOp( void );
+	virtual BOOL ClientCommand( CBasePlayer *pPlayer, const char *pcmd );
 
 // Client connection/disconnection
 	virtual BOOL ClientConnected( edict_t *pEntity, const char *pszName, const char *pszAddress, char szRejectReason[ 128 ] );
@@ -270,6 +292,7 @@ public:
 	virtual BOOL IsMultiplayer( void );
 	virtual BOOL IsDeathmatch( void );
 	virtual BOOL IsCoOp( void );
+	virtual BOOL ClientCommand( CBasePlayer *pPlayer, const char *pcmd );
 
 // Client connection/disconnection
 	// If ClientConnected returns FALSE, the connection is rejected and the user is provided the reason specified in
@@ -354,6 +377,114 @@ protected:
 	float m_flIntermissionEndTime;
 	BOOL m_iEndIntermissionButtonHit;
 	void SendMOTDToClient( edict_t *client );
+};
+
+class CHalfLifeCoOp : public CHalfLifeMultiplay
+{
+public:
+	CHalfLifeCoOp( void );
+
+	virtual void RefreshSkillData( void );
+	virtual void Think( void );
+	virtual BOOL FAllowFlashlight( void );
+	virtual BOOL IsMultiplayer( void );
+	virtual BOOL IsDeathmatch( void );
+	virtual BOOL IsTeamplay( void );
+	virtual BOOL IsCoOp( void );
+	virtual const char *GetGameDescription( void );
+	virtual BOOL ClientCommand( CBasePlayer *pPlayer, const char *pcmd );
+	virtual BOOL ClientConnected( edict_t *pEntity, const char *pszName, const char *pszAddress, char szRejectReason[128] );
+	virtual void InitHUD( CBasePlayer *pPlayer );
+	virtual void ClientDisconnected( edict_t *pClient );
+	virtual void UpdateGameMode( CBasePlayer *pPlayer );
+	virtual float FlPlayerFallDamage( CBasePlayer *pPlayer );
+	virtual BOOL FPlayerCanTakeDamage( CBasePlayer *pPlayer, CBaseEntity *pAttacker );
+	virtual BOOL ShouldAutoAim( CBasePlayer *pPlayer, edict_t *pTarget );
+	virtual void PlayerSpawn( CBasePlayer *pPlayer );
+	virtual edict_t *GetPlayerSpawnSpot( CBasePlayer *pPlayer );
+	virtual void PlayerThink( CBasePlayer *pPlayer );
+	virtual BOOL FPlayerCanRespawn( CBasePlayer *pPlayer );
+	virtual float FlPlayerSpawnTime( CBasePlayer *pPlayer );
+	virtual int IPointsForKill( CBasePlayer *pAttacker, CBasePlayer *pKilled );
+	virtual void PlayerKilled( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+	virtual void DeathNotice( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+	virtual void MonsterKilled( CBaseMonster *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+	virtual int DeadPlayerWeapons( CBasePlayer *pPlayer );
+	virtual int PlayerRelationship( CBaseEntity *pPlayer, CBaseEntity *pTarget );
+	virtual BOOL PlayTextureSounds( void );
+	virtual BOOL FAllowMonsters( void );
+	virtual CBasePlayer *GetPlayerByTeamNumber( int teamNumber );
+
+	virtual int WeaponShouldRespawn( CBasePlayerItem *pWeapon );
+	virtual float FlWeaponRespawnTime( CBasePlayerItem *pWeapon );
+	virtual float FlWeaponTryRespawn( CBasePlayerItem *pWeapon );
+	virtual int ItemShouldRespawn( CItem *pItem );
+	virtual float FlItemRespawnTime( CItem *pItem );
+	virtual int AmmoShouldRespawn( CBasePlayerAmmo *pAmmo );
+	virtual float FlAmmoRespawnTime( CBasePlayerAmmo *pAmmo );
+	virtual float FlHealthChargerRechargeTime( void );
+	virtual float FlHEVChargerRechargeTime( void );
+
+private:
+	int AddPlayer( CBasePlayer *pPlayer );
+	int FindPlayerSlot( CBasePlayer *pPlayer );
+	void RemovePlayer( CBasePlayer *pPlayer );
+	void CreateSidekick( void );
+	BOOL RemoveSidekick( Vector &vecOrigin, Vector &vecAngles, CBasePlayer *pPlayer );
+	void SwitchCoOpPlayer( void );
+	void ClearSwitchTarget( CBasePlayer *pPlayer );
+	void SwapPlayerState( CBasePlayer *pSidekick, CBasePlayer *pLocal );
+	virtual int IPointsForMonsterKill( CBasePlayer *pAttacker, CBaseMonster *pVictim );
+	BOOL m_DisableDeathMessages;
+	BOOL m_DisableDeathPenalty;
+	BYTE m_rgPlayerSlots[2];
+	int m_iCurrentRole;
+	int m_iPlayerCount;
+	int m_iSidekickCount;
+	BOOL m_fUseSidekickSpawn;
+	Vector m_vecSidekickOrigin;
+	Vector m_vecSidekickAngles;
+	BOOL m_fSidekicksSpawned;
+	float m_flSidekickSpawnTime;
+	BOOL m_fUpdatePlayerModels;
+};
+
+class CHalfLifeCoopplay : public CHalfLifeMultiplay
+{
+public:
+	CHalfLifeCoopplay( void );
+
+	virtual void Think( void );
+	virtual BOOL IsTeamplay( void );
+	virtual BOOL IsCoOp( void );
+	virtual BOOL IsCoopplay( void );
+	virtual const char *GetGameDescription( void );
+	virtual BOOL ClientCommand( CBasePlayer *pPlayer, const char *pcmd );
+	virtual void UpdateGameMode( CBasePlayer *pPlayer );
+	virtual float FlPlayerFallDamage( CBasePlayer *pPlayer );
+	virtual BOOL ShouldAutoAim( CBasePlayer *pPlayer, edict_t *pTarget );
+	virtual BOOL FPlayerCanRespawn( CBasePlayer *pPlayer );
+	virtual float FlPlayerSpawnTime( CBasePlayer *pPlayer );
+	virtual int IPointsForKill( CBasePlayer *pAttacker, CBasePlayer *pKilled );
+	virtual void PlayerKilled( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+	virtual void DeathNotice( CBasePlayer *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+	virtual void MonsterKilled( CBaseMonster *pVictim, entvars_t *pKiller, entvars_t *pInflictor );
+
+	virtual int WeaponShouldRespawn( CBasePlayerItem *pWeapon );
+	virtual float FlWeaponRespawnTime( CBasePlayerItem *pWeapon );
+	virtual float FlWeaponTryRespawn( CBasePlayerItem *pWeapon );
+	virtual int ItemShouldRespawn( CItem *pItem );
+	virtual float FlItemRespawnTime( CItem *pItem );
+	virtual int AmmoShouldRespawn( CBasePlayerAmmo *pAmmo );
+	virtual float FlAmmoRespawnTime( CBasePlayerAmmo *pAmmo );
+	virtual float FlHealthChargerRechargeTime( void );
+	virtual int DeadPlayerWeapons( CBasePlayer *pPlayer );
+	virtual BOOL FAllowMonsters( void );
+
+private:
+	virtual int IPointsForMonsterKill( CBasePlayer *pAttacker, CBaseMonster *pVictim );
+	BOOL m_DisableDeathMessages;
+	BOOL m_DisableDeathPenalty;
 };
 
 extern DLL_GLOBAL CGameRules*	g_pGameRules;

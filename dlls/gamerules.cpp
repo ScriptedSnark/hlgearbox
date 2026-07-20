@@ -24,6 +24,7 @@
 #include	"gamerules.h"
 #include	"teamplay_gamerules.h"
 #include	"skill.h"
+#include	"game.h"
 
 extern edict_t *EntSelectSpawnPoint( CBaseEntity *pPlayer );
 
@@ -32,6 +33,17 @@ extern DLL_GLOBAL BOOL	g_fGameOver;
 extern int gmsgDeathMsg;	// client dll messages
 extern int gmsgScoreInfo;
 extern int gmsgMOTD;
+
+void CGameRules::MonsterKilled( CBaseMonster *, entvars_t *, entvars_t * )
+{
+}
+
+void CGameRules::LocalClientViewChanged( int iPlayer, float *pAngles, const float *pTargetPosition )
+{
+	CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( iPlayer );
+	if ( pPlayer )
+		pPlayer->LocalClientViewChanged( iPlayer, pAngles, pTargetPosition );
+}
 
 //=========================================================
 //=========================================================
@@ -106,17 +118,16 @@ BOOL CGameRules::CanHavePlayerItem( CBasePlayer *pPlayer, CBasePlayerItem *pWeap
 //=========================================================
 void CGameRules::RefreshSkillData ( void )
 {
-	int	iSkill;
+	g_iSkillLevel = IsCoOp() ? SKILL_MEDIUM : (int)CVAR_GET_FLOAT("skill");
+	int iSkill = g_iSkillLevel;
 
-	iSkill = (int)CVAR_GET_FLOAT("skill");
-
-	if ( iSkill < 1 )
+	if ( iSkill < SKILL_EASY )
 	{
-		iSkill = 1;
+		iSkill = SKILL_EASY;
 	}
-	else if ( iSkill > 3 )
+	else if ( iSkill > SKILL_HARD )
 	{
-		iSkill = 3; 
+		iSkill = SKILL_HARD;
 	}
 
 	gSkillData.iSkillLevel = iSkill;
@@ -219,6 +230,8 @@ void CGameRules::RefreshSkillData ( void )
 
 	// Crowbar whack
 	gSkillData.plrDmgCrowbar = GetSkillCvar( "sk_plr_crowbar");
+	gSkillData.plrDmgISlave = GetSkillCvar( "sk_plr_islave" );
+	gSkillData.plrDmgISlaveZap = GetSkillCvar( "sk_plr_islavezap" );
 
 	// Glock Round
 	gSkillData.plrDmg9MM = GetSkillCvar( "sk_plr_9mm_bullet");
@@ -295,6 +308,10 @@ void CGameRules::RefreshSkillData ( void )
 	gSkillData.plrStomach = GetSkillCvar( "sk_player_stomach" );
 	gSkillData.plrLeg = GetSkillCvar( "sk_player_leg" );
 	gSkillData.plrArm = GetSkillCvar( "sk_player_arm" );
+
+	gSkillData.flyerHealth = GetSkillCvar( "sk_flyer_health" );
+	gSkillData.flyerDamage = GetSkillCvar( "sk_flyer_damage" );
+	gSkillData.focusHealth = GetSkillCvar( "sk_focus_health" );
 }
 
 //=========================================================
@@ -306,29 +323,22 @@ CGameRules *InstallGameRules( void )
 	SERVER_COMMAND( "exec game.cfg\n" );
 	SERVER_EXECUTE( );
 
+	if ( gpGlobals->coop > 0 )
+		return new CHalfLifeCoOp;
+
 	if ( !gpGlobals->deathmatch )
 	{
 		// generic half-life
 		return new CHalfLifeRules;
 	}
-	else
+	if ( teamplay.value > 0 )
 	{
-		if ( CVAR_GET_FLOAT( "mp_teamplay" ) > 0 )
-		{
-			// teamplay
-			return new CHalfLifeTeamplay;
-		}
-		if ((int)gpGlobals->deathmatch == 1)
-		{
-			// vanilla deathmatch
-			return new CHalfLifeMultiplay;
-		}
-		else
-		{
-			// vanilla deathmatch??
-			return new CHalfLifeMultiplay;
-		}
+		// teamplay
+		return new CHalfLifeTeamplay;
 	}
+
+	// vanilla deathmatch
+	return new CHalfLifeMultiplay;
 }
 
 
