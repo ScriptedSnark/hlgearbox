@@ -76,7 +76,7 @@ void CHalfLifeTeamplay :: Think ( void )
 		return;
 	}
 
-	float flTimeLimit = CVAR_GET_FLOAT("mp_timelimit") * 60;
+	float flTimeLimit = timelimit.value * 60;
 	
 	if ( flTimeLimit != 0 && gpGlobals->time >= flTimeLimit )
 	{
@@ -108,12 +108,7 @@ BOOL CHalfLifeTeamplay :: ClientCommand( CBasePlayer *pPlayer, const char *pcmd 
 {
 	if ( FStrEq( pcmd, "menuselect" ) )
 	{
-		if ( CMD_ARGC() < 2 )
-			return TRUE;
-
-		int slot = atoi( CMD_ARGV(1) );
-
-		// select the item from the current menu
+		int argc = CMD_ARGC();
 
 		return TRUE;
 	}
@@ -186,7 +181,6 @@ void CHalfLifeTeamplay::InitHUD( CBasePlayer *pPlayer )
 
 	ChangePlayerTeam( pPlayer, pPlayer->m_szTeamName, FALSE, FALSE );
 	UTIL_SayText( text, pPlayer );
-	int clientIndex = pPlayer->entindex();
 	RecountTeams();
 	// update this player with all the other players team info
 	// loop through all active players and send their team info to the new client
@@ -255,7 +249,7 @@ void CHalfLifeTeamplay::ClientUserInfoChanged( CBasePlayer *pPlayer, char *infob
 	// prevent skin/color/model changes
 	char *mdls = g_engfuncs.pfnInfoKeyValue( infobuffer, "model" );
 
-	if ( !stricmp( mdls, pPlayer->m_szTeamName ) )
+	if ( !strcasecmp( mdls, pPlayer->m_szTeamName ) )
 		return;
 
 	if ( defaultteam.value )
@@ -269,7 +263,7 @@ void CHalfLifeTeamplay::ClientUserInfoChanged( CBasePlayer *pPlayer, char *infob
 		return;
 	}
 
-	if ( defaultteam.value || !IsValidTeam( mdls ) )
+	if ( !IsValidTeam( mdls ) )
 	{
 		int clientIndex = pPlayer->entindex();
 
@@ -347,7 +341,7 @@ BOOL CHalfLifeTeamplay::FPlayerCanTakeDamage( CBasePlayer *pPlayer, CBaseEntity 
 	if ( pAttacker && PlayerRelationship( pPlayer, pAttacker ) == GR_TEAMMATE )
 	{
 		// my teammate hit me.
-		if ( (CVAR_GET_FLOAT("mp_friendlyfire") == 0) && (pAttacker != pPlayer) )
+		if ( friendlyfire.value == 0 && pAttacker != pPlayer )
 		{
 			// friendly fire is off, and this hit came from someone other than myself,  then don't get hurt
 			return FALSE;
@@ -366,7 +360,7 @@ int CHalfLifeTeamplay::PlayerRelationship( CBaseEntity *pPlayer, CBaseEntity *pT
 	if ( !pPlayer || !pTarget || !pTarget->IsPlayer() )
 		return GR_NOTTEAMMATE;
 
-	if ( (*GetTeamID(pPlayer) != '\0') && (*GetTeamID(pTarget) != '\0') && !stricmp( GetTeamID(pPlayer), GetTeamID(pTarget) ) )
+	if ( (*GetTeamID(pPlayer) != '\0') && (*GetTeamID(pTarget) != '\0') && !strcasecmp( GetTeamID(pPlayer), GetTeamID(pTarget) ) )
 	{
 		return GR_TEAMMATE;
 	}
@@ -424,7 +418,7 @@ int CHalfLifeTeamplay::GetTeamIndex( const char *pTeamName )
 		// try to find existing team
 		for ( int tm = 0; tm < num_teams; tm++ )
 		{
-			if ( !stricmp( team_names[tm], pTeamName ) )
+			if ( !strcasecmp( team_names[tm], pTeamName ) )
 				return tm;
 		}
 	}
@@ -545,7 +539,7 @@ void CHalfLifeTeamplay::RecountTeams( void )
 
 			if ( tm >= 0 )
 			{
-				team_scores[tm] += plr->pev->frags;
+				team_scores[tm] += (int)plr->pev->frags;
 			}
 		}
 	}
