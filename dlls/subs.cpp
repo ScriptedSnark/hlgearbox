@@ -26,12 +26,67 @@
 #include "saverestore.h"
 #include "nodes.h"
 #include "doors.h"
+#include "MethodPointerTable.h"
 
 extern CGraph WorldGraph;
 
 extern BOOL FEntIsVisible(entvars_t* pev, entvars_t* pevTarget);
 
 extern DLL_GLOBAL int g_iSkillLevel;
+
+void RegisterBaseEntityMethods()
+{
+	RegisterMethodPointer( "006", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "017", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "039", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "057", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "059", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "070", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "073", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "082", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "083", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "088", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "090", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "095", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "101", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "112", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "115", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "116", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "118", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "138", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "149", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "156", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "157", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "209", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "237", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "240", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "347", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "255", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "258", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "262", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "263", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "270", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "290", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "313", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "339", &CBaseEntity::SUB_Remove );
+	RegisterMethodPointer( "341", &CBaseEntity::SUB_Remove );
+
+	RegisterMethodPointer( "048", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "122", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "131", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "143", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "152", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "185", &CBaseEntity::SUB_DoNothing );
+	RegisterMethodPointer( "320", &CBaseEntity::SUB_DoNothing );
+
+	RegisterMethodPointer( "031", &CBaseEntity::SUB_CallUseToggle );
+	RegisterMethodPointer( "349", &CBaseEntity::SUB_CallUseToggle );
+	RegisterMethodPointer( "151", &CBaseEntity::SUB_CallUseToggle );
+	RegisterMethodPointer( "272", &CBaseDelay::DelayThink );
+	RegisterMethodPointer( "288", &CBaseDelay::DelayThink );
+	RegisterMethodPointer( "273", &CBaseToggle::AngularMoveDone );
+	RegisterMethodPointer( "274", &CBaseToggle::LinearMoveDone );
+}
 
 
 // Landmark class
@@ -65,8 +120,15 @@ public:
 private:
 };
 
+class CBaseCoopStart : public CPointEntity
+{
+public:
+	void KeyValue( KeyValueData *pkvd );
+};
+
 // These are the new entry points to entities. 
 LINK_ENTITY_TO_CLASS(info_player_deathmatch,CBaseDMStart);
+LINK_ENTITY_TO_CLASS(info_player_coop,CBaseCoopStart);
 LINK_ENTITY_TO_CLASS(info_player_start,CPointEntity);
 LINK_ENTITY_TO_CLASS(info_landmark,CPointEntity);
 
@@ -86,6 +148,17 @@ BOOL CBaseDMStart::IsTriggered( CBaseEntity *pEntity )
 	BOOL master = UTIL_IsMasterTriggered( pev->netname, pEntity );
 
 	return master;
+}
+
+void CBaseCoopStart::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "index" ) )
+	{
+		pev->team = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else
+		CPointEntity::KeyValue( pkvd );
 }
 
 // This updates global tables that need to know about entities being removed
@@ -231,7 +304,7 @@ void CBaseDelay :: SUB_UseTargets( CBaseEntity *pActivator, USE_TYPE useType, fl
 
 		pTemp->pev->nextthink = gpGlobals->time + m_flDelay;
 
-		pTemp->SetThink( DelayThink );
+		pTemp->SetThink( &CBaseDelay::DelayThink );
 		
 		// Save the useType
 		pTemp->pev->button = (int)useType;
@@ -413,7 +486,7 @@ void CBaseToggle ::  LinearMove( Vector	vecDest, float flSpeed )
 
 	// set nextthink to trigger a call to LinearMoveDone when dest is reached
 	pev->nextthink = pev->ltime + flTravelTime;
-	SetThink( LinearMoveDone );
+	SetThink( &CBaseToggle::LinearMoveDone );
 
 	// scale the destdelta vector by the time spent traveling to get velocity
 	pev->velocity = vecDestDelta / flTravelTime;
@@ -473,7 +546,7 @@ void CBaseToggle :: AngularMove( Vector vecDestAngle, float flSpeed )
 
 	// set nextthink to trigger a call to AngularMoveDone when dest is reached
 	pev->nextthink = pev->ltime + flTravelTime;
-	SetThink( AngularMoveDone );
+	SetThink( &CBaseToggle::AngularMoveDone );
 
 	// scale the destdelta vector by the time spent traveling to get velocity
 	pev->avelocity = vecDestDelta / flTravelTime;
