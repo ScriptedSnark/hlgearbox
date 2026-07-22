@@ -29,6 +29,8 @@
 #include "maprules.h"
 #include "cbase.h"
 #include "player.h"
+#include "skill.h"
+#include "weapons.h"
 
 class CRuleEntity : public CBaseEntity
 {
@@ -827,7 +829,7 @@ void CGamePlayerEquip::EquipPlayer( CBaseEntity *pEntity )
 {
 	CBasePlayer *pPlayer = NULL;
 
-	if ( pEntity->IsPlayer() )
+	if ( pEntity && pEntity->IsPlayer() )
 	{
 		pPlayer = (CBasePlayer *)pEntity;
 	}
@@ -841,7 +843,17 @@ void CGamePlayerEquip::EquipPlayer( CBaseEntity *pEntity )
 			break;
 		for ( int j = 0; j < m_weaponCount[i]; j++ )
 		{
- 			pPlayer->GiveNamedItem( STRING(m_weaponNames[i]) );
+			if ( FStrEq( STRING(m_weaponNames[i]), "item_battery" ) )
+			{
+				pPlayer->pev->armorvalue += gSkillData.batteryCapacity;
+				pPlayer->pev->armorvalue = min( pPlayer->pev->armorvalue, MAX_NORMAL_BATTERY );
+			}
+			else
+			{
+				g_pGameRules->SetSuitVoiceEnabled( FALSE );
+				pPlayer->GiveNamedItem( STRING(m_weaponNames[i]) );
+				g_pGameRules->SetSuitVoiceEnabled( TRUE );
+			}
 		}
 	}
 }
