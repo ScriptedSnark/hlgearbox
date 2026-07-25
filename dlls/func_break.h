@@ -27,7 +27,7 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	void KeyValue( KeyValueData* pkvd);
-	void EXPORT BreakTouch( CBaseEntity *pOther );
+	void BreakTouch( CBaseEntity *pOther );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void DamageSound( void );
 
@@ -41,7 +41,7 @@ public:
 
 	int	 DamageDecal( int bitsDamageType );
 
-	void EXPORT		Die( void );
+	void Die( void );
 	virtual int		ObjectCaps( void ) { return (CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION); }
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );

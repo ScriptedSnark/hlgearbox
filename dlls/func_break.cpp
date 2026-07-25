@@ -26,6 +26,7 @@
 #include "func_break.h"
 #include "decals.h"
 #include "explode.h"
+#include "MethodPointerTable.h"
 
 extern DLL_GLOBAL Vector		g_vecAttackDir;
 
@@ -65,9 +66,9 @@ void CBreakable::KeyValue( KeyValueData* pkvd )
 	// UNDONE_WC: explicitly ignoring these fields, but they shouldn't be in the map file!
 	if (FStrEq(pkvd->szKeyName, "explosion"))
 	{
-		if (!stricmp(pkvd->szValue, "directed"))
+		if (!strcasecmp(pkvd->szValue, "directed"))
 			m_Explosion = expDirected;
-		else if (!stricmp(pkvd->szValue, "random"))
+		else if (!strcasecmp(pkvd->szValue, "random"))
 			m_Explosion = expRandom;
 		else
 			m_Explosion = expRandom;
@@ -158,7 +159,7 @@ void CBreakable::Spawn( void )
 	
 	SET_MODEL(ENT(pev), STRING(pev->model) );//set size and link into world.
 
-	SetTouch( BreakTouch );
+	SetTouch( &CBreakable::BreakTouch );
 	if ( FBitSet( pev->spawnflags, SF_BREAK_TRIGGER_ONLY ) )		// Only break on trigger
 		SetTouch( NULL );
 
@@ -277,18 +278,18 @@ void CBreakable::MaterialSoundRandom( edict_t *pEdict, Materials soundMaterial, 
 
 void CBreakable::Precache( void )
 {
-	const char *pGibName;
+	const char *pGibName = NULL;
 
     switch (m_Material) 
 	{
 	case matWood:
-		pGibName = "models/woodgibs.mdl";
+		pGibName = "models/woodgibs.dol";
 		
 		PRECACHE_SOUND("debris/bustcrate1.wav");
 		PRECACHE_SOUND("debris/bustcrate2.wav");
 		break;
 	case matFlesh:
-		pGibName = "models/fleshgibs.mdl";
+		pGibName = "models/fleshgibs.dol";
 		
 		PRECACHE_SOUND("debris/bustflesh1.wav");
 		PRECACHE_SOUND("debris/bustflesh2.wav");
@@ -296,7 +297,7 @@ void CBreakable::Precache( void )
 	case matComputer:
 		PRECACHE_SOUND("buttons/spark5.wav");
 		PRECACHE_SOUND("buttons/spark6.wav");
-		pGibName = "models/computergibs.mdl";
+		pGibName = "models/computergibs.dol";
 		
 		PRECACHE_SOUND("debris/bustmetal1.wav");
 		PRECACHE_SOUND("debris/bustmetal2.wav");
@@ -304,31 +305,31 @@ void CBreakable::Precache( void )
 
 	case matUnbreakableGlass:
 	case matGlass:
-		pGibName = "models/glassgibs.mdl";
+		pGibName = "models/glassgibs.dol";
 		
 		PRECACHE_SOUND("debris/bustglass1.wav");
 		PRECACHE_SOUND("debris/bustglass2.wav");
 		break;
 	case matMetal:
-		pGibName = "models/metalplategibs.mdl";
+		pGibName = "models/metalplategibs.dol";
 		
 		PRECACHE_SOUND("debris/bustmetal1.wav");
 		PRECACHE_SOUND("debris/bustmetal2.wav");
 		break;
 	case matCinderBlock:
-		pGibName = "models/cindergibs.mdl";
+		pGibName = "models/cindergibs.dol";
 		
 		PRECACHE_SOUND("debris/bustconcrete1.wav");
 		PRECACHE_SOUND("debris/bustconcrete2.wav");
 		break;
 	case matRocks:
-		pGibName = "models/rockgibs.mdl";
+		pGibName = "models/rockgibs.dol";
 		
 		PRECACHE_SOUND("debris/bustconcrete1.wav");
 		PRECACHE_SOUND("debris/bustconcrete2.wav");
 		break;
 	case matCeilingTile:
-		pGibName = "models/ceilinggibs.mdl";
+		pGibName = "models/ceilinggibs.dol";
 		
 		PRECACHE_SOUND ("debris/bustceiling.wav");  
 		break;
@@ -337,7 +338,7 @@ void CBreakable::Precache( void )
 	if ( m_iszGibModel )
 		pGibName = STRING(m_iszGibModel);
 
-	m_idShard = PRECACHE_MODEL( (char *)pGibName );
+	m_idShard = pGibName ? PRECACHE_MODEL( (char *)pGibName ) : 0;
 
 	// Precache the spawn item's data
 	if ( m_iszSpawnObject )
@@ -353,7 +354,7 @@ void CBreakable::DamageSound( void )
 	int pitch;
 	float fvol;
 	char *rgpsz[6];
-	int i;
+	int i = 0;
 	int material = m_Material;
 
 //	if (RANDOM_LONG(0,1))
@@ -453,7 +454,7 @@ void CBreakable::BreakTouch( CBaseEntity *pOther )
 		// play creaking sound here.
 		DamageSound();
 
-		SetThink ( Die );
+		SetThink ( &CBreakable::Die );
 		SetTouch( NULL );
 		
 		if ( m_flDelay == 0 )
@@ -696,7 +697,7 @@ void CBreakable::Die( void )
 		WRITE_SHORT( m_idShard );	//model id#
 
 		// # of shards
-		WRITE_BYTE( 0 );	// let client decide
+		WRITE_BYTE( m_iszSpawnObject ? 10 : 0 );	// let client decide
 
 		// duration
 		WRITE_BYTE( 25 );// 2.5 seconds
@@ -737,7 +738,7 @@ void CBreakable::Die( void )
 	// Fire targets on break
 	SUB_UseTargets( NULL, USE_TOGGLE, 0 );
 
-	SetThink( SUB_Remove );
+	SetThink( &CBreakable::SUB_Remove );
 	pev->nextthink = pev->ltime + 0.1;
 	if ( m_iszSpawnObject )
 		CBaseEntity::Create( (char *)STRING(m_iszSpawnObject), VecBModelOrigin(pev), pev->angles, edict() );
@@ -778,7 +779,7 @@ public:
 	void	Move( CBaseEntity *pMover, int push );
 	void	KeyValue( KeyValueData *pkvd );
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void	EXPORT StopSound( void );
+	void	StopSound( void );
 //	virtual void	SetActivator( CBaseEntity *pActivator ) { m_pPusher = pActivator; }
 
 	virtual int	ObjectCaps( void ) { return (CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | FCAP_CONTINUOUS_USE; }
@@ -878,7 +879,7 @@ void CPushable :: KeyValue( KeyValueData *pkvd )
 	}
 	else if ( FStrEq(pkvd->szKeyName, "buoyancy") )
 	{
-		pev->skin = atof(pkvd->szValue);
+		pev->skin = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else
@@ -994,5 +995,11 @@ int CPushable::TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, floa
 		return CBreakable::TakeDamage( pevInflictor, pevAttacker, flDamage, bitsDamageType );
 
 	return 1;
+}
+
+void RegisterBreakableMethods()
+{
+	RegisterMethodPointer("111", &CBreakable::Die);
+	RegisterMethodPointer("113", &CBreakable::BreakTouch);
 }
 
