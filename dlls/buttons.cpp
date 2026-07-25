@@ -25,6 +25,7 @@
 #include "cbase.h"
 #include "saverestore.h"
 #include "doors.h"
+#include "MethodPointerTable.h"
 
 
 #define SF_BUTTON_DONTMOVE		1
@@ -32,6 +33,7 @@
 #define	SF_BUTTON_TOGGLE		32	// button stays pushed until reactivated
 #define	SF_BUTTON_SPARK_IF_OFF	64	// button sparks in OFF state
 #define SF_BUTTON_TOUCH_ONLY	256	// button only fires as a result of USE key.
+#define SF_BUTTON_NO_INDICATOR	0x0200
 
 #define SF_GLOBAL_SET			1	// Set global state to initial state on spawn
 
@@ -164,6 +166,7 @@ void CMultiSource::KeyValue( KeyValueData *pkvd )
 }
 
 #define SF_MULTI_INIT		1
+#define SF_MULTI_LATCH		2
 
 void CMultiSource::Spawn()
 { 
@@ -173,28 +176,34 @@ void CMultiSource::Spawn()
 	pev->movetype = MOVETYPE_NONE;
 	pev->nextthink = gpGlobals->time + 0.1;
 	pev->spawnflags |= SF_MULTI_INIT;	// Until it's initialized
-	SetThink(Register);
+	SetThink(&CMultiSource::Register);
 }
 
 void CMultiSource::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 { 
 	int i = 0;
 
+	if ( !pCaller )
+		return;
+
 	// Find the entity in our list
-	while (i < m_iTotal)
-		if ( m_rgEntities[i++] == pCaller )
-			break;
+	while ( i < m_iTotal && m_rgEntities[i] != pCaller )
+		i++;
 
 	// if we didn't find it, report error and leave
-	if (i > m_iTotal)
+	if ( i >= m_iTotal )
 	{
 		ALERT(at_console, "MultiSrc:Used by non member %s.\n", STRING(pCaller->pev->classname));
 		return;	
 	}
 
-	// CONSIDER: a Use input to the multisource always toggles.  Could check useType for ON/OFF/TOGGLE
-
-	m_rgTriggered[i-1] ^= 1;
+	if ( FBitSet( pev->spawnflags, SF_MULTI_LATCH ) )
+		m_rgTriggered[i] = 1;
+	else
+	{
+		// CONSIDER: a Use input to the multisource always toggles.  Could check useType for ON/OFF/TOGGLE
+		m_rgTriggered[i] ^= 1;
+	}
 
 	// 
 	if ( IsTriggered( pActivator ) )
@@ -240,7 +249,7 @@ void CMultiSource::Register(void)
 	m_iTotal = 0;
 	memset( m_rgEntities, 0, MS_MAX_TARGETS * sizeof(EHANDLE) );
 
-	SetThink(SUB_DoNothing);
+	SetThink(&CMultiSource::SUB_DoNothing);
 
 	// search for all entities which target this multisource (pev->targetname)
 
@@ -361,22 +370,22 @@ void CBaseButton::KeyValue( KeyValueData *pkvd )
 	}	
 	else if (FStrEq(pkvd->szKeyName, "locked_sound"))
 	{
-		m_bLockedSound = atof(pkvd->szValue);
+		m_bLockedSound = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "locked_sentence"))
 	{
-		m_bLockedSentence = atof(pkvd->szValue);
+		m_bLockedSentence = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "unlocked_sound"))
 	{
-		m_bUnlockedSound = atof(pkvd->szValue);
+		m_bUnlockedSound = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "unlocked_sentence"))
 	{
-		m_bUnlockedSentence = atof(pkvd->szValue);
+		m_bUnlockedSentence = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "sounds"))
@@ -455,11 +464,17 @@ void CBaseButton::Spawn( )
 
 	if ( FBitSet ( pev->spawnflags, SF_BUTTON_SPARK_IF_OFF ) )// this button should spark in OFF state
 	{
-		SetThink ( ButtonSpark );
+		SetThink ( &CBaseButton::ButtonSpark );
 		pev->nextthink = gpGlobals->time + 0.5;// no hurry, make sure everything else spawns
 	}
 
 	SetMovedir(pev);
+	if ( fabs( pev->movedir.x ) < 0.001f )
+		pev->movedir.x = 0;
+	if ( fabs( pev->movedir.y ) < 0.001f )
+		pev->movedir.y = 0;
+	if ( fabs( pev->movedir.z ) < 0.001f )
+		pev->movedir.z = 0;
 
 	pev->movetype	= MOVETYPE_PUSH;
 	pev->solid		= SOLID_BSP;
@@ -495,12 +510,12 @@ void CBaseButton::Spawn( )
 
 	if ( FBitSet ( pev->spawnflags, SF_BUTTON_TOUCH_ONLY ) ) // touchable button
 	{
-		SetTouch( ButtonTouch );
+		SetTouch( &CBaseButton::ButtonTouch );
 	}
 	else 
 	{
 		SetTouch ( NULL );
-		SetUse	 ( ButtonUse );
+		SetUse	 ( &CBaseButton::ButtonUse );
 	}
 }
 
@@ -567,7 +582,7 @@ void DoSpark(entvars_t *pev, const Vector &location )
 
 void CBaseButton::ButtonSpark ( void )
 {
-	SetThink ( ButtonSpark );
+	SetThink ( &CBaseButton::ButtonSpark );
 	pev->nextthink = gpGlobals->time + ( 0.1 + RANDOM_FLOAT ( 0, 1.5 ) );// spark again at random interval
 
 	DoSpark( pev, pev->mins );
@@ -680,7 +695,7 @@ void CBaseButton::ButtonActivate( )
 	ASSERT(m_toggle_state == TS_AT_BOTTOM);
 	m_toggle_state = TS_GOING_UP;
 	
-	SetMoveDone( TriggerAndWait );
+	SetMoveDone( &CBaseButton::TriggerAndWait );
 	if (!m_fRotating)
 		LinearMove( m_vecPosition2, pev->speed);
 	else
@@ -709,12 +724,12 @@ void CBaseButton::TriggerAndWait( void )
 		SetTouch ( NULL );
 		}
 		else
-			SetTouch( ButtonTouch );
+			SetTouch( &CBaseButton::ButtonTouch );
 	}
 	else
 	{
 		pev->nextthink = pev->ltime + m_flWait;
-		SetThink( ButtonReturn );
+		SetThink( &CBaseButton::ButtonReturn );
 	}
 	
 	pev->frame = 1;			// use alternate textures
@@ -732,7 +747,7 @@ void CBaseButton::ButtonReturn( void )
 	ASSERT(m_toggle_state == TS_AT_TOP);
 	m_toggle_state = TS_GOING_DOWN;
 	
-	SetMoveDone( ButtonBackHome );
+	SetMoveDone( &CBaseButton::ButtonBackHome );
 	if (!m_fRotating)
 		LinearMove( m_vecPosition1, pev->speed);
 	else
@@ -784,12 +799,12 @@ void CBaseButton::ButtonBackHome( void )
 		SetTouch ( NULL );
 	}
 	else
-		SetTouch( ButtonTouch );
+		SetTouch( &CBaseButton::ButtonTouch );
 
 // reset think for a sparking button
 	if ( FBitSet ( pev->spawnflags, SF_BUTTON_SPARK_IF_OFF ) )
 	{
-		SetThink ( ButtonSpark );
+		SetThink ( &CBaseButton::ButtonSpark );
 		pev->nextthink = gpGlobals->time + 0.5;// no hurry.
 	}
 }
@@ -857,10 +872,10 @@ void CRotButton::Spawn( void )
 	if ( !FBitSet ( pev->spawnflags, SF_BUTTON_TOUCH_ONLY ) )
 	{
 		SetTouch ( NULL );
-		SetUse	 ( ButtonUse );
+		SetUse	 ( &CRotButton::ButtonUse );
 	}
 	else // touchable button
-		SetTouch( ButtonTouch );
+		SetTouch( &CRotButton::ButtonTouch );
 
 	//SetTouch( ButtonTouch );
 }
@@ -871,6 +886,7 @@ void CRotButton::Spawn( void )
 // rotating buttons were made SOLID_NOT by default since their were some
 // collision problems with them...
 #define SF_MOMENTARY_DOOR		0x0001
+#define SF_MOMENTARY_LOCK_AT_END	0x10000
 
 class CMomentaryRotButton : public CBaseToggle
 {
@@ -885,8 +901,8 @@ public:
 		return flags | FCAP_CONTINUOUS_USE;
 	}
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void	EXPORT Off( void );
-	void	EXPORT Return( void );
+	void	Off( void );
+	void	Return( void );
 	void	UpdateSelf( float value );
 	void	UpdateSelfReturn( float value );
 	void	UpdateAllButtons( float value, int start );
@@ -906,6 +922,8 @@ public:
 	vec3_t	m_start;
 	vec3_t	m_end;
 	int		m_sounds;
+	BOOL	m_fInactive;
+	string_t m_iszEndLockTarget;
 };
 TYPEDESCRIPTION CMomentaryRotButton::m_SaveData[] =
 {
@@ -915,6 +933,8 @@ TYPEDESCRIPTION CMomentaryRotButton::m_SaveData[] =
 	DEFINE_FIELD( CMomentaryRotButton, m_start, FIELD_VECTOR ),
 	DEFINE_FIELD( CMomentaryRotButton, m_end, FIELD_VECTOR ),
 	DEFINE_FIELD( CMomentaryRotButton, m_sounds, FIELD_INTEGER ),
+	DEFINE_FIELD( CMomentaryRotButton, m_fInactive, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CMomentaryRotButton, m_iszEndLockTarget, FIELD_STRING ),
 };
 
 IMPLEMENT_SAVERESTORE( CMomentaryRotButton, CBaseToggle );
@@ -954,6 +974,7 @@ void CMomentaryRotButton::Spawn( void )
 	char *pszSound = ButtonSound( m_sounds );
 	PRECACHE_SOUND(pszSound);
 	pev->noise = ALLOC_STRING(pszSound);
+	m_fInactive = FALSE;
 	m_lastUsed = 0;
 }
 
@@ -967,6 +988,11 @@ void CMomentaryRotButton::KeyValue( KeyValueData *pkvd )
 	else if (FStrEq(pkvd->szKeyName, "sounds"))
 	{
 		m_sounds = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "endlocktarget"))
+	{
+		m_iszEndLockTarget = pkvd->szValue && pkvd->szValue[0] ? ALLOC_STRING(pkvd->szValue) : iStringNull;
 		pkvd->fHandled = TRUE;
 	}
 	else
@@ -983,6 +1009,9 @@ void CMomentaryRotButton::PlaySound( void )
 // current, not future position.
 void CMomentaryRotButton::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
+	if ( m_fInactive || !UTIL_IsMasterTriggered( m_sMaster, pActivator ) )
+		return;
+
 	pev->ideal_yaw = CBaseToggle::AxisDelta( pev->spawnflags, pev->angles, m_start ) / m_flMoveDistance;
 
 	UpdateAllButtons( pev->ideal_yaw, 1 );
@@ -1030,6 +1059,12 @@ void CMomentaryRotButton::UpdateSelf( float value )
 	{
 		pev->avelocity = g_vecZero;
 		pev->angles = m_end;
+		if ( pev->spawnflags & SF_MOMENTARY_LOCK_AT_END )
+		{
+			if ( !FStringNull( m_iszEndLockTarget ) )
+				FireTargets( STRING( m_iszEndLockTarget ), this, this, USE_TOGGLE, 0 );
+			m_fInactive = TRUE;
+		}
 		return;
 	}
 	else if ( m_direction < 0 && value <= 0 )
@@ -1049,7 +1084,7 @@ void CMomentaryRotButton::UpdateSelf( float value )
 		pev->nextthink += 0.1;
 	
 	pev->avelocity = (m_direction * pev->speed) * pev->movedir;
-	SetThink( Off );
+	SetThink( &CMomentaryRotButton::Off );
 }
 
 void CMomentaryRotButton::UpdateTarget( float value )
@@ -1077,7 +1112,7 @@ void CMomentaryRotButton::Off( void )
 	m_lastUsed = 0;
 	if ( FBitSet( pev->spawnflags, SF_PENDULUM_AUTO_RETURN ) && m_returnSpeed > 0 )
 	{
-		SetThink( Return );
+		SetThink( &CMomentaryRotButton::Return );
 		pev->nextthink = pev->ltime + 0.1;
 		m_direction = -1;
 	}
@@ -1087,6 +1122,9 @@ void CMomentaryRotButton::Off( void )
 
 void CMomentaryRotButton::Return( void )
 {
+	if ( m_fInactive )
+		return;
+
 	float value = CBaseToggle::AxisDelta( pev->spawnflags, pev->angles, m_start ) / m_flMoveDistance;
 
 	UpdateAllButtons( value, 0 );	// This will end up calling UpdateSelfReturn() n times, but it still works right
@@ -1121,9 +1159,9 @@ class CEnvSpark : public CBaseEntity
 public:
 	void	Spawn(void);
 	void	Precache(void);
-	void	EXPORT SparkThink(void);
-	void	EXPORT SparkStart(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void	EXPORT SparkStop(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void	SparkThink(void);
+	void	SparkStart(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void	SparkStop(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void	KeyValue(KeyValueData *pkvd);
 	
 	virtual int		Save( CSave &save );
@@ -1154,14 +1192,14 @@ void CEnvSpark::Spawn(void)
 	{
 		if (FBitSet(pev->spawnflags, 64)) // Start on
 		{
-			SetThink(SparkThink);	// start sparking
-			SetUse(SparkStop);		// set up +USE to stop sparking
+			SetThink(&CEnvSpark::SparkThink);	// start sparking
+			SetUse(&CEnvSpark::SparkStop);		// set up +USE to stop sparking
 		}
 		else
-			SetUse(SparkStart);
+			SetUse(&CEnvSpark::SparkStart);
 	}
 	else
-		SetThink(SparkThink);
+		SetThink(&CEnvSpark::SparkThink);
 		
 	pev->nextthink = gpGlobals->time + ( 0.1 + RANDOM_FLOAT ( 0, 1.5 ) );
 
@@ -1200,22 +1238,22 @@ void CEnvSpark::KeyValue( KeyValueData *pkvd )
 		CBaseEntity::KeyValue( pkvd );
 }
 
-void EXPORT CEnvSpark::SparkThink(void)
+void CEnvSpark::SparkThink(void)
 {
 	pev->nextthink = gpGlobals->time + 0.1 + RANDOM_FLOAT (0, m_flDelay);
 	DoSpark( pev, pev->origin );
 }
 
-void EXPORT CEnvSpark::SparkStart(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+void CEnvSpark::SparkStart(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetUse(SparkStop);
-	SetThink(SparkThink);
+	SetUse(&CEnvSpark::SparkStop);
+	SetThink(&CEnvSpark::SparkThink);
 	pev->nextthink = gpGlobals->time + (0.1 + RANDOM_FLOAT ( 0, m_flDelay));
 }
 
-void EXPORT CEnvSpark::SparkStop(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+void CEnvSpark::SparkStop(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetUse(SparkStart);
+	SetUse(&CEnvSpark::SparkStart);
 	SetThink(NULL);
 }
 
@@ -1273,4 +1311,52 @@ int CButtonTarget::TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, 
 	Use( Instance(pevAttacker), this, USE_TOGGLE, 0 );
 
 	return 1;
+}
+
+class CButtonToggleIndicator : public CBaseEntity
+{
+public:
+	void Spawn( void );
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+};
+
+LINK_ENTITY_TO_CLASS( button_toggle_indicator, CButtonToggleIndicator );
+
+void CButtonToggleIndicator::Spawn( void )
+{
+	pev->movetype = MOVETYPE_NONE;
+	pev->solid = SOLID_NOT;
+	pev->takedamage = DAMAGE_NO;
+	pev->effects = EF_NODRAW;
+}
+
+void CButtonToggleIndicator::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	CBaseEntity *pTarget = UTIL_FindEntityByTargetname( NULL, STRING(pev->target) );
+
+	if ( pTarget )
+	{
+		if ( FBitSet( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR ) )
+			ClearBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
+		else
+			SetBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
+	}
+}
+
+void RegisterButtonMethods()
+{
+	RegisterMethodPointer("040", &CBaseButton::ButtonBackHome);
+	RegisterMethodPointer("041", &CBaseButton::TriggerAndWait);
+	RegisterMethodPointer("042", &CBaseButton::ButtonSpark);
+	RegisterMethodPointer("043", &CBaseButton::ButtonReturn);
+	RegisterMethodPointer("044", &CMomentaryRotButton::Off);
+	RegisterMethodPointer("045", &CMomentaryRotButton::Return);
+	RegisterMethodPointer("046", &CEnvSpark::SparkThink);
+	RegisterMethodPointer("047", &CMultiSource::Register);
+	RegisterMethodPointer("049", &CBaseButton::ButtonTouch);
+	RegisterMethodPointer("050", &CBaseButton::ButtonTouch);
+	RegisterMethodPointer("051", &CBaseButton::ButtonUse);
+	RegisterMethodPointer("052", &CBaseButton::ButtonUse);
+	RegisterMethodPointer("053", &CEnvSpark::SparkStart);
+	RegisterMethodPointer("054", &CEnvSpark::SparkStop);
 }
