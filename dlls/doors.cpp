@@ -22,6 +22,8 @@
 #include "util.h"
 #include "cbase.h"
 #include "doors.h"
+#include "gamerules.h"
+#include "MethodPointerTable.h"
 
 
 extern void SetMovedir(entvars_t* ev);
@@ -54,14 +56,14 @@ public:
 	virtual void SetToggleState( int state );
 
 	// used to selectivly override defaults
-	void EXPORT DoorTouch( CBaseEntity *pOther );
+	void DoorTouch( CBaseEntity *pOther );
 
 	// local functions
 	int DoorActivate( );
-	void EXPORT DoorGoUp( void );
-	void EXPORT DoorGoDown( void );
-	void EXPORT DoorHitTop( void );
-	void EXPORT DoorHitBottom( void );
+	void DoorGoUp( void );
+	void DoorGoDown( void );
+	void DoorHitTop( void );
+	void DoorHitBottom( void );
 	
 	BYTE	m_bHealthValue;// some doors are medi-kit doors, they give players health
 	
@@ -197,42 +199,42 @@ void CBaseDoor::KeyValue( KeyValueData *pkvd )
 
 	if (FStrEq(pkvd->szKeyName, "skin"))//skin is used for content type
 	{
-		pev->skin = atof(pkvd->szValue);
+		pev->skin = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "movesnd"))
 	{
-		m_bMoveSnd = atof(pkvd->szValue);
+		m_bMoveSnd = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "stopsnd"))
 	{
-		m_bStopSnd = atof(pkvd->szValue);
+		m_bStopSnd = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "healthvalue"))
 	{
-		m_bHealthValue = atof(pkvd->szValue);
+		m_bHealthValue = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "locked_sound"))
 	{
-		m_bLockedSound = atof(pkvd->szValue);
+		m_bLockedSound = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "locked_sentence"))
 	{
-		m_bLockedSentence = atof(pkvd->szValue);
+		m_bLockedSentence = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "unlocked_sound"))
 	{
-		m_bUnlockedSound = atof(pkvd->szValue);
+		m_bUnlockedSound = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "unlocked_sentence"))
 	{
-		m_bUnlockedSentence = atof(pkvd->szValue);
+		m_bUnlockedSentence = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "WaveHeight"))
@@ -320,7 +322,7 @@ void CBaseDoor::Spawn( )
 		SetTouch ( NULL );
 	}
 	else // touchable button
-		SetTouch( DoorTouch );
+		SetTouch( &CBaseDoor::DoorTouch );
 }
  
 
@@ -502,7 +504,8 @@ void CBaseDoor::DoorTouch( CBaseEntity *pOther )
 	if (!FStringNull(pev->targetname))
 	{
 		// play locked sound
-		PlayLockSounds(pev, &m_ls, TRUE, FALSE);
+		if ( (g_pGameRules->IsCoOp() && !FBitSet(pev->flags, FL_IMMUNE_WATER)) || !m_sMaster )
+			PlayLockSounds(pev, &m_ls, TRUE, FALSE);
 		return; 
 	}
 	
@@ -518,6 +521,22 @@ void CBaseDoor::DoorTouch( CBaseEntity *pOther )
 //
 void CBaseDoor::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
+	if ( FBitSet(pev->spawnflags, SF_DOOR_USE_ON_OFF) )
+	{
+		if ( useType == USE_ON )
+		{
+			if ( m_toggle_state == TS_AT_BOTTOM )
+				DoorActivate();
+			return;
+		}
+		if ( useType == USE_OFF )
+		{
+			if ( m_toggle_state == TS_AT_TOP )
+				DoorActivate();
+			return;
+		}
+	}
+
 	m_hActivator = pActivator;
 	// if not ready to be used, ignore "use" command.
 	if (m_toggle_state == TS_AT_BOTTOM || FBitSet(pev->spawnflags, SF_DOOR_NO_AUTO_RETURN) && m_toggle_state == TS_AT_TOP)
@@ -575,7 +594,7 @@ void CBaseDoor::DoorGoUp( void )
 
 	m_toggle_state = TS_GOING_UP;
 	
-	SetMoveDone( DoorHitTop );
+	SetMoveDone( &CBaseDoor::DoorHitTop );
 	if ( FClassnameIs(pev, "func_door_rotating"))		// !!! BUGBUG Triggered doors don't work with this yet
 	{
 		float	sign = 1.0;
@@ -624,13 +643,13 @@ void CBaseDoor::DoorHitTop( void )
 	{
 		// Re-instate touch method, movement is complete
 		if ( !FBitSet ( pev->spawnflags, SF_DOOR_USE_ONLY ) )
-			SetTouch( DoorTouch );
+			SetTouch( &CBaseDoor::DoorTouch );
 	}
 	else
 	{
 		// In flWait seconds, DoorGoDown will fire, unless wait is -1, then door stays open
 		pev->nextthink = pev->ltime + m_flWait;
-		SetThink( DoorGoDown );
+		SetThink( &CBaseDoor::DoorGoDown );
 
 		if ( m_flWait == -1 )
 		{
@@ -659,7 +678,7 @@ void CBaseDoor::DoorGoDown( void )
 #endif // DOOR_ASSERT
 	m_toggle_state = TS_GOING_DOWN;
 
-	SetMoveDone( DoorHitBottom );
+	SetMoveDone( &CBaseDoor::DoorHitBottom );
 	if ( FClassnameIs(pev, "func_door_rotating"))//rotating door
 		AngularMove( m_vecAngle1, pev->speed);
 	else
@@ -686,7 +705,7 @@ void CBaseDoor::DoorHitBottom( void )
 		SetTouch ( NULL );
 	}
 	else // touchable door
-		SetTouch( DoorTouch );
+		SetTouch( &CBaseDoor::DoorTouch );
 
 	SUB_UseTargets( m_hActivator, USE_TOGGLE, 0 ); // this isn't finished
 
@@ -860,7 +879,7 @@ void CRotDoor::Spawn( void )
 		SetTouch ( NULL );
 	}
 	else // touchable button
-		SetTouch( DoorTouch );
+		SetTouch( &CRotDoor::DoorTouch );
 }
 
 
@@ -984,7 +1003,7 @@ void CMomentaryDoor::KeyValue( KeyValueData *pkvd )
 
 	if (FStrEq(pkvd->szKeyName, "movesnd"))
 	{
-		m_bMoveSnd = atof(pkvd->szValue);
+		m_bMoveSnd = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "stopsnd"))
@@ -1023,4 +1042,13 @@ void CMomentaryDoor::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 		LinearMove( move, speed );
 	}
 
+}
+
+void RegisterDoorMethods()
+{
+	RegisterMethodPointer("077", &CBaseDoor::DoorTouch);
+	RegisterMethodPointer("078", &CBaseDoor::DoorTouch);
+	RegisterMethodPointer("079", &CBaseDoor::DoorGoDown);
+	RegisterMethodPointer("080", &CBaseDoor::DoorHitBottom);
+	RegisterMethodPointer("081", &CBaseDoor::DoorHitTop);
 }
