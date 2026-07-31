@@ -15,6 +15,7 @@
 #include "extdll.h"
 #include "util.h"
 #include "cbase.h"
+#include "monsters.h"
 #include "effects.h"
 #include "weapons.h"
 #include "explode.h"
@@ -28,7 +29,11 @@
 #define SF_TANK_ALIENS			0x0008
 #define SF_TANK_LINEOFSIGHT		0x0010
 #define SF_TANK_CANCONTROL		0x0020
+#define SF_TANK_SQUADCONTROL		0x0040
 #define SF_TANK_SOUNDON			0x8000
+
+extern int gmsgTankUse;
+extern int gmsgTankAmmo;
 
 enum TANKBULLET
 {
@@ -97,6 +102,7 @@ public:
 
 protected:
 	CBasePlayer* m_pController;
+	CBaseMonster* m_pSquadController;
 	float		m_flNextAttack;
 	Vector		m_vecControllerUsePos;
 	
@@ -128,6 +134,8 @@ protected:
 	Vector		m_sightOrigin;	// Last sight of target
 	int			m_spread;		// firing spread
 	int			m_iszMaster;	// Master entity (game_team_master or multisource)
+	int			m_iMaxAmmo;
+	int			m_iCurrentShots;
 };
 
 
@@ -159,6 +167,8 @@ TYPEDESCRIPTION	CFuncTank::m_SaveData[] =
 	DEFINE_FIELD( CFuncTank, m_flNextAttack, FIELD_TIME ),
 	DEFINE_FIELD( CFuncTank, m_iBulletDamage, FIELD_INTEGER ),
 	DEFINE_FIELD( CFuncTank, m_iszMaster, FIELD_STRING ),
+	DEFINE_FIELD( CFuncTank, m_iMaxAmmo, FIELD_INTEGER ),
+	DEFINE_FIELD( CFuncTank, m_iCurrentShots, FIELD_INTEGER ),
 };
 
 IMPLEMENT_SAVERESTORE( CFuncTank, CBaseEntity );
@@ -170,6 +180,7 @@ static Vector gTankSpread[] =
 	Vector( 0.05, 0.05, 0.05 ),  // medium cone
 	Vector( 0.1, 0.1, 0.1 ),	// large cone
 	Vector( 0.25, 0.25, 0.25 ),	// extra-large cone
+	Vector( 0, 0, 0 ),
 };
 #define MAX_FIRING_SPREADS ARRAYSIZE(gTankSpread)
 
@@ -192,9 +203,10 @@ void CFuncTank :: Spawn( void )
 
 	if ( m_fireRate <= 0 )
 		m_fireRate = 1;
-	if ( m_spread > MAX_FIRING_SPREADS )
+	if ( m_spread >= MAX_FIRING_SPREADS )
 		m_spread = 0;
 
+	m_iCurrentShots = 0;
 	pev->oldorigin = pev->origin;
 }
 
@@ -318,6 +330,11 @@ void CFuncTank :: KeyValue( KeyValueData *pkvd )
 		m_iszMaster = ALLOC_STRING(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
+	else if (FStrEq(pkvd->szKeyName, "maxammo"))
+	{
+		m_iMaxAmmo = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
 	else
 		CBaseEntity::KeyValue( pkvd );
 }
@@ -363,8 +380,17 @@ BOOL CFuncTank :: StartControl( CBasePlayer *pController )
 
 	m_pController->m_iHideHUD |= HIDEHUD_WEAPONS;
 	m_vecControllerUsePos = m_pController->pev->origin;
-	
+
 	pev->nextthink = pev->ltime + 0.1;
+
+	if ( pController && m_iMaxAmmo > 0 )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgTankUse, NULL, pController->pev );
+			WRITE_BYTE( 1 );
+			WRITE_SHORT( m_iMaxAmmo - m_iCurrentShots );
+			WRITE_SHORT( m_iMaxAmmo );
+		MESSAGE_END();
+	}
 	
 	return TRUE;
 }
@@ -381,6 +407,15 @@ void CFuncTank :: StopControl()
 	ALERT( at_console, "stopped using TANK\n");
 
 	m_pController->m_iHideHUD &= ~HIDEHUD_WEAPONS;
+
+	if ( m_pController && m_iMaxAmmo > 0 )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgTankUse, NULL, m_pController->pev );
+			WRITE_BYTE( 0 );
+			WRITE_SHORT( m_iMaxAmmo - m_iCurrentShots );
+			WRITE_SHORT( m_iMaxAmmo );
+		MESSAGE_END();
+	}
 
 	pev->nextthink = 0;
 	m_pController = NULL;
@@ -418,10 +453,13 @@ void CFuncTank :: ControllerPostFrame( void )
 
 void CFuncTank :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	if ( pev->spawnflags & SF_TANK_CANCONTROL )
+	BOOL squadControl = (pev->spawnflags & SF_TANK_SQUADCONTROL) &&
+		pActivator && pActivator->MySquadMonsterPointer();
+
+	if ( (pev->spawnflags & SF_TANK_CANCONTROL) && !squadControl )
 	{  // player controlled turret
 
-		if ( pActivator->Classify() != CLASS_PLAYER )
+		if ( !pActivator || pActivator->Classify() != CLASS_PLAYER )
 			return;
 
 		if ( value == 2 && useType == USE_SET )
@@ -437,23 +475,87 @@ void CFuncTank :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE u
 		{
 			StopControl();
 		}
+
+		if ( !pActivator->MySquadMonsterPointer() )
+			return;
+	}
+
+	if ( !ShouldToggle( useType, IsActive() ) )
+		return;
+
+	if ( IsActive() )
+	{
+		TankDeactivate();
+		if ( squadControl )
+			m_pSquadController = NULL;
 	}
 	else
 	{
-		if ( !ShouldToggle( useType, IsActive() ) )
-			return;
-
-		if ( IsActive() )
-			TankDeactivate();
-		else
-			TankActivate();
+		TankActivate();
+		if ( squadControl )
+			m_pSquadController = pActivator->MyMonsterPointer();
 	}
 }
 
 
 edict_t *CFuncTank :: FindTarget( edict_t *pPlayer )
 {
-	return pPlayer;
+	if ( !(pev->spawnflags & SF_TANK_SQUADCONTROL) )
+		return pPlayer;
+
+	CBaseMonster *pController = m_pSquadController;
+	if ( !pController || !pController->IsAlive() )
+		return NULL;
+
+	float maxRange = m_maxRange != 0.0f ? m_maxRange : 2048.0f;
+	Vector extent( maxRange, maxRange, maxRange );
+	CBaseEntity *pCandidates[100];
+	m_pLink = NULL;
+	int count = UTIL_EntitiesInBox( pCandidates, ARRAYSIZE(pCandidates),
+		pev->origin - extent, pev->origin + extent, FL_CLIENT | FL_MONSTER );
+
+	for ( int i = 0; i < count; i++ )
+	{
+		CBaseEntity *pCandidate = pCandidates[i];
+		if ( pCandidate == this || (pCandidate->pev->spawnflags & SF_MONSTER_PRISONER) ||
+			pCandidate->pev->health <= 0.0f )
+			continue;
+
+		CBaseMonster *pMonster = pCandidate->MyMonsterPointer();
+		if ( !pMonster )
+			continue;
+
+		if ( pController->IRelationship( pMonster ) != R_DL &&
+			pController->IRelationship( pMonster ) != R_NM &&
+			pController->IRelationship( pMonster ) != R_HT )
+			continue;
+		if ( (pCandidate->pev->flags & FL_NOTARGET) || !FVisible( pCandidate ) )
+			continue;
+		if ( pController->pev->spawnflags && pCandidate->IsPlayer() )
+			continue;
+
+		pCandidate->m_pLink = m_pLink;
+		m_pLink = pCandidate;
+	}
+
+	edict_t *pClosest = NULL;
+	float closest = maxRange;
+	for ( CBaseEntity *pCandidate = m_pLink; pCandidate; pCandidate = pCandidate->m_pLink )
+	{
+		float distance = (pCandidate->pev->origin - pev->origin).Length();
+		if ( distance < m_minRange || distance > maxRange || (pClosest && distance >= closest) )
+			continue;
+
+		TraceResult tr;
+		UTIL_TraceLineEx( BarrelPosition(), pCandidate->pev->origin + pCandidate->pev->view_ofs, dont_ignore_monsters, edict(), &tr );
+		if ( tr.pHit == pCandidate->edict() )
+		{
+			pClosest = tr.pHit;
+			closest = distance;
+		}
+	}
+
+	return pClosest;
 }
 
 
@@ -493,7 +595,7 @@ void CFuncTank::TrackTarget( void )
 	{
 		// Tanks attempt to mirror the player's angles
 		angles = m_pController->pev->v_angle;
-		angles[0] = 0 - angles[0];
+		angles.x = -angles.x;
 		pev->nextthink = pev->ltime + 0.05;
 	}
 	else
@@ -521,7 +623,7 @@ void CFuncTank::TrackTarget( void )
 		if ( !InRange( range ) )
 			return;
 
-		UTIL_TraceLine( barrelEnd, targetPosition, dont_ignore_monsters, edict(), &tr );
+		UTIL_TraceLineEx( barrelEnd, targetPosition, dont_ignore_monsters, edict(), &tr );
 		
 		lineOfSight = FALSE;
 		// No line of sight, don't track
@@ -604,7 +706,7 @@ void CFuncTank::TrackTarget( void )
 		if ( pev->spawnflags & SF_TANK_LINEOFSIGHT )
 		{
 			float length = direction.Length();
-			UTIL_TraceLine( barrelEnd, barrelEnd + forward * length, dont_ignore_monsters, edict(), &tr );
+			UTIL_TraceLineEx( barrelEnd, barrelEnd + forward * length, dont_ignore_monsters, edict(), &tr );
 			if ( tr.pHit == pTarget )
 				fire = TRUE;
 		}
@@ -650,16 +752,23 @@ void CFuncTank::AdjustAnglesForBarrel( Vector &angles, float distance )
 // Fire targets and spawn sprites
 void CFuncTank::Fire( const Vector &barrelEnd, const Vector &forward, entvars_t *pevAttacker )
 {
-	if ( m_fireLast != 0 )
+	if ( pev->deadflag == DEAD_DEAD )
+		return;
+
+	if ( m_iMaxAmmo > 0 && m_iCurrentShots > m_iMaxAmmo )
+		pev->deadflag = DEAD_DEAD;
+	else if ( m_fireLast != 0 )
 	{
 		if ( m_iszSpriteSmoke )
 		{
 			CSprite *pSprite = CSprite::SpriteCreate( STRING(m_iszSpriteSmoke), barrelEnd, TRUE );
 			pSprite->AnimateAndDie( RANDOM_FLOAT( 15.0, 20.0 ) );
-			pSprite->SetTransparency( kRenderTransAlpha, pev->rendercolor.x, pev->rendercolor.y, pev->rendercolor.z, 255, kRenderFxNone );
+			pSprite->SetTransparency( kRenderTransAlpha, pev->rendercolor.x, pev->rendercolor.y,
+				pev->rendercolor.z, 255, kRenderFxNone );
 			pSprite->pev->velocity.z = RANDOM_FLOAT(40, 80);
 			pSprite->SetScale( m_spriteScale );
 		}
+
 		if ( m_iszSpriteFlash )
 		{
 			CSprite *pSprite = CSprite::SpriteCreate( STRING(m_iszSpriteFlash), barrelEnd, TRUE );
@@ -667,8 +776,24 @@ void CFuncTank::Fire( const Vector &barrelEnd, const Vector &forward, entvars_t 
 			pSprite->SetTransparency( kRenderTransAdd, 255, 255, 255, 255, kRenderFxNoDissipation );
 			pSprite->SetScale( m_spriteScale );
 		}
+
 		SUB_UseTargets( this, USE_TOGGLE, 0 );
+
+		if ( m_pController && m_iMaxAmmo > 0 && m_pController->IsPlayer() )
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgTankAmmo, NULL, m_pController->pev );
+				WRITE_SHORT( m_iMaxAmmo - m_iCurrentShots );
+			MESSAGE_END();
+		}
+
+		if ( pevAttacker )
+		{
+			CBaseEntity *pAttacker = CBaseEntity::Instance( pevAttacker );
+			if ( pAttacker && pAttacker->IsPlayer() )
+				UTIL_SetActuator( pAttacker, 1, 240, 28 );
+		}
 	}
+
 	m_fireLast = gpGlobals->time;
 }
 
@@ -719,7 +844,7 @@ void CFuncTankGun::Fire( const Vector &barrelEnd, const Vector &forward, entvars
 {
 	int i;
 
-	if ( m_fireLast != 0 )
+	if ( m_fireLast != 0 && (m_iMaxAmmo <= 0 || m_iCurrentShots <= m_iMaxAmmo) )
 	{
 		// FireBullets needs gpGlobals->v_up, etc.
 		UTIL_MakeAimVectors(pev->angles);
@@ -748,6 +873,8 @@ void CFuncTankGun::Fire( const Vector &barrelEnd, const Vector &forward, entvars
 					break;
 				}
 			}
+			if ( m_iMaxAmmo > 0 )
+				m_iCurrentShots += bulletCount;
 			CFuncTank::Fire( barrelEnd, forward, pevAttacker );
 		}
 	}
@@ -848,7 +975,7 @@ void CFuncTankLaser::Fire( const Vector &barrelEnd, const Vector &forward, entva
 	int i;
 	TraceResult tr;
 
-	if ( m_fireLast != 0 && GetLaser() )
+	if ( m_fireLast != 0 && (m_iMaxAmmo <= 0 || m_iCurrentShots <= m_iMaxAmmo) && GetLaser() )
 	{
 		// TankTrace needs gpGlobals->v_up, etc.
 		UTIL_MakeAimVectors(pev->angles);
@@ -867,6 +994,8 @@ void CFuncTankLaser::Fire( const Vector &barrelEnd, const Vector &forward, entva
 				m_pLaser->FireAtPoint( tr );
 				m_pLaser->pev->nextthink = 0;
 			}
+			if ( m_iMaxAmmo > 0 )
+				m_iCurrentShots += bulletCount;
 			CFuncTank::Fire( barrelEnd, forward, pev );
 		}
 	}
@@ -896,7 +1025,7 @@ void CFuncTankRocket::Fire( const Vector &barrelEnd, const Vector &forward, entv
 {
 	int i;
 
-	if ( m_fireLast != 0 )
+	if ( m_fireLast != 0 && (m_iMaxAmmo <= 0 || m_iCurrentShots <= m_iMaxAmmo) )
 	{
 		int bulletCount = (gpGlobals->time - m_fireLast) * m_fireRate;
 		if ( bulletCount > 0 )
@@ -905,6 +1034,8 @@ void CFuncTankRocket::Fire( const Vector &barrelEnd, const Vector &forward, entv
 			{
 				CBaseEntity *pRocket = CBaseEntity::Create( "rpg_rocket", barrelEnd, pev->angles, edict() );
 			}
+			if ( m_iMaxAmmo > 0 )
+				m_iCurrentShots += bulletCount;
 			CFuncTank::Fire( barrelEnd, forward, pev );
 		}
 	}
@@ -936,7 +1067,7 @@ void CFuncTankMortar::KeyValue( KeyValueData *pkvd )
 
 void CFuncTankMortar::Fire( const Vector &barrelEnd, const Vector &forward, entvars_t *pevAttacker )
 {
-	if ( m_fireLast != 0 )
+	if ( m_fireLast != 0 && (m_iMaxAmmo <= 0 || m_iCurrentShots <= m_iMaxAmmo) )
 	{
 		int bulletCount = (gpGlobals->time - m_fireLast) * m_fireRate;
 		// Only create 1 explosion
@@ -951,6 +1082,8 @@ void CFuncTankMortar::Fire( const Vector &barrelEnd, const Vector &forward, entv
 
 			ExplosionCreate( tr.vecEndPos, pev->angles, edict(), pev->impulse, TRUE );
 
+			if ( m_iMaxAmmo > 0 )
+				m_iCurrentShots += bulletCount;
 			CFuncTank::Fire( barrelEnd, forward, pev );
 		}
 	}
