@@ -23,12 +23,18 @@
 #include "extdll.h"
 #include "util.h"
 #include "cbase.h"
+#include "explode.h"
 #include "trains.h"
 #include "saverestore.h"
+#include "MethodPointerTable.h"
 
 static void PlatSpawnInsideTrigger(entvars_t* pevPlatform);
 
 #define SF_PLAT_TOGGLE		0x0001
+#define SF_MODELTRAIN_WAITFORTRIGGER	0x00040
+#define SF_MODELTRAIN_ANIMATEWAIT		0x10000
+#define SF_MODELTRAIN_KILLONUSE		0x20000
+#define SF_MODELTRAIN_SPRITE			0x40000
 
 class CBasePlatTrain : public CBaseToggle
 {
@@ -82,12 +88,12 @@ void CBasePlatTrain :: KeyValue( KeyValueData *pkvd )
 	}
 	else if (FStrEq(pkvd->szKeyName, "movesnd"))
 	{
-		m_bMoveSnd = atof(pkvd->szValue);
+		m_bMoveSnd = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "stopsnd"))
 	{
-		m_bStopSnd = atof(pkvd->szValue);
+		m_bStopSnd = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "volume"))
@@ -230,11 +236,11 @@ public:
 	virtual void Blocked( CBaseEntity *pOther );
 
 
-	void EXPORT PlatUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void PlatUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
-	void	EXPORT CallGoDown( void ) { GoDown(); }
-	void	EXPORT CallHitTop( void  ) { HitTop(); }
-	void	EXPORT CallHitBottom( void ) { HitBottom(); }
+	void	CallGoDown( void ) { GoDown(); }
+	void	CallHitTop( void  ) { HitTop(); }
+	void	CallHitBottom( void ) { HitBottom(); }
 
 	virtual void GoUp( void );
 	virtual void GoDown( void );
@@ -328,7 +334,7 @@ void CFuncPlat :: Spawn( )
 	{
 		UTIL_SetOrigin (pev, m_vecPosition1);
 		m_toggle_state = TS_AT_TOP;
-		SetUse( PlatUse );
+		SetUse( &CFuncPlat::PlatUse );
 	}
 	else
 	{
@@ -435,7 +441,7 @@ void CFuncPlat :: GoDown( void )
 
 	ASSERT(m_toggle_state == TS_AT_TOP || m_toggle_state == TS_GOING_UP);
 	m_toggle_state = TS_GOING_DOWN;
-	SetMoveDone(CallHitBottom);
+	SetMoveDone(&CFuncPlat::CallHitBottom);
 	LinearMove(m_vecPosition2, pev->speed);
 }
 
@@ -466,7 +472,7 @@ void CFuncPlat :: GoUp( void )
 	
 	ASSERT(m_toggle_state == TS_AT_BOTTOM || m_toggle_state == TS_GOING_DOWN);
 	m_toggle_state = TS_GOING_UP;
-	SetMoveDone(CallHitTop);
+	SetMoveDone(&CFuncPlat::CallHitTop);
 	LinearMove(m_vecPosition1, pev->speed);
 }
 
@@ -488,7 +494,7 @@ void CFuncPlat :: HitTop( void )
 	if ( !IsTogglePlat() )
 	{
 		// After a delay, the platform will automatically start going down again.
-		SetThink( CallGoDown );
+		SetThink( &CFuncPlat::CallGoDown );
 		pev->nextthink = pev->ltime + 3;
 	}
 }
@@ -638,8 +644,8 @@ public:
 	void KeyValue( KeyValueData *pkvd );
 
 
-	void EXPORT Wait( void );
-	void EXPORT Next( void );
+	void Wait( void );
+	void Next( void );
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
 	static	TYPEDESCRIPTION m_SaveData[];
@@ -738,7 +744,7 @@ void CFuncTrain :: Wait( void )
 			STOP_SOUND( edict(), CHAN_STATIC, (char*)STRING(pev->noiseMovement) );
 		if ( pev->noiseStopMoving )
 			EMIT_SOUND (ENT(pev), CHAN_VOICE, (char*)STRING(pev->noiseStopMoving), m_volume, ATTN_NORM);
-		SetThink( Next );
+		SetThink( &CFuncTrain::Next );
 	}
 	else
 	{
@@ -802,7 +808,7 @@ void CFuncTrain :: Next( void )
 		if ( pev->noiseMovement )
 			EMIT_SOUND (ENT(pev), CHAN_STATIC, (char*)STRING(pev->noiseMovement), m_volume, ATTN_NORM);
 		ClearBits(pev->effects, EF_NOINTERP);
-		SetMoveDone( Wait );
+		SetMoveDone( &CFuncTrain::Wait );
 		LinearMove (pTarg->pev->origin - (pev->mins + pev->maxs)* 0.5, pev->speed);
 	}
 }
@@ -824,7 +830,7 @@ void CFuncTrain :: Activate( void )
 		if ( FStringNull(pev->targetname) )
 		{	// not triggered, so start immediately
 			pev->nextthink = pev->ltime + 0.1;
-			SetThink( Next );
+			SetThink( &CFuncTrain::Next );
 		}
 		else
 			pev->spawnflags |= SF_TRAIN_WAIT_RETRIGGER;
@@ -920,7 +926,7 @@ void CFuncTrain::OverrideReset( void )
 		}
 		else	// Keep moving for 0.1 secs, then find path_corner again and restart
 		{
-			SetThink( Next );
+			SetThink( &CFuncTrain::Next );
 			pev->nextthink = pev->ltime + 0.1;
 		}
 	}
@@ -978,7 +984,7 @@ void CFuncTrackTrain :: KeyValue( KeyValueData *pkvd )
 	}
 	else if (FStrEq(pkvd->szKeyName, "volume"))
 	{
-		m_flVolume = (float) (atoi(pkvd->szValue));
+		m_flVolume = atof(pkvd->szValue);
 		m_flVolume *= 0.1;
 		pkvd->fHandled = TRUE;
 	}
@@ -1116,7 +1122,7 @@ void CFuncTrackTrain :: UpdateSound( void )
 	if (!pev->noise)
 		return;
 
-	flpitch = TRAIN_STARTPITCH + (abs(pev->speed) * (TRAIN_MAXPITCH - TRAIN_STARTPITCH) / TRAIN_MAXSPEED);
+	flpitch = TRAIN_STARTPITCH + (fabs(pev->speed) * (TRAIN_MAXPITCH - TRAIN_STARTPITCH) / TRAIN_MAXSPEED);
 
 	if (!m_soundPlaying)
 	{
@@ -1236,7 +1242,7 @@ void CFuncTrackTrain :: Next( void )
 			}
 
 		}
-		SetThink( Next );
+		SetThink( &CFuncTrackTrain::Next );
 		NextThink( pev->ltime + time, TRUE );
 	}
 	else	// end of path, stop
@@ -1258,7 +1264,7 @@ void CFuncTrackTrain :: Next( void )
 			// no, how long to get there?
 			time = distance / m_oldSpeed;
 			pev->velocity = pev->velocity * (m_oldSpeed / distance);
-			SetThink( DeadEnd );
+			SetThink( &CFuncTrackTrain::DeadEnd );
 			NextThink( pev->ltime + time, FALSE );
 		}
 		else
@@ -1376,7 +1382,7 @@ void CFuncTrackTrain :: Find( void )
 		pev->angles.x = 0;
     UTIL_SetOrigin( pev, nextPos );
 	NextThink( pev->ltime + 0.1, FALSE );
-	SetThink( Next );
+	SetThink( &CFuncTrackTrain::Next );
 	pev->speed = m_startSpeed;
 
 	UpdateSound();
@@ -1426,7 +1432,7 @@ void CFuncTrackTrain :: NearestPath( void )
 	if ( pev->speed != 0 )
 	{
 		NextThink( pev->ltime + 0.1, FALSE );
-		SetThink( Next );
+		SetThink( &CFuncTrackTrain::Next );
 	}
 }
 
@@ -1434,7 +1440,7 @@ void CFuncTrackTrain :: NearestPath( void )
 void CFuncTrackTrain::OverrideReset( void )
 {
 	NextThink( pev->ltime + 0.1, FALSE );
-	SetThink( NearestPath );
+	SetThink( &CFuncTrackTrain::NearestPath );
 }
 
 
@@ -1493,7 +1499,7 @@ void CFuncTrackTrain :: Spawn( void )
 // start trains on the next frame, to make sure their targets have had
 // a chance to spawn/activate
 	NextThink( pev->ltime + 0.1, FALSE );
-	SetThink( Find );
+	SetThink( &CFuncTrackTrain::Find );
 	Precache();
 }
 
@@ -1527,7 +1533,7 @@ class CFuncTrainControls : public CBaseEntity
 public:
 	virtual int	ObjectCaps( void ) { return CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
 	void Spawn( void );
-	void EXPORT Find( void );
+	void Find( void );
 };
 LINK_ENTITY_TO_CLASS( func_traincontrols, CFuncTrainControls );
 
@@ -1562,7 +1568,7 @@ void CFuncTrainControls :: Spawn( void )
 	UTIL_SetSize( pev, pev->mins, pev->maxs );
 	UTIL_SetOrigin( pev, pev->origin );
 	
-	SetThink( Find );
+	SetThink( &CFuncTrainControls::Find );
 	pev->nextthink = gpGlobals->time;
 }
 
@@ -1595,12 +1601,12 @@ public:
 	void Precache( void );
 
 //	virtual void	Blocked( void );
-	virtual void	EXPORT GoUp( void );
-	virtual void	EXPORT GoDown( void );
+	virtual void	GoUp( void );
+	virtual void	GoDown( void );
 
 	void			KeyValue( KeyValueData* pkvd );
 	void			Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void			EXPORT Find( void );
+	void			Find( void );
 	TRAIN_CODE		EvaluateTrain( CPathTrack *pcurrent );
 	void			UpdateTrain( Vector &dest );
 	virtual void	HitBottom( void );
@@ -1674,7 +1680,7 @@ void CFuncTrackChange :: Spawn( void )
 
 	EnableUse();
 	pev->nextthink = pev->ltime + 2.0;
-	SetThink( Find );
+	SetThink( &CFuncTrackChange::Find );
 	Precache();
 }
 
@@ -1725,7 +1731,7 @@ void CFuncTrackChange :: KeyValue( KeyValueData *pkvd )
 void CFuncTrackChange::OverrideReset( void )
 {
 	pev->nextthink = pev->ltime + 1.0;
-	SetThink( Find );
+	SetThink( &CFuncTrackChange::Find );
 }
 
 void CFuncTrackChange :: Find( void )
@@ -1835,14 +1841,14 @@ void CFuncTrackChange :: GoDown( void )
 	// If ROTMOVE, move & rotate
 	if ( FBitSet( pev->spawnflags, SF_TRACK_DONT_MOVE ) )
 	{
-		SetMoveDone( CallHitBottom );
+		SetMoveDone( &CFuncTrackChange::CallHitBottom );
 		m_toggle_state = TS_GOING_DOWN;
 		AngularMove( m_start, pev->speed );
 	}
 	else
 	{
 		CFuncPlat :: GoDown();
-		SetMoveDone( CallHitBottom );
+		SetMoveDone( &CFuncTrackChange::CallHitBottom );
 		RotMove( m_start, pev->nextthink - pev->ltime );
 	}
 	// Otherwise, rotate first, move second
@@ -1871,14 +1877,14 @@ void CFuncTrackChange :: GoUp( void )
 	if ( FBitSet( pev->spawnflags, SF_TRACK_DONT_MOVE ) )
 	{
 		m_toggle_state = TS_GOING_UP;
-		SetMoveDone( CallHitTop );
+		SetMoveDone( &CFuncTrackChange::CallHitTop );
 		AngularMove( m_end, pev->speed );
 	}
 	else
 	{
 		// If ROTMOVE, move & rotate
 		CFuncPlat :: GoUp();
-		SetMoveDone( CallHitTop );
+		SetMoveDone( &CFuncTrackChange::CallHitTop );
 		RotMove( m_end, pev->nextthink - pev->ltime );
 	}
 	
@@ -2037,7 +2043,7 @@ void CFuncTrackAuto :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_T
 	else
 		pTarget = NULL;
 
-	if ( FClassnameIs( pActivator->pev, "func_tracktrain" ) )
+	if ( pActivator && FClassnameIs( pActivator->pev, "func_tracktrain" ) )
 	{
 		m_code = EvaluateTrain( pTarget );
 		// Safe to fire?
@@ -2081,9 +2087,9 @@ class CGunTarget : public CBaseMonster
 public:
 	void			Spawn( void );
 	void			Activate( void );
-	void EXPORT		Next( void );
-	void EXPORT		Start( void );
-	void EXPORT		Wait( void );
+	void Next( void );
+	void Start( void );
+	void Wait( void );
 	void			Stop( void );
 
 	int				BloodColor( void ) { return DONT_BLEED; }
@@ -2133,7 +2139,7 @@ void CGunTarget::Spawn( void )
 
 	if ( pev->spawnflags & FGUNTARGET_START_ON )
 	{
-		SetThink( Start );
+		SetThink( &CGunTarget::Start );
 		pev->nextthink = pev->ltime + 0.3;
 	}
 }
@@ -2171,7 +2177,7 @@ void CGunTarget::Next( void )
 		Stop();
 		return;
 	}
-	SetMoveDone( Wait );
+	SetMoveDone( &CGunTarget::Wait );
 	LinearMove( pTarget->pev->origin - (pev->mins + pev->maxs) * 0.5, pev->speed );
 }
 
@@ -2197,7 +2203,7 @@ void CGunTarget::Wait( void )
 	m_flWait = pTarget->GetDelay();
 
 	pev->target = pTarget->pev->target;
-	SetThink( Next );
+	SetThink( &CGunTarget::Next );
 	if (m_flWait != 0)
 	{// -1 wait will wait forever!		
 		pev->nextthink = pev->ltime + m_flWait;
@@ -2252,6 +2258,485 @@ void CGunTarget::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE us
 		pev->health = pev->max_health;
 		Next();
 	}
+}
+
+class CModelTrain : public CBaseToggle
+{
+public:
+	void Spawn( void );
+	void Precache( void );
+	void KeyValue( KeyValueData *pkvd );
+
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+
+	int ObjectCaps( void ) { return 0; }
+	int Classify( void ) { return CLASS_MACHINE; }
+	int BloodColor( void ) { return DONT_BLEED; }
+
+	void TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType );
+	void Killed( entvars_t *pevAttacker, int iGib );
+
+	void ContinuePath( void );
+	void DyingThink( void );
+	void MoveThink( void );
+	void FindFirstCorner( void );
+	void CrashTouch( CBaseEntity *pOther );
+	void TrainUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void ArriveAtCorner( void );
+
+	CBaseEntity *m_pGoalEnt;
+	float m_flStartTime;
+	float m_flStopTime;
+	float m_angSpeed;
+	Vector m_velocity;
+
+	string_t m_iszExplode;
+	string_t m_iszBodyGibs;
+	int m_iExplode;
+	int m_iBodyGibs;
+	BYTE m_rgUnused[8];
+
+	string_t m_iszRunningSequence;
+	BOOL m_fActive;
+	float m_flMaxSpriteFrame;
+	float m_flLastFrameTime;
+
+private:
+	void MoveToCorner( Vector vecDest, float flSpeed );
+	void AdvanceFrame( void );
+	void Animate( float frames );
+	float TurnTowardCorner( int speed );
+};
+
+LINK_ENTITY_TO_CLASS( monster_modeltrain, CModelTrain );
+
+TYPEDESCRIPTION gModelTrainSaveData[] =
+{
+	DEFINE_FIELD( CModelTrain, m_pGoalEnt, FIELD_CLASSPTR ),
+	DEFINE_FIELD( CModelTrain, m_flStartTime, FIELD_TIME ),
+	DEFINE_FIELD( CModelTrain, m_flStopTime, FIELD_TIME ),
+	DEFINE_FIELD( CModelTrain, m_velocity, FIELD_VECTOR ),
+	DEFINE_FIELD( CModelTrain, m_angSpeed, FIELD_FLOAT ),
+	DEFINE_FIELD( CModelTrain, m_iszExplode, FIELD_STRING ),
+	DEFINE_FIELD( CModelTrain, m_iszBodyGibs, FIELD_STRING ),
+	DEFINE_FIELD( CModelTrain, m_fActive, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CModelTrain, m_iszRunningSequence, FIELD_STRING ),
+	DEFINE_FIELD( CModelTrain, m_flMaxSpriteFrame, FIELD_FLOAT ),
+	DEFINE_FIELD( CModelTrain, m_flLastFrameTime, FIELD_FLOAT ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CModelTrain, CBaseToggle, gModelTrainSaveData );
+
+void CModelTrain::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "explode_sprite" ) )
+	{
+		m_iszExplode = pkvd->szValue && *pkvd->szValue ? ALLOC_STRING( pkvd->szValue ) : 0;
+		pkvd->fHandled = TRUE;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "body_gibs" ) )
+	{
+		m_iszBodyGibs = pkvd->szValue && *pkvd->szValue ? ALLOC_STRING( pkvd->szValue ) : 0;
+		pkvd->fHandled = TRUE;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "running_sequence" ) )
+	{
+		m_iszRunningSequence = pkvd->szValue && *pkvd->szValue ? ALLOC_STRING( pkvd->szValue ) : 0;
+		pkvd->fHandled = TRUE;
+	}
+	else
+		CBaseToggle::KeyValue( pkvd );
+}
+
+void CModelTrain::Precache( void )
+{
+	PRECACHE_MODEL( (char *)STRING(pev->model) );
+
+	m_iExplode = m_iszExplode ? PRECACHE_MODEL( (char *)STRING(m_iszExplode) ) : 0;
+	m_iBodyGibs = m_iszBodyGibs ? PRECACHE_MODEL( (char *)STRING(m_iszBodyGibs) ) : 0;
+}
+
+void CModelTrain::Spawn( void )
+{
+	Precache();
+
+	pev->movetype = MOVETYPE_PUSH;
+	pev->solid = SOLID_NOT;
+
+	SET_MODEL( ENT( pev ), STRING( pev->model ) );
+	UTIL_SetSize( pev, Vector( -1, -1, 0 ), Vector( 1, 1, 2 ) );
+	UTIL_SetOrigin( pev, pev->origin );
+
+	pev->takedamage = DAMAGE_NO;
+
+	SetThink( &CModelTrain::FindFirstCorner );
+	SetUse( &CModelTrain::TrainUse );
+
+	m_fActive = !(pev->spawnflags & SF_MODELTRAIN_WAITFORTRIGGER);
+
+	if ( m_fActive )
+		pev->nextthink = pev->ltime + 0.05f;
+
+	if ( pev->spawnflags & SF_MODELTRAIN_SPRITE )
+		m_flMaxSpriteFrame = MODEL_FRAMES( pev->modelindex ) - 1.0f;
+	else
+	{
+		pev->sequence = 0;
+
+		if ( m_iszRunningSequence && (m_fActive || (pev->spawnflags & SF_MODELTRAIN_ANIMATEWAIT)) )
+		{
+			pev->sequence = LookupSequence( STRING( m_iszRunningSequence ) );
+			ResetSequenceInfo();
+			pev->frame = 0;
+		}
+
+		ResetSequenceInfo();
+	}
+
+	pev->frame = 0;
+	pev->ideal_yaw = pev->angles.y;
+	m_pGoalEnt = NULL;
+
+	SetMoveDone( &CModelTrain::ArriveAtCorner );
+}
+
+void CModelTrain::TrainUse( CBaseEntity *pActivator, CBaseEntity *, USE_TYPE, float )
+{
+	if ( !m_fActive )
+	{
+		if ( m_pGoalEnt )
+			ContinuePath();
+		else
+			FindFirstCorner();
+
+		m_fActive = TRUE;
+	}
+	else if ( pev->spawnflags & SF_MODELTRAIN_KILLONUSE )
+		Killed( pActivator ? pActivator->pev : pev, GIB_ALWAYS );
+}
+
+void CModelTrain::Animate( float frames )
+{
+	if ( m_flMaxSpriteFrame > 0 )
+		pev->frame = fmod( pev->frame + frames, m_flMaxSpriteFrame );
+}
+
+void CModelTrain::AdvanceFrame( void )
+{
+	if ( pev->spawnflags & SF_MODELTRAIN_SPRITE )
+	{
+		Animate( pev->framerate * (gpGlobals->time - m_flLastFrameTime) );
+		m_flLastFrameTime = gpGlobals->time;
+	}
+	else
+	{
+		StudioFrameAdvance();
+
+		if ( m_fSequenceFinished && !m_fSequenceLoops )
+		{
+			pev->frame = 0;
+			ResetSequenceInfo();
+		}
+	}
+}
+
+void CModelTrain::FindFirstCorner( void )
+{
+	AdvanceFrame();
+
+	if ( !m_fActive )
+		pev->nextthink = pev->ltime + 0.05f;
+	else if ( !m_pGoalEnt && pev->target )
+	{
+		m_pGoalEnt = CBaseEntity::Instance( FIND_ENTITY_BY_TARGETNAME( NULL, STRING(pev->target) ) );
+
+		if ( m_pGoalEnt )
+			MoveToCorner( m_pGoalEnt->pev->origin, pev->speed );
+	}
+}
+
+void CModelTrain::MoveToCorner( Vector vecDest, float flSpeed )
+{
+	m_vecFinalDest = vecDest;
+
+	if ( vecDest == pev->origin )
+	{
+		LinearMoveDone();
+		return;
+	}
+
+	Vector vecDelta = vecDest - pev->origin;
+	float flTravelTime = vecDelta.Length() / flSpeed;
+
+	m_flStopTime = pev->ltime + flTravelTime;
+	pev->velocity = vecDelta / flTravelTime;
+
+	SetThink( &CModelTrain::MoveThink );
+	pev->nextthink = pev->ltime + 0.05f;
+}
+
+void CModelTrain::MoveThink( void )
+{
+	AdvanceFrame();
+	pev->nextthink = pev->ltime + 0.05f;
+
+	if ( m_fActive && m_flStopTime < pev->ltime )
+		LinearMoveDone();
+}
+
+float CModelTrain::TurnTowardCorner( int speed )
+{
+	float flYaw = UTIL_AngleMod( pev->angles.y );
+
+	if ( flYaw == pev->ideal_yaw )
+		return 0;
+
+	float flTurn = pev->ideal_yaw - flYaw;
+
+	if ( flTurn >= 180 )
+		flTurn -= 360;
+	else if ( flTurn <= -180 )
+		flTurn += 360;
+
+	float flStep = speed * gpGlobals->frametime * 10;
+
+	if ( flTurn > 0 )
+	{
+		if ( flTurn > flStep )
+			flTurn = flStep;
+	}
+	else if ( flTurn < -flStep )
+		flTurn = -flStep;
+
+	pev->angles.y = UTIL_AngleMod( flYaw + flTurn );
+
+	return flTurn;
+}
+
+void CModelTrain::ContinuePath( void )
+{
+	AdvanceFrame();
+
+	if ( !m_fActive )
+		pev->nextthink = pev->ltime + 0.05f;
+	else if ( pev->angles.y != pev->ideal_yaw )
+	{
+		TurnTowardCorner( (int)pev->yaw_speed );
+		pev->nextthink = pev->ltime + 0.05f;
+	}
+	else if ( m_pGoalEnt )
+		MoveToCorner( m_pGoalEnt->pev->origin, pev->speed );
+	else
+	{
+		SetThink( NULL );
+		pev->nextthink = -1;
+		pev->velocity = g_vecZero;
+	}
+}
+
+void CModelTrain::ArriveAtCorner( void )
+{
+	if ( !m_pGoalEnt )
+		return;
+
+	entvars_t *pevCorner = m_pGoalEnt->pev;
+
+	if ( pevCorner->message && *STRING( pevCorner->message ) )
+	{
+		FireTargets( STRING( pevCorner->message ), this, this, USE_TOGGLE, 0 );
+
+		if ( !m_pGoalEnt )
+			return;
+
+		pevCorner = m_pGoalEnt->pev;
+	}
+
+	Vector vecCornerAngles = pevCorner->angles;
+
+	if ( pevCorner->speed )
+		pev->speed = pevCorner->speed;
+
+	if ( pevCorner->yaw_speed )
+		pev->yaw_speed = pevCorner->yaw_speed;
+
+	if ( pevCorner->spawnflags & SF_CORNER_WAITFORTRIG )
+	{
+		if ( pevCorner->target && *STRING(pevCorner->target) )
+		{
+			m_pGoalEnt = CBaseEntity::Instance( FIND_ENTITY_BY_TARGETNAME( NULL, STRING(pevCorner->target) ) );
+			pev->ideal_yaw = UTIL_AngleMod( vecCornerAngles.y );
+			pev->velocity = g_vecZero;
+
+			SetThink( &CModelTrain::ContinuePath );
+			pev->nextthink = pev->ltime + 0.05f;
+			m_fActive = FALSE;
+		}
+		else
+			m_pGoalEnt = NULL;
+
+		return;
+	}
+
+	if ( pevCorner->target && *STRING(pevCorner->target) )
+		m_pGoalEnt = CBaseEntity::Instance( FIND_ENTITY_BY_TARGETNAME( NULL, STRING(pevCorner->target) ) );
+	else
+		m_pGoalEnt = NULL;
+
+	pev->ideal_yaw = UTIL_AngleMod( vecCornerAngles.y );
+	UTIL_MakeVectors( vecCornerAngles );
+	pev->velocity = gpGlobals->v_forward;
+
+	if ( m_pGoalEnt && pev->angles.y == pev->ideal_yaw )
+		MoveToCorner( m_pGoalEnt->pev->origin, pev->speed );
+	else
+		SetThink( &CModelTrain::ContinuePath );
+
+	pev->nextthink = pev->ltime + 0.05f;
+}
+
+void CModelTrain::TraceAttack( entvars_t *, float, Vector, TraceResult *ptr, int )
+{
+	UTIL_Sparks( ptr->vecEndPos );
+}
+
+void CModelTrain::Killed( entvars_t *, int )
+{
+	pev->movetype = MOVETYPE_TOSS;
+	pev->gravity = 0.3f;
+	pev->velocity = m_velocity;
+
+	float flPitch = RANDOM_FLOAT( -20, 20 );
+	float flRoll = RANDOM_FLOAT( -50, 50 );
+	pev->avelocity = Vector( flPitch, 0, flRoll );
+
+	STOP_SOUND( ENT( pev ), CHAN_STATIC, "apache/ap_rotor4.wav" );
+	UTIL_SetSize( pev, Vector( -32, -32, -64 ), Vector( 32, 32, 0 ) );
+
+	SetThink( &CModelTrain::DyingThink );
+	SetTouch( &CModelTrain::CrashTouch );
+	pev->nextthink = gpGlobals->time + 0.1f;
+
+	pev->health = 0;
+	pev->takedamage = DAMAGE_NO;
+	m_flStartTime = gpGlobals->time + 4;
+}
+
+void CModelTrain::CrashTouch( CBaseEntity *pOther )
+{
+	if ( pOther->pev->solid != SOLID_BSP )
+		return;
+
+	SetTouch( NULL );
+	m_flStartTime = gpGlobals->time;
+	pev->nextthink = gpGlobals->time;
+	m_velocity = pev->velocity;
+}
+
+void CModelTrain::DyingThink( void )
+{
+	StudioFrameAdvance();
+	pev->nextthink = gpGlobals->time + 0.1f;
+	pev->avelocity = pev->avelocity * 1.02f;
+
+	if ( gpGlobals->time < m_flStartTime )
+	{
+		UTIL_MakeAimVectors( pev->angles );
+		Vector vecSpot = pev->origin + pev->velocity * 0.2f;
+
+		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
+			WRITE_BYTE( TE_EXPLOSION );
+			WRITE_COORD( vecSpot.x + RANDOM_FLOAT( -150, 150 ) );
+			WRITE_COORD( vecSpot.y + RANDOM_FLOAT( -150, 150 ) );
+			WRITE_COORD( vecSpot.z + RANDOM_FLOAT( -150, -50 ) );
+			WRITE_SHORT( g_sModelIndexFireball );
+			WRITE_BYTE( 30 + RANDOM_LONG( 0, 29 ) );
+			WRITE_BYTE( 12 );
+			WRITE_BYTE( TE_EXPLFLAG_NONE );
+		MESSAGE_END();
+
+		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
+			WRITE_BYTE( TE_SMOKE );
+			WRITE_COORD( vecSpot.x + RANDOM_FLOAT( -150, 150 ) );
+			WRITE_COORD( vecSpot.y + RANDOM_FLOAT( -150, 150 ) );
+			WRITE_COORD( vecSpot.z + RANDOM_FLOAT( -150, -50 ) );
+			WRITE_SHORT( g_sModelIndexSmoke );
+			WRITE_BYTE( 100 );
+			WRITE_BYTE( 10 );
+		MESSAGE_END();
+
+		pev->flags &= ~FL_ONGROUND;
+		pev->nextthink = gpGlobals->time + 0.2f;
+
+		return;
+	}
+
+	Vector vecCenter = pev->origin + (pev->mins + pev->maxs) * 0.5f;
+
+	if ( m_iExplode )
+	{
+		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecCenter );
+			WRITE_BYTE( TE_SPRITE );
+			WRITE_COORD( vecCenter.x );
+			WRITE_COORD( vecCenter.y );
+			WRITE_COORD( vecCenter.z + 512 );
+			WRITE_SHORT( m_iExplode );
+			WRITE_BYTE( 250 );
+			WRITE_BYTE( 255 );
+		MESSAGE_END();
+	}
+
+	if ( m_iBodyGibs )
+	{
+		MESSAGE_BEGIN( MSG_PAS, SVC_TEMPENTITY, vecCenter );
+			WRITE_BYTE( TE_BREAKMODEL );
+			WRITE_COORD( vecCenter.x );
+			WRITE_COORD( vecCenter.y );
+			WRITE_COORD( vecCenter.z + 64 );
+			WRITE_COORD( 800 );
+			WRITE_COORD( 800 );
+			WRITE_COORD( 128 );
+			WRITE_COORD( m_velocity.x );
+			WRITE_COORD( m_velocity.y );
+			WRITE_COORD( fabs( m_velocity.z ) * 0.25f );
+			WRITE_BYTE( 40 );
+			WRITE_SHORT( m_iBodyGibs );
+			WRITE_BYTE( 128 );
+			WRITE_BYTE( 200 );
+			WRITE_BYTE( BREAK_METAL );
+		MESSAGE_END();
+	}
+
+	UTIL_Remove( this );
+}
+
+void RegisterPlatformMethods()
+{
+	RegisterMethodPointer("177", &CModelTrain::ContinuePath);
+	RegisterMethodPointer("178", &CModelTrain::DyingThink);
+	RegisterMethodPointer("179", &CModelTrain::MoveThink);
+	RegisterMethodPointer("180", &CModelTrain::FindFirstCorner);
+	RegisterMethodPointer("181", &CModelTrain::CrashTouch);
+	RegisterMethodPointer("182", &CModelTrain::TrainUse);
+	RegisterMethodPointer("183", &CModelTrain::ArriveAtCorner);
+
+	RegisterMethodPointer("219", &CFuncTrackTrain::DeadEnd);
+	RegisterMethodPointer("220", &CFuncTrain::Next);
+	RegisterMethodPointer("221", &CFuncTrackChange::Find);
+	RegisterMethodPointer("222", &CFuncTrackTrain::Find);
+	RegisterMethodPointer("223", &CFuncTrackTrain::NearestPath);
+	RegisterMethodPointer("224", &CFuncTrackTrain::Next);
+	RegisterMethodPointer("225", &CFuncTrainControls::Find);
+	RegisterMethodPointer("226", &CGunTarget::Next);
+	RegisterMethodPointer("227", &CFuncPlat::CallGoDown);
+	RegisterMethodPointer("228", &CGunTarget::Start);
+	RegisterMethodPointer("229", &CFuncPlat::PlatUse);
+	RegisterMethodPointer("230", &CFuncPlat::CallHitBottom);
+	RegisterMethodPointer("231", &CFuncPlat::CallHitTop);
+	RegisterMethodPointer("232", &CFuncTrain::Wait);
+	RegisterMethodPointer("233", &CGunTarget::Wait);
+	RegisterMethodPointer("234", &CFuncTrackChange::CallHitBottom);
+	RegisterMethodPointer("235", &CFuncTrackChange::CallHitTop);
 }
 
 

@@ -61,7 +61,7 @@ public:
 	
 	static	TYPEDESCRIPTION m_SaveData[];
 #if PATH_SPARKLE_DEBUG
-	void EXPORT Sparkle(void);
+	void Sparkle(void);
 #endif
 
 	float		m_length;
@@ -82,10 +82,10 @@ public:
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void KeyValue( KeyValueData* pkvd );
 
-	void EXPORT Next( void );
-	void EXPORT Find( void );
-	void EXPORT NearestPath( void );
-	void EXPORT DeadEnd( void );
+	void Next( void );
+	void Find( void );
+	void NearestPath( void );
+	void DeadEnd( void );
 
 	void		NextThink( float thinkTime, BOOL alwaysThink );
 
