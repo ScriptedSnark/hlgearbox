@@ -24,6 +24,7 @@
 #include "cbase.h"
 #include "decals.h"
 #include "explode.h"
+#include "MethodPointerTable.h"
 
 // Spark Shower
 class CShower : public CBaseEntity
@@ -49,7 +50,7 @@ void CShower::Spawn( void )
 	pev->gravity = 0.5;
 	pev->nextthink = gpGlobals->time + 0.1;
 	pev->solid = SOLID_NOT;
-	SET_MODEL( edict(), "models/grenade.mdl");	// Need a model, just use the grenade, we don't draw it anyway
+	SET_MODEL( edict(), "models/grenade.dol");	// Need a model, just use the grenade, we don't draw it anyway
 	UTIL_SetSize(pev, g_vecZero, g_vecZero );
 	pev->effects |= EF_NODRAW;
 	pev->speed = RANDOM_FLOAT( 0.5, 1.5 );
@@ -85,7 +86,7 @@ class CEnvExplosion : public CBaseMonster
 {
 public:
 	void Spawn( );
-	void EXPORT Smoke ( void );
+	void Smoke ( void );
 	void KeyValue( KeyValueData *pkvd );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
@@ -183,6 +184,13 @@ void CEnvExplosion::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 		}
 	}
 
+	CBaseEntity *pPlayer1 = CBaseEntity::Instance( INDEXENT(1) );
+	CBaseEntity *pPlayer2 = CBaseEntity::Instance( INDEXENT(2) );
+	if ( pPlayer1 && pPlayer1->IsPlayer() && (pev->origin - pPlayer1->pev->origin).Length() < 800 )
+		UTIL_SetActuator( pPlayer1, 1, (BYTE)(int)(m_iMagnitude * 1.7f), 250 );
+	if ( pPlayer2 && pPlayer2->IsPlayer() && (pev->origin - pPlayer2->pev->origin).Length() < 800 )
+		UTIL_SetActuator( pPlayer2, 1, (BYTE)(int)(m_iMagnitude * 1.7f), 250 );
+
 	// draw fireball
 	if ( !( pev->spawnflags & SF_ENVEXPLOSION_NOFIREBALL ) )
 	{
@@ -217,7 +225,7 @@ void CEnvExplosion::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 		RadiusDamage ( pev, pev, m_iMagnitude, CLASS_NONE, DMG_BLAST );
 	}
 
-	SetThink( Smoke );
+	SetThink( &CEnvExplosion::Smoke );
 	pev->nextthink = gpGlobals->time + 0.3;
 
 	// draw sparks
@@ -251,6 +259,11 @@ void CEnvExplosion::Smoke( void )
 	{
 		UTIL_Remove( this );
 	}
+}
+
+void RegisterExplosionMethods()
+{
+	RegisterMethodPointer("105", &CEnvExplosion::Smoke);
 }
 
 
