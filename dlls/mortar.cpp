@@ -27,6 +27,7 @@
 #include "weapons.h"
 #include "decals.h"
 #include "soundent.h"
+#include "MethodPointerTable.h"
 
 class CFuncMortarField : public CBaseToggle
 {
@@ -43,7 +44,7 @@ public:
 
 	static	TYPEDESCRIPTION m_SaveData[];
 
-	void EXPORT FieldUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void FieldUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 	int m_iszXController;
 	int m_iszYController;
@@ -105,7 +106,7 @@ void CFuncMortarField :: Spawn( void )
 	SET_MODEL(ENT(pev), STRING(pev->model));    // set size and link into world
 	pev->movetype = MOVETYPE_NONE;
 	SetBits( pev->effects, EF_NODRAW );
-	SetUse( FieldUse );
+	SetUse( &CFuncMortarField::FieldUse );
 	Precache();
 }
 
@@ -114,7 +115,7 @@ void CFuncMortarField :: Precache( void )
 {
 	PRECACHE_SOUND ("weapons/mortar.wav");
 	PRECACHE_SOUND ("weapons/mortarhit.wav");
-	PRECACHE_MODEL( "sprites/lgtning.spr" );
+	PRECACHE_MODEL( "sprites/lgtning.spz" );
 }
 
 
@@ -195,12 +196,18 @@ public:
 	void Spawn( void );
 	void Precache( void );
 
-	void EXPORT MortarExplode( void );
+	void MortarExplode( void );
 
 	int m_spriteTexture;
 };
 
 LINK_ENTITY_TO_CLASS( monster_mortar, CMortar );
+
+void RegisterMortarMethods()
+{
+	RegisterMethodPointer("192", &CMortar::MortarExplode);
+	RegisterMethodPointer("193", &CFuncMortarField::FieldUse);
+}
 
 void CMortar::Spawn( )
 {
@@ -209,7 +216,7 @@ void CMortar::Spawn( )
 
 	pev->dmg		= 200;
 
-	SetThink( MortarExplode );
+	SetThink( &CMortar::MortarExplode );
 	pev->nextthink = 0;
 
 	Precache( );
@@ -220,7 +227,7 @@ void CMortar::Spawn( )
 
 void CMortar::Precache( )
 {
-	m_spriteTexture = PRECACHE_MODEL( "sprites/lgtning.spr" );
+	m_spriteTexture = PRECACHE_MODEL( "sprites/lgtning.spz" );
 }
 
 void CMortar::MortarExplode( void )
@@ -300,7 +307,7 @@ void CMortar::MortarExplode( void )
 	}
 	*/
 
-	SetThink( SUB_Remove );
+	SetThink( &CMortar::SUB_Remove );
 	pev->nextthink = gpGlobals->time + 0.1;
 #endif
 
