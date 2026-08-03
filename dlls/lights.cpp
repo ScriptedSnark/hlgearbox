@@ -23,8 +23,9 @@
 #include "extdll.h"
 #include "util.h"
 #include "cbase.h"
+#include "MethodPointerTable.h"
 
-
+#define SF_LIGHT_ELIGHT 2
 
 class CLight : public CPointEntity
 {
@@ -39,8 +40,15 @@ public:
 	static	TYPEDESCRIPTION m_SaveData[];
 
 private:
+	friend void RegisterLightMethods();
+
+	void DelayedLightThink( void );
+	virtual void SendEntityLight( void );
+
 	int		m_iStyle;
 	int		m_iszPattern;
+	BYTE	m_lightColor[3];
+	int		m_iLightRadius;
 };
 LINK_ENTITY_TO_CLASS( light, CLight );
 
@@ -73,6 +81,18 @@ void CLight :: KeyValue( KeyValueData* pkvd)
 		m_iszPattern = ALLOC_STRING( pkvd->szValue );
 		pkvd->fHandled = TRUE;
 	}
+	else if (FStrEq(pkvd->szKeyName, "_light"))
+	{
+		int r = 0, g = 0, b = 0, radius = 0;
+		if (sscanf( pkvd->szValue, "%d %d %d %d\n", &r, &g, &b, &radius ) == 1)
+			g = b = r;
+
+		m_lightColor[0] = r;
+		m_lightColor[1] = g;
+		m_lightColor[2] = b;
+		m_iLightRadius = radius;
+		pkvd->fHandled = TRUE;
+	}
 	else
 	{
 		CPointEntity::KeyValue( pkvd );
@@ -88,9 +108,16 @@ If targeted, it will toggle between on or off.
 
 void CLight :: Spawn( void )
 {
+	if (FBitSet(pev->spawnflags, SF_LIGHT_ELIGHT))
+	{
+		SetThink( &CLight::DelayedLightThink );
+		pev->nextthink = gpGlobals->time + 1.0f;
+	}
+
 	if (FStringNull(pev->targetname))
-	{       // inert light
-		REMOVE_ENTITY(ENT(pev));
+	{
+		if (!FBitSet(pev->spawnflags, SF_LIGHT_ELIGHT))
+			REMOVE_ENTITY(ENT(pev)); // inert light
 		return;
 	}
 	
@@ -130,10 +157,41 @@ void CLight :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useT
 	}
 }
 
+void CLight::DelayedLightThink( void )
+{
+	SendEntityLight();
+	if (FStringNull(pev->targetname))
+		REMOVE_ENTITY(ENT(pev));
+}
+
+void CLight::SendEntityLight( void )
+{
+	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+		WRITE_BYTE( TE_ELIGHT );
+		WRITE_SHORT( 0 );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_COORD( m_iLightRadius );
+		WRITE_BYTE( m_lightColor[0] );
+		WRITE_BYTE( m_lightColor[1] );
+		WRITE_BYTE( m_lightColor[2] );
+		WRITE_BYTE( 0 );
+		WRITE_COORD( 0 );
+	MESSAGE_END();
+}
+
+void RegisterLightMethods()
+{
+	RegisterMethodPointer("170", &CLight::DelayedLightThink);
+}
+
 //
 // shut up spawn functions for new spotlights
 //
 LINK_ENTITY_TO_CLASS( light_spot, CLight );
+
+LINK_ENTITY_TO_CLASS( entity_light, CLight );
 
 
 class CEnvLight : public CLight
