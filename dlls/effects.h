@@ -30,6 +30,19 @@
 #define SF_SPRITE_ONCE			0x0002
 #define SF_SPRITE_TEMPORARY		0x8000
 
+class CTargetingSpot : public CBaseEntity
+{
+public:
+	void	Spawn( void );
+	void	Precache( void );
+	int		ObjectCaps( void );
+	void	SetTarget( CBaseEntity *pTarget );
+	void	ShrinkThink( void );
+};
+
+CTargetingSpot *CreateTargetingSpot( int playerIndex );
+CBaseEntity *CreateUseableGraphic( CBaseEntity *pTarget, int iPlayer );
+
 class CSprite : public CPointEntity
 {
 public:
@@ -43,8 +56,8 @@ public:
 			flags = FCAP_DONT_SAVE;
 		return (CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | flags; 
 	}
-	void EXPORT AnimateThink( void );
-	void EXPORT ExpandThink( void );
+	void AnimateThink( void );
+	void ExpandThink( void );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void Animate( float frames );
 	void Expand( float scaleSpeed, float fadeSpeed );
@@ -79,13 +92,13 @@ public:
 
 	inline void AnimateAndDie( float framerate ) 
 	{ 
-		SetThink(AnimateUntilDead); 
+		SetThink(&CSprite::AnimateUntilDead);
 		pev->framerate = framerate;
 		pev->dmgtime = gpGlobals->time + (m_maxFrame / framerate); 
 		pev->nextthink = gpGlobals->time; 
 	}
 
-	void EXPORT AnimateUntilDead( void );
+	void AnimateUntilDead( void );
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -112,7 +125,7 @@ public:
 		return (CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | flags; 
 	}
 
-	void EXPORT TriggerTouch( CBaseEntity *pOther );
+	void TriggerTouch( CBaseEntity *pOther );
 
 	// These functions are here to show the way beams are encoded as entities.
 	// Encoding beams as entities simplifies their management in the client/server architecture
@@ -168,7 +181,7 @@ public:
 
 	static CBeam *BeamCreate( const char *pSpriteName, int width );
 
-	inline void LiveForTime( float time ) { SetThink(SUB_Remove); pev->nextthink = gpGlobals->time + time; }
+	inline void LiveForTime( float time ) { SetThink(&CBaseEntity::SUB_Remove); pev->nextthink = gpGlobals->time + time; }
 	inline void	BeamDamageInstant( TraceResult *ptr, float damage ) 
 	{ 
 		pev->dmg = damage; 
@@ -195,7 +208,7 @@ public:
 
 	void	FireAtPoint( TraceResult &point );
 
-	void	EXPORT StrikeThink( void );
+	void	StrikeThink( void );
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );

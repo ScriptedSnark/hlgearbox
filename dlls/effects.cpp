@@ -19,13 +19,19 @@
 #include "customentity.h"
 #include "effects.h"
 #include "weapons.h"
+#include "gamerules.h"
+#include "animation.h"
 #include "decals.h"
 #include "func_break.h"
 #include "shake.h"
+#include "MethodPointerTable.h"
 
 #define	SF_GIBSHOOTER_REPEATABLE	1 // allows a gibshooter to be refired
 
 #define SF_FUNNEL_REVERSE			1 // funnel effect repels particles instead of attracting them.
+#define SF_FUNNEL_REPEATABLE		2
+#define SF_WARPBALL_FIRE_ONCE		0x0001
+#define SF_WARPBALL_APPLY_DAMAGE	0x0002
 
 
 // Lightning target, just alias landmark
@@ -39,7 +45,7 @@ public:
 	void	Precache( void );
 	void	KeyValue( KeyValueData *pkvd );
 	
-	void	EXPORT FizzThink( void );
+	void	FizzThink( void );
 	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 	virtual int		Save( CSave &save );
@@ -87,7 +93,7 @@ void CBubbling::Spawn( void )
 
 	if ( !(pev->spawnflags & SF_BUBBLES_STARTOFF) )
 	{
-		SetThink( FizzThink );
+		SetThink( &CBubbling::FizzThink );
 		pev->nextthink = gpGlobals->time + 2.0;
 		m_state = 1;
 	}
@@ -97,7 +103,7 @@ void CBubbling::Spawn( void )
 
 void CBubbling::Precache( void )
 {
-	m_bubbleModel = PRECACHE_MODEL("sprites/bubble.spr");			// Precache bubble sprite
+	m_bubbleModel = PRECACHE_MODEL("sprites/bubble.spz");			// Precache bubble sprite
 }
 
 
@@ -108,7 +114,7 @@ void CBubbling::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 
 	if ( m_state )
 	{
-		SetThink( FizzThink );
+		SetThink( &CBubbling::FizzThink );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 	else
@@ -376,13 +382,13 @@ public:
 	void	KeyValue( KeyValueData *pkvd );
 	void	Activate( void );
 
-	void	EXPORT StrikeThink( void );
-	void	EXPORT DamageThink( void );
+	void	StrikeThink( void );
+	void	DamageThink( void );
 	void	RandomArea( void );
 	void	RandomPoint( Vector &vecSrc );
 	void	Zap( const Vector &vecSrc, const Vector &vecDest );
-	void	EXPORT StrikeUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void	EXPORT ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void	StrikeUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void	ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	
 	inline BOOL ServerSide( void )
 	{
@@ -427,7 +433,7 @@ LINK_ENTITY_TO_CLASS( trip_beam, CTripBeam );
 void CTripBeam::Spawn( void )
 {
 	CLightning::Spawn();
-	SetTouch( TriggerTouch );
+	SetTouch( &CTripBeam::TriggerTouch );
 	pev->solid = SOLID_TRIGGER;
 	RelinkBeam();
 }
@@ -459,7 +465,7 @@ void CLightning::Spawn( void )
 {
 	if ( FStringNull( m_iszSpriteName ) )
 	{
-		SetThink( SUB_Remove );
+		SetThink( &CLightning::SUB_Remove );
 		return;
 	}
 	pev->solid = SOLID_NOT;							// Remove model & collisions
@@ -472,7 +478,7 @@ void CLightning::Spawn( void )
 		SetThink( NULL );
 		if ( pev->dmg > 0 )
 		{
-			SetThink( DamageThink );
+			SetThink( &CLightning::DamageThink );
 			pev->nextthink = gpGlobals->time + 0.1;
 		}
 		if ( pev->targetname )
@@ -486,7 +492,7 @@ void CLightning::Spawn( void )
 			else
 				m_active = 1;
 		
-			SetUse( ToggleUse );
+			SetUse( &CLightning::ToggleUse );
 		}
 	}
 	else
@@ -494,11 +500,11 @@ void CLightning::Spawn( void )
 		m_active = 0;
 		if ( !FStringNull(pev->targetname) )
 		{
-			SetUse( StrikeUse );
+			SetUse( &CLightning::StrikeUse );
 		}
 		if ( FStringNull(pev->targetname) || FBitSet(pev->spawnflags, SF_BEAM_STARTON) )
 		{
-			SetThink( StrikeThink );
+			SetThink( &CLightning::StrikeThink );
 			pev->nextthink = gpGlobals->time + 1.0;
 		}
 	}
@@ -616,7 +622,7 @@ void CLightning::StrikeUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_T
 	}
 	else
 	{
-		SetThink( StrikeThink );
+		SetThink( &CLightning::StrikeThink );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 
@@ -731,7 +737,7 @@ void CLightning::StrikeThink( void )
 		if ( pev->dmg > 0 )
 		{
 			TraceResult tr;
-			UTIL_TraceLine( pStart->pev->origin, pEnd->pev->origin, dont_ignore_monsters, NULL, &tr );
+			UTIL_TraceLineEx( pStart->pev->origin, pEnd->pev->origin, dont_ignore_monsters, NULL, &tr );
 			BeamDamageInstant( &tr, pev->dmg );
 		}
 	}
@@ -764,7 +770,7 @@ void CLightning::DamageThink( void )
 {
 	pev->nextthink = gpGlobals->time + 0.1;
 	TraceResult tr;
-	UTIL_TraceLine( GetStartPos(), GetEndPos(), dont_ignore_monsters, NULL, &tr );
+	UTIL_TraceLineEx( GetStartPos(), GetEndPos(), dont_ignore_monsters, NULL, &tr );
 	BeamDamage( &tr );
 }
 
@@ -822,7 +828,7 @@ void CLightning::RandomArea( void )
 		Vector vecDir1 = Vector( RANDOM_FLOAT( -1.0, 1.0 ), RANDOM_FLOAT( -1.0, 1.0 ),RANDOM_FLOAT( -1.0, 1.0 ) );
 		vecDir1 = vecDir1.Normalize();
 		TraceResult		tr1;
-		UTIL_TraceLine( vecSrc, vecSrc + vecDir1 * m_radius, ignore_monsters, ENT(pev), &tr1 );
+		UTIL_TraceLineEx( vecSrc, vecSrc + vecDir1 * m_radius, ignore_monsters, ENT(pev), &tr1 );
 
 		if (tr1.flFraction == 1.0)
 			continue;
@@ -833,7 +839,7 @@ void CLightning::RandomArea( void )
 		} while (DotProduct(vecDir1, vecDir2 ) > 0);
 		vecDir2 = vecDir2.Normalize();
 		TraceResult		tr2;
-		UTIL_TraceLine( vecSrc, vecSrc + vecDir2 * m_radius, ignore_monsters, ENT(pev), &tr2 );
+		UTIL_TraceLineEx( vecSrc, vecSrc + vecDir2 * m_radius, ignore_monsters, ENT(pev), &tr2 );
 
 		if (tr2.flFraction == 1.0)
 			continue;
@@ -841,7 +847,7 @@ void CLightning::RandomArea( void )
 		if ((tr1.vecEndPos - tr2.vecEndPos).Length() < m_radius * 0.1)
 			continue;
 
-		UTIL_TraceLine( tr1.vecEndPos, tr2.vecEndPos, ignore_monsters, ENT(pev), &tr2 );
+		UTIL_TraceLineEx( tr1.vecEndPos, tr2.vecEndPos, ignore_monsters, ENT(pev), &tr2 );
 
 		if (tr2.flFraction != 1.0)
 			continue;
@@ -862,7 +868,7 @@ void CLightning::RandomPoint( Vector &vecSrc )
 		Vector vecDir1 = Vector( RANDOM_FLOAT( -1.0, 1.0 ), RANDOM_FLOAT( -1.0, 1.0 ),RANDOM_FLOAT( -1.0, 1.0 ) );
 		vecDir1 = vecDir1.Normalize();
 		TraceResult		tr1;
-		UTIL_TraceLine( vecSrc, vecSrc + vecDir1 * m_radius, ignore_monsters, ENT(pev), &tr1 );
+		UTIL_TraceLineEx( vecSrc, vecSrc + vecDir1 * m_radius, ignore_monsters, ENT(pev), &tr1 );
 
 		if ((tr1.vecEndPos - vecSrc).Length() < m_radius * 0.1)
 			continue;
@@ -942,6 +948,333 @@ void CLightning::BeamUpdateVars( void )
 }
 
 
+CLightning *LightningCreate( const char *pSpriteName, int width )
+{
+	edict_t *pentBeam = CREATE_ENTITY();
+	if ( !pentBeam )
+		return NULL;
+
+	CLightning *pBeam = GetClassPtr( (CLightning *)VARS(pentBeam) );
+	pBeam->pev->classname = MAKE_STRING( "env_beam" );
+	pBeam->BeamInit( pSpriteName, width );
+	return pBeam;
+}
+
+class CWarpBall : public CBaseEntity
+{
+public:
+	void	Spawn( void );
+	void	Precache( void );
+	void	KeyValue( KeyValueData *pkvd );
+	int	Classify( void ) { return CLASS_NONE; }
+	void	DeathNotice( entvars_t *pevChild );
+	void	WarpBallUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void	BallThink( void );
+	void	StartWarp( void );
+	void	MakeMonster( void );
+
+	virtual int	Save( CSave &save );
+	virtual int	Restore( CRestore &restore );
+
+	CLightning	*m_pBeams;
+	int		m_iBeams;
+	float		m_flLastTime;
+	float		m_flMaxFrame;
+	float		m_flBeamRadius;
+	string_t	m_iszWarpTarget;
+	float		m_flWarpStart;
+	float		m_flDamageDelay;
+	float		m_flTargetDelay;
+	BOOL		m_fPlaying;
+	BOOL		m_fDamageApplied;
+	BOOL		m_fBeamsCleared;
+	float		m_flGround;
+	string_t	m_iszMonsterClassname;
+	int		m_iMonsterSpawnFlags;
+	int		m_fMonsterCreated;
+	int		m_cLiveChildren;
+	int		m_iMaxLiveChildren;
+	BOOL		m_fFadeChildren;
+	BOOL		m_fWarpRefire;
+};
+
+LINK_ENTITY_TO_CLASS( env_warpball, CWarpBall );
+
+TYPEDESCRIPTION gWarpBallSaveData[] =
+{
+	DEFINE_FIELD( CWarpBall, m_pBeams, FIELD_CLASSPTR ),
+	DEFINE_FIELD( CWarpBall, m_iBeams, FIELD_INTEGER ),
+	DEFINE_FIELD( CWarpBall, m_flLastTime, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_flMaxFrame, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_flBeamRadius, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_iszWarpTarget, FIELD_STRING ),
+	DEFINE_FIELD( CWarpBall, m_flWarpStart, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_flDamageDelay, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_flTargetDelay, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_fPlaying, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWarpBall, m_fDamageApplied, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWarpBall, m_fBeamsCleared, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWarpBall, m_flGround, FIELD_FLOAT ),
+	DEFINE_FIELD( CWarpBall, m_iszMonsterClassname, FIELD_STRING ),
+	DEFINE_FIELD( CWarpBall, m_iMonsterSpawnFlags, FIELD_INTEGER ),
+	DEFINE_FIELD( CWarpBall, m_fMonsterCreated, FIELD_INTEGER ),
+	DEFINE_FIELD( CWarpBall, m_cLiveChildren, FIELD_INTEGER ),
+	DEFINE_FIELD( CWarpBall, m_iMaxLiveChildren, FIELD_INTEGER ),
+	DEFINE_FIELD( CWarpBall, m_fFadeChildren, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CWarpBall, m_fWarpRefire, FIELD_BOOLEAN ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CWarpBall, CBaseEntity, gWarpBallSaveData );
+
+CWarpBall *CreateWarpBall( Vector vecOrigin )
+{
+	CWarpBall *pWarpBall = GetClassPtr( (CWarpBall *)NULL );
+	UTIL_SetOrigin( pWarpBall->pev, vecOrigin );
+	pWarpBall->pev->classname = MAKE_STRING( "env_warpball" );
+	pWarpBall->Spawn();
+	return pWarpBall;
+}
+
+void CWarpBall::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "radius" ) )
+		m_flBeamRadius = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "warp_target" ) )
+		m_iszWarpTarget = ALLOC_STRING( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "damage_delay" ) )
+		m_flDamageDelay = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "monstertype" ) )
+		m_iszMonsterClassname = pkvd->szValue && *pkvd->szValue ? ALLOC_STRING( pkvd->szValue ) : 0;
+	else if ( FStrEq( pkvd->szKeyName, "monsterspawnflags" ) )
+		m_iMonsterSpawnFlags = atoi( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "maxlivechildren" ) )
+		m_iMaxLiveChildren = atoi( pkvd->szValue );
+	else
+	{
+		CBaseEntity::KeyValue( pkvd );
+		return;
+	}
+	pkvd->fHandled = TRUE;
+}
+
+void CWarpBall::Precache( void )
+{
+	PRECACHE_MODEL( "sprites/warpball.spz" );
+	PRECACHE_MODEL( "sprites/lgtning.spz" );
+	PRECACHE_SOUND( "debris/alien_teleport.wav" );
+	if ( m_iszMonsterClassname )
+		UTIL_PrecacheOther( STRING(m_iszMonsterClassname) );
+}
+
+void CWarpBall::Spawn( void )
+{
+	Precache();
+
+	pev->movetype = MOVETYPE_NONE;
+	pev->solid = SOLID_NOT;
+	UTIL_SetOrigin( pev, pev->origin );
+	UTIL_SetSize( pev, g_vecZero, g_vecZero );
+
+	pev->rendermode = kRenderGlow;
+	pev->renderamt = 255;
+	pev->renderfx = kRenderFxNoDissipation;
+	pev->framerate = 10.0f;
+
+	SetUse( &CWarpBall::WarpBallUse );
+	if ( (pev->spawnflags & SF_WARPBALL_APPLY_DAMAGE) && m_flDamageDelay == 0.0f )
+		m_flDamageDelay = 1.0f;
+}
+
+void CWarpBall::WarpBallUse( CBaseEntity *, CBaseEntity *, USE_TYPE, float )
+{
+	StartWarp();
+}
+
+void CWarpBall::StartWarp( void )
+{
+	if ( m_fPlaying || (m_iMaxLiveChildren > 0 && m_cLiveChildren >= m_iMaxLiveChildren) )
+		return;
+
+	if ( m_iszWarpTarget )
+	{
+		edict_t *pTarget = FIND_ENTITY_BY_TARGETNAME( NULL, STRING(m_iszWarpTarget) );
+		if ( pTarget )
+			UTIL_SetOrigin( pev, pTarget->v.origin );
+	}
+
+	if ( !(pev->spawnflags & SF_WARPBALL_APPLY_DAMAGE) )
+	{
+		if ( m_flGround == 0 )
+		{
+			TraceResult tr;
+			UTIL_TraceLineEx( pev->origin, pev->origin - Vector(0, 0, 2048), ignore_monsters, edict(), &tr );
+			m_flGround = tr.vecEndPos.z;
+		}
+
+		Vector vecMins = pev->origin - Vector(34, 34, 0);
+		Vector vecMaxs = pev->origin + Vector(34, 34, 0);
+		vecMins.z = m_flGround;
+
+		CBaseEntity *pList[2];
+		if ( UTIL_EntitiesInBox( pList, 2, vecMins, vecMaxs, FL_CLIENT | FL_MONSTER ) )
+		{
+			SetThink( &CWarpBall::StartWarp );
+			pev->nextthink = gpGlobals->time + RANDOM_FLOAT( 2, 4 );
+			return;
+		}
+	}
+	m_fWarpRefire = FALSE;
+
+	SET_MODEL( edict(), "sprites/warpball.spz" );
+	m_flMaxFrame = MODEL_FRAMES( pev->modelindex ) - 1.0f;
+
+	pev->rendercolor = Vector(77, 210, 130);
+	pev->scale = 1.2f;
+	pev->frame = 0;
+
+	if ( !m_pBeams )
+	{
+		m_pBeams = LightningCreate( "sprites/lgtning.spz", 18 );
+		if ( m_pBeams )
+		{
+			m_pBeams->m_iszSpriteName = MAKE_STRING( "sprites/lgtning.spz" );
+			m_pBeams->pev->origin = pev->origin;
+			UTIL_SetOrigin( m_pBeams->pev, pev->origin );
+
+			m_pBeams->m_restrike = g_pGameRules->IsCoOp() ? -0.3f : -0.5f;
+			m_pBeams->m_noiseAmplitude = 65;
+			m_pBeams->m_boltWidth = 18;
+			m_pBeams->m_life = 0.5f;
+			m_pBeams->pev->rendercolor = Vector(0, 255, 0);
+			m_pBeams->pev->spawnflags |= SF_BEAM_TOGGLE | SF_BEAM_SPARKEND;
+
+			m_pBeams->m_radius = m_flBeamRadius;
+			m_pBeams->m_iszStartEntity = pev->targetname;
+			m_pBeams->BeamUpdateVars();
+		}
+	}
+
+	if ( m_pBeams )
+	{
+		m_pBeams->pev->solid = SOLID_NOT;
+		m_pBeams->Precache();
+
+		m_pBeams->SetThink( &CLightning::StrikeThink );
+		m_pBeams->pev->nextthink = gpGlobals->time + 0.1f;
+	}
+
+	SetThink( &CWarpBall::BallThink );
+	pev->nextthink = gpGlobals->time + 0.1f;
+
+	m_flLastTime = gpGlobals->time;
+	m_fBeamsCleared = FALSE;
+	m_fPlaying = TRUE;
+	if ( (pev->spawnflags & SF_WARPBALL_APPLY_DAMAGE) && m_flDamageDelay == 0.0f )
+	{
+		::RadiusDamage( pev->origin, pev, pev, 300, 48, CLASS_NONE, DMG_SHOCK );
+		m_fDamageApplied = TRUE;
+	}
+	else
+	{
+		m_fDamageApplied = FALSE;
+	}
+
+	SUB_UseTargets( this, USE_TOGGLE, 0 );
+	UTIL_ScreenShake( pev->origin, 4, 100, 2, 1000 );
+	m_flWarpStart = gpGlobals->time;
+	EMIT_SOUND( edict(), CHAN_WEAPON, "debris/alien_teleport.wav", VOL_NORM, ATTN_NORM );
+	m_fMonsterCreated = FALSE;
+}
+
+void CWarpBall::BallThink( void )
+{
+	pev->frame += (gpGlobals->time - m_flLastTime) * pev->framerate;
+	if ( pev->frame > m_flMaxFrame )
+	{
+		SET_MODEL( edict(), "" );
+		SetThink( NULL );
+		if ( pev->spawnflags & SF_WARPBALL_FIRE_ONCE )
+			UTIL_Remove( this );
+		m_fPlaying = FALSE;
+		if ( m_fWarpRefire )
+		{
+			SetThink( &CWarpBall::StartWarp );
+			pev->nextthink = gpGlobals->time + RANDOM_FLOAT( 2, 4 );
+		}
+		return;
+	}
+
+	if ( m_iszMonsterClassname && !m_fMonsterCreated && gpGlobals->time - m_flWarpStart >= max(1.0f, m_flDamageDelay + 0.2f) )
+	{
+		MakeMonster();
+		m_fMonsterCreated = TRUE;
+	}
+
+	if ( m_pBeams && pev->frame >= m_flMaxFrame - 4.0f )
+	{
+		m_pBeams->SetThink( NULL );
+		m_pBeams->pev->nextthink = gpGlobals->time;
+	}
+	pev->nextthink = gpGlobals->time + 0.1f;
+	m_flLastTime = gpGlobals->time;
+}
+
+void CWarpBall::MakeMonster( void )
+{
+	if ( m_iMaxLiveChildren > 0 && m_cLiveChildren >= m_iMaxLiveChildren )
+		return;
+
+	if ( m_flGround == 0 )
+	{
+		TraceResult tr;
+		UTIL_TraceLineEx( pev->origin, pev->origin - Vector(0, 0, 2048), ignore_monsters, edict(), &tr );
+		m_flGround = tr.vecEndPos.z;
+	}
+
+	Vector vecMins = pev->origin - Vector(34, 34, 0);
+	Vector vecMaxs = pev->origin + Vector(34, 34, 0);
+	vecMins.z = m_flGround;
+
+	CBaseEntity *pList[2];
+	int count = UTIL_EntitiesInBox( pList, 2, vecMins, vecMaxs, FL_CLIENT | FL_MONSTER );
+	if ( count )
+	{
+		if ( !(pev->spawnflags & SF_WARPBALL_APPLY_DAMAGE) )
+		{
+			m_fWarpRefire = TRUE;
+			return;
+		}
+		for ( int i = 0; i < count; i++ )
+			pList[i]->TakeDamage( pev, pev, 300, DMG_SHOCK );
+	}
+
+	edict_t *pentMonster = CREATE_NAMED_ENTITY( m_iszMonsterClassname );
+	if ( FNullEnt(pentMonster) )
+	{
+		ALERT( at_console, "NULL Ent in MonsterMaker!\n" );
+		return;
+	}
+
+	entvars_t *pevMonster = VARS(pentMonster);
+	pevMonster->origin = pev->origin;
+	pevMonster->angles = pev->angles;
+	pevMonster->spawnflags = m_iMonsterSpawnFlags | SF_MONSTER_FALL_TO_GROUND;
+
+	DispatchSpawn( pentMonster );
+	pevMonster->owner = edict();
+	if ( pev->netname )
+		pevMonster->targetname = pev->netname;
+	m_cLiveChildren++;
+}
+
+void CWarpBall::DeathNotice( entvars_t *pevChild )
+{
+	m_cLiveChildren--;
+	if ( !m_fFadeChildren )
+		pevChild->owner = NULL;
+}
+
+
 LINK_ENTITY_TO_CLASS( env_laser, CLaser );
 
 TYPEDESCRIPTION	CLaser::m_SaveData[] = 
@@ -957,13 +1290,13 @@ void CLaser::Spawn( void )
 {
 	if ( FStringNull( pev->model ) )
 	{
-		SetThink( SUB_Remove );
+		SetThink( &CLaser::SUB_Remove );
 		return;
 	}
 	pev->solid = SOLID_NOT;							// Remove model & collisions
 	Precache( );
 
-	SetThink( StrikeThink );
+	SetThink( &CLaser::StrikeThink );
 	pev->flags |= FL_CUSTOMENTITY;
 
 	PointsInit( pev->origin, pev->origin );
@@ -1098,10 +1431,13 @@ void CLaser::StrikeThink( void )
 	if ( pEnd )
 		m_firePosition = pEnd->pev->origin;
 
-	TraceResult tr;
+	if ( !g_pGameRules || !g_pGameRules->IsCoOp() )
+	{
+		TraceResult tr;
+		UTIL_TraceLineEx( pev->origin, m_firePosition, dont_ignore_monsters, NULL, &tr );
+		FireAtPoint( tr );
+	}
 
-	UTIL_TraceLine( pev->origin, m_firePosition, dont_ignore_monsters, NULL, &tr );
-	FireAtPoint( tr );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -1190,13 +1526,6 @@ void CSprite::Spawn( void )
 		TurnOff();
 	else
 		TurnOn();
-	
-	// Worldcraft only sets y rotation, copy to Z
-	if ( pev->angles.y != 0 && pev->angles.z == 0 )
-	{
-		pev->angles.z = pev->angles.y;
-		pev->angles.y = 0;
-	}
 }
 
 
@@ -1260,7 +1589,7 @@ void CSprite::Expand( float scaleSpeed, float fadeSpeed )
 {
 	pev->speed = scaleSpeed;
 	pev->health = fadeSpeed;
-	SetThink( ExpandThink );
+	SetThink( &CSprite::ExpandThink );
 
 	pev->nextthink	= gpGlobals->time;
 	m_lastTime		= gpGlobals->time;
@@ -1315,7 +1644,7 @@ void CSprite::TurnOn( void )
 	pev->effects = 0;
 	if ( (pev->framerate && m_maxFrame > 1.0) || (pev->spawnflags & SF_SPRITE_ONCE) )
 	{
-		SetThink( AnimateThink );
+		SetThink( &CSprite::AnimateThink );
 		pev->nextthink = gpGlobals->time;
 		m_lastTime = gpGlobals->time;
 	}
@@ -1339,6 +1668,188 @@ void CSprite::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useTy
 	}
 }
 
+LINK_ENTITY_TO_CLASS( targeting_spot, CTargetingSpot );
+
+void CTargetingSpot::Spawn( void )
+{
+	Precache();
+
+	pev->movetype = MOVETYPE_NONE;
+	pev->solid = SOLID_NOT;
+
+	pev->rendermode = kRenderTransAdd;
+	pev->rendercolor = Vector( 255, 255, 255 );
+	pev->renderamt = 255;
+
+	SET_MODEL( ENT(pev), "sprites/bracket.spz" );
+	UTIL_SetOrigin( pev, pev->origin );
+}
+
+void CTargetingSpot::Precache( void )
+{
+	PRECACHE_MODEL( "sprites/bracket.spz" );
+}
+
+int CTargetingSpot::ObjectCaps( void )
+{
+	return FCAP_DONT_SAVE;
+}
+
+CTargetingSpot *CreateTargetingSpot( int playerIndex )
+{
+	edict_t *pentSpot = CREATE_ENTITY();
+	if ( !pentSpot )
+		return NULL;
+
+	CTargetingSpot *pSpot = GetClassPtr( (CTargetingSpot *)VARS(pentSpot) );
+	pSpot->Spawn();
+	pSpot->pev->classname = MAKE_STRING( "targeting_spot" );
+	pSpot->pev->movetype = MOVETYPE_NONE;
+	pSpot->pev->solid = SOLID_NOT;
+	pSpot->pev->rendermode = kRenderTransAdd;
+	if ( playerIndex == 3 )
+		pSpot->pev->rendercolor = Vector( 0, 160, 0 );
+	else if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsDeathmatch() )
+		pSpot->pev->rendercolor = Vector( 255, 160, 0 );
+	else if ( playerIndex == 1 )
+		pSpot->pev->rendercolor = Vector( 160, 160, 192 );
+	else
+		pSpot->pev->rendercolor = Vector( 255, 128, 64 );
+	pSpot->pev->renderamt = 255;
+	SET_MODEL( pSpot->edict(), "sprites/bracket.spz" );
+	UTIL_SetOrigin( pSpot->pev, pSpot->pev->origin );
+	return pSpot;
+}
+
+void CTargetingSpot::SetTarget( CBaseEntity *pTarget )
+{
+	if ( !pTarget )
+		return;
+
+	UTIL_SetOrigin( pev, pTarget->pev->origin );
+	pev->skin = pTarget->entindex();
+	if ( pTarget->MyMonsterPointer() )
+		pev->body = GetAutoaimTargetAttachment( pTarget ) + 1;
+	else
+		pev->body = 0;
+	pev->aiment = pTarget->edict();
+	pev->movetype = MOVETYPE_FOLLOW;
+	pev->scale = 3;
+
+	SetThink( &CTargetingSpot::ShrinkThink );
+	pev->nextthink = gpGlobals->time + 0.1f;
+}
+
+void CTargetingSpot::ShrinkThink( void )
+{
+	if ( pev->scale <= 1 )
+		SetThink( NULL );
+	else
+	{
+		pev->scale -= 0.5f;
+		pev->nextthink = gpGlobals->time + 0.1f;
+		if ( pev->scale == 1 && pev->rendercolor.z == 64 )
+			pev->scale = 0.9f;
+	}
+}
+
+
+class CUseableGraphic : public CBaseEntity
+{
+public:
+	void	Spawn( void );
+	void	Precache( void );
+	int		ObjectCaps( void );
+};
+
+LINK_ENTITY_TO_CLASS( useable_graphic, CUseableGraphic );
+
+void CUseableGraphic::Spawn( void )
+{
+	Precache();
+
+	pev->movetype = MOVETYPE_NONE;
+	pev->solid = SOLID_NOT;
+
+	pev->rendermode = kRenderGlow;
+	pev->rendercolor = Vector( 255, 255, 255 );
+	pev->renderamt = 255;
+	pev->effects = 0;
+
+	SET_MODEL( ENT(pev), "sprites/bracket_02.spz" );
+	UTIL_SetOrigin( pev, pev->origin );
+}
+
+void CUseableGraphic::Precache( void )
+{
+	PRECACHE_MODEL( "sprites/bracket_02.spz" );
+}
+
+int CUseableGraphic::ObjectCaps( void )
+{
+	return FCAP_DONT_SAVE;
+}
+
+CBaseEntity *CreateUseableGraphic( CBaseEntity *pTarget, int iPlayer )
+{
+	if ( !pTarget )
+		return NULL;
+
+	edict_t *pentGraphic = CREATE_ENTITY();
+	if ( !pentGraphic )
+		return NULL;
+
+	CUseableGraphic *pGraphic = GetClassPtr( (CUseableGraphic *)VARS(pentGraphic) );
+	pGraphic->Spawn();
+	pGraphic->pev->classname = MAKE_STRING( "useable_graphic" );
+
+	entvars_t *pevTarget = pTarget->pev;
+	Vector vecOrigin = pevTarget->origin;
+	BOOL fBSPModel = pTarget->IsBSPModel();
+	if ( !fBSPModel )
+	{
+		const char *pszModel = STRING( pevTarget->model );
+		if ( pszModel )
+			fBSPModel = *pszModel == '*';
+	}
+	if ( fBSPModel )
+		vecOrigin = VecBModelOrigin( pevTarget );
+
+	pGraphic->pev->scale = fabsf( (pevTarget->absmax.z - pevTarget->absmin.z) * 0.5f );
+	float flX = fabsf( (pevTarget->absmax.x - pevTarget->absmin.x) * 0.5f );
+	float flY = fabsf( (pevTarget->absmax.y - pevTarget->absmin.y) * 0.5f );
+	if ( pGraphic->pev->scale < flX )
+		pGraphic->pev->scale = flX;
+	if ( pGraphic->pev->scale < flY )
+		pGraphic->pev->scale = flY;
+	if ( pGraphic->pev->scale > 32 )
+		pGraphic->pev->scale = 32;
+
+	if ( FClassnameIs( pevTarget, "item_eyescanner" ) )
+	{
+		UTIL_MakeVectors( pevTarget->angles );
+		vecOrigin = vecOrigin + gpGlobals->v_right * -2.3f;
+		vecOrigin.z += 45;
+		pGraphic->pev->scale *= 0.5f;
+	}
+	else if ( FClassnameIs( pevTarget, "item_healthcharger" ) || FClassnameIs( pevTarget, "item_recharge" ) )
+		vecOrigin.z += 15;
+	else if ( FClassnameIs( pevTarget, "func_tankcontrols" ) )
+		pGraphic->pev->scale *= 0.25f;
+
+	pGraphic->pev->origin = vecOrigin;
+	UTIL_SetOrigin( pGraphic->pev, vecOrigin );
+	if ( iPlayer == 3 )
+		pGraphic->pev->rendercolor = Vector( 0, 160, 0 );
+	else if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsDeathmatch() )
+		pGraphic->pev->rendercolor = Vector( 255, 160, 0 );
+	else if ( iPlayer == 1 )
+		pGraphic->pev->rendercolor = Vector( 160, 160, 192 );
+	else
+		pGraphic->pev->rendercolor = Vector( 255, 128, 64 );
+	return pGraphic;
+}
+
 
 class CGibShooter : public CBaseDelay
 {
@@ -1346,7 +1857,7 @@ public:
 	void	Spawn( void );
 	void	Precache( void );
 	void	KeyValue( KeyValueData *pkvd );
-	void EXPORT ShootThink( void );
+	void ShootThink( void );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 	virtual CGib *CreateGib( void );
@@ -1383,11 +1894,11 @@ void CGibShooter :: Precache ( void )
 {
 	if ( g_Language == LANGUAGE_GERMAN )
 	{
-		m_iGibModelIndex = PRECACHE_MODEL ("models/germanygibs.mdl");
+		m_iGibModelIndex = PRECACHE_MODEL ("models/germanygibs.dol");
 	}
 	else
 	{
-		m_iGibModelIndex = PRECACHE_MODEL ("models/hgibs.mdl");
+		m_iGibModelIndex = PRECACHE_MODEL ("models/hgibs.dol");
 	}
 }
 
@@ -1422,7 +1933,7 @@ void CGibShooter::KeyValue( KeyValueData *pkvd )
 
 void CGibShooter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetThink( ShootThink );
+	SetThink( &CGibShooter::ShootThink );
 	pev->nextthink = gpGlobals->time;
 }
 
@@ -1454,7 +1965,7 @@ CGib *CGibShooter :: CreateGib ( void )
 		return NULL;
 
 	CGib *pGib = GetClassPtr( (CGib *)NULL );
-	pGib->Spawn( "models/hgibs.mdl" );
+	pGib->Spawn( "models/hgibs.dol" );
 	pGib->m_bloodColor = BLOOD_COLOR_RED;
 
 	if ( pev->body <= 1 )
@@ -1512,7 +2023,7 @@ void CGibShooter :: ShootThink ( void )
 		}
 		else
 		{
-			SetThink ( SUB_Remove );
+			SetThink ( &CGibShooter::SUB_Remove );
 			pev->nextthink = gpGlobals->time;
 		}
 	}
@@ -1612,7 +2123,7 @@ public:
 	void	Spawn( void );
 	void	Precache( void );
 	// void	KeyValue( KeyValueData *pkvd );
-	void EXPORT TestThink( void );
+	void TestThink( void );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 	int		m_iLoop;
@@ -1632,7 +2143,7 @@ void CTestEffect::Spawn( void )
 
 void CTestEffect::Precache( void )
 {
-	PRECACHE_MODEL( "sprites/lgtning.spr" );
+	PRECACHE_MODEL( "sprites/lgtning.spz" );
 }
 
 void CTestEffect::TestThink( void )
@@ -1642,14 +2153,14 @@ void CTestEffect::TestThink( void )
 
 	if (m_iBeam < 24)
 	{
-		CBeam *pbeam = CBeam::BeamCreate( "sprites/lgtning.spr", 100 );
+		CBeam *pbeam = CBeam::BeamCreate( "sprites/lgtning.spz", 100 );
 
 		TraceResult		tr;
 
 		Vector vecSrc = pev->origin;
 		Vector vecDir = Vector( RANDOM_FLOAT( -1.0, 1.0 ), RANDOM_FLOAT( -1.0, 1.0 ),RANDOM_FLOAT( -1.0, 1.0 ) );
 		vecDir = vecDir.Normalize();
-		UTIL_TraceLine( vecSrc, vecSrc + vecDir * 128, ignore_monsters, ENT(pev), &tr);
+		UTIL_TraceLineEx( vecSrc, vecSrc + vecDir * 128, ignore_monsters, ENT(pev), &tr);
 
 		pbeam->PointsInit( vecSrc, tr.vecEndPos );
 		// pbeam->SetColor( 80, 100, 255 );
@@ -1704,7 +2215,7 @@ void CTestEffect::TestThink( void )
 
 void CTestEffect::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetThink( TestThink );
+	SetThink( &CTestEffect::TestThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 	m_flStartTime = gpGlobals->time;
 }
@@ -1819,7 +2330,7 @@ void CBlood::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useTyp
 		Vector start = BloodPosition( pActivator );
 		TraceResult tr;
 
-		UTIL_TraceLine( start, start + forward * BloodAmount() * 2, ignore_monsters, NULL, &tr );
+		UTIL_TraceLineEx( start, start + forward * BloodAmount() * 2, ignore_monsters, NULL, &tr );
 		if ( tr.flFraction != 1.0 )
 			UTIL_BloodDecalTrace( &tr, Color() );
 	}
@@ -1967,7 +2478,7 @@ void CFade::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType
 
 	if ( pev->spawnflags & SF_FADE_ONLYONE )
 	{
-		if ( pActivator->IsNetClient() )
+		if ( pActivator && pActivator->IsNetClient() )
 		{
 			UTIL_ScreenFade( pActivator, pev->rendercolor, Duration(), HoldTime(), pev->renderamt, fadeFlags );
 		}
@@ -2099,7 +2610,7 @@ public:
 
 void CEnvFunnel :: Precache ( void )
 {
-	m_iSprite = PRECACHE_MODEL ( "sprites/flare6.spr" );
+	m_iSprite = PRECACHE_MODEL ( "sprites/flare6.spz" );
 }
 
 LINK_ENTITY_TO_CLASS( env_funnel, CEnvFunnel );
@@ -2125,8 +2636,11 @@ void CEnvFunnel::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE us
 
 	MESSAGE_END();
 
-	SetThink( SUB_Remove );
-	pev->nextthink = gpGlobals->time;
+	if ( !(pev->spawnflags & SF_FUNNEL_REPEATABLE) )
+	{
+		SetThink( &CEnvFunnel::SUB_Remove );
+		pev->nextthink = gpGlobals->time;
+	}
 }
 
 void CEnvFunnel::Spawn( void )
@@ -2134,6 +2648,141 @@ void CEnvFunnel::Spawn( void )
 	Precache();
 	pev->solid = SOLID_NOT;
 	pev->effects = EF_NODRAW;
+}
+
+class CEnvExtremeFunnel : public CBaseEntity
+{
+public:
+	void	Spawn( void );
+	void	Precache( void );
+	void	Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+
+	void	BeginThink( void );
+	void	AccelerateThink( void );
+	void	FinishThink( void );
+
+	int		m_iSprite;
+	int		m_iCount;
+	float	m_flInterval;
+	float	m_flLastUse;
+	int		m_iStage;
+};
+
+LINK_ENTITY_TO_CLASS( env_extremefunnel, CEnvExtremeFunnel );
+
+void CEnvExtremeFunnel::Precache( void )
+{
+	m_iSprite = PRECACHE_MODEL( "sprites/flare6.spz" );
+}
+
+void CEnvExtremeFunnel::Spawn( void )
+{
+	Precache();
+
+	pev->solid = SOLID_NOT;
+	pev->effects = EF_NODRAW;
+
+	m_iStage = 1;
+	m_flInterval = 2.5f;
+	m_iCount = 1;
+}
+
+void CEnvExtremeFunnel::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	m_flLastUse = gpGlobals->time;
+	switch ( m_iStage )
+	{
+	case 1:
+		SetThink( &CEnvExtremeFunnel::BeginThink );
+		pev->nextthink = gpGlobals->time;
+		break;
+	case 2:
+		SetThink( &CEnvExtremeFunnel::AccelerateThink );
+		pev->nextthink = gpGlobals->time;
+		break;
+	case 3:
+		SetThink( &CEnvExtremeFunnel::FinishThink );
+		pev->nextthink = gpGlobals->time + 1.0f;
+		break;
+	}
+	m_iStage++;
+}
+
+void CEnvExtremeFunnel::BeginThink( void )
+{
+	m_flInterval = 1.5f;
+	m_iCount = 1;
+
+	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+		WRITE_BYTE( TE_EXTREMEFUNNEL );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_COORD( pev->angles.x );
+		WRITE_COORD( pev->angles.y );
+		WRITE_COORD( pev->angles.z );
+		WRITE_SHORT( m_iSprite );
+		if ( pev->spawnflags & SF_FUNNEL_REVERSE )
+			WRITE_SHORT( 1 );
+		else
+			WRITE_SHORT( 0 );
+		WRITE_SHORT( m_iCount );
+	MESSAGE_END();
+	pev->nextthink = gpGlobals->time += m_flInterval;
+}
+
+void CEnvExtremeFunnel::AccelerateThink( void )
+{
+	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+		WRITE_BYTE( TE_EXTREMEFUNNEL );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_COORD( pev->angles.x );
+		WRITE_COORD( pev->angles.y );
+		WRITE_COORD( pev->angles.z );
+		WRITE_SHORT( m_iSprite );
+		if ( pev->spawnflags & SF_FUNNEL_REVERSE )
+			WRITE_SHORT( 1 );
+		else
+			WRITE_SHORT( 0 );
+		WRITE_SHORT( m_iCount );
+	MESSAGE_END();
+
+	m_iCount += 2;
+	if ( m_iCount >= 47 )
+		m_iCount = 45;
+	m_flInterval -= 0.05f;
+	if ( m_flInterval > 1.2f )
+		m_flInterval = 1.2f;
+	if ( m_flInterval < 0.2f )
+		m_flInterval = 0.2f;
+	pev->nextthink = gpGlobals->time += m_flInterval;
+}
+
+void CEnvExtremeFunnel::FinishThink( void )
+{
+	m_flInterval = 0.1f;
+	m_iCount = 255;
+
+	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+		WRITE_BYTE( TE_EXTREMEFUNNEL );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_COORD( pev->angles.x );
+		WRITE_COORD( pev->angles.y );
+		WRITE_COORD( pev->angles.z );
+		WRITE_SHORT( m_iSprite );
+		if ( pev->spawnflags & SF_FUNNEL_REVERSE )
+			WRITE_SHORT( 1 );
+		else
+			WRITE_SHORT( 0 );
+		WRITE_SHORT( m_iCount );
+	MESSAGE_END();
+	pev->nextthink = gpGlobals->time += m_flInterval;
+	if ( gpGlobals->time - m_flLastUse >= 1.5f )
+		UTIL_Remove( this );
 }
 
 //=========================================================
@@ -2151,7 +2800,7 @@ public:
 
 void CEnvBeverage :: Precache ( void )
 {
-	PRECACHE_MODEL( "models/can.mdl" );
+	PRECACHE_MODEL( "models/can.dol" );
 	PRECACHE_SOUND( "weapons/g_bounce3.wav" );
 }
 
@@ -2205,8 +2854,8 @@ class CItemSoda : public CBaseEntity
 public:
 	void	Spawn( void );
 	void	Precache( void );
-	void	EXPORT CanThink ( void );
-	void	EXPORT CanTouch ( CBaseEntity *pOther );
+	void	CanThink ( void );
+	void	CanTouch ( CBaseEntity *pOther );
 };
 
 void CItemSoda :: Precache ( void )
@@ -2221,10 +2870,10 @@ void CItemSoda::Spawn( void )
 	pev->solid = SOLID_NOT;
 	pev->movetype = MOVETYPE_TOSS;
 
-	SET_MODEL ( ENT(pev), "models/can.mdl" );
+	SET_MODEL ( ENT(pev), "models/can.dol" );
 	UTIL_SetSize ( pev, Vector ( 0, 0, 0 ), Vector ( 0, 0, 0 ) );
 	
-	SetThink (CanThink);
+	SetThink (&CItemSoda::CanThink);
 	pev->nextthink = gpGlobals->time + 0.5;
 }
 
@@ -2235,7 +2884,7 @@ void CItemSoda::CanThink ( void )
 	pev->solid = SOLID_TRIGGER;
 	UTIL_SetSize ( pev, Vector ( -8, -8, 0 ), Vector ( 8, 8, 8 ) );
 	SetThink ( NULL );
-	SetTouch ( CanTouch );
+	SetTouch ( &CItemSoda::CanTouch );
 }
 
 void CItemSoda::CanTouch ( CBaseEntity *pOther )
@@ -2259,6 +2908,30 @@ void CItemSoda::CanTouch ( CBaseEntity *pOther )
 	pev->movetype = MOVETYPE_NONE;
 	pev->effects = EF_NODRAW;
 	SetTouch ( NULL );
-	SetThink ( SUB_Remove );
+	SetThink ( &CItemSoda::SUB_Remove );
 	pev->nextthink = gpGlobals->time;
+}
+
+void RegisterEffectMethods()
+{
+	RegisterMethodPointer("084", &CLightning::DamageThink);
+	RegisterMethodPointer("085", &CLightning::StrikeThink);
+	RegisterMethodPointer("086", &CLightning::StrikeUse);
+	RegisterMethodPointer("087", &CLightning::ToggleUse);
+	RegisterMethodPointer("335", &CWarpBall::BallThink);
+	RegisterMethodPointer("336", &CWarpBall::WarpBallUse);
+	RegisterMethodPointer("400", &CWarpBall::StartWarp);
+	RegisterMethodPointer("089", &CBubbling::FizzThink);
+	RegisterMethodPointer("091", &CLaser::StrikeThink);
+	RegisterMethodPointer("092", &CEnvExtremeFunnel::BeginThink);
+	RegisterMethodPointer("093", &CEnvExtremeFunnel::FinishThink);
+	RegisterMethodPointer("094", &CEnvExtremeFunnel::AccelerateThink);
+	RegisterMethodPointer("096", &CItemSoda::CanThink);
+	RegisterMethodPointer("097", &CGibShooter::ShootThink);
+	RegisterMethodPointer("098", &CTestEffect::TestThink);
+	RegisterMethodPointer("099", &CItemSoda::CanTouch);
+	RegisterMethodPointer("102", &CSprite::AnimateUntilDead);
+	RegisterMethodPointer("103", &CSprite::AnimateThink);
+	RegisterMethodPointer("104", &CSprite::ExpandThink);
+	RegisterMethodPointer("236", &CTargetingSpot::ShrinkThink);
 }
