@@ -28,6 +28,144 @@
 #include "skill.h"
 #include "items.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
+
+#define SF_GENERICITEM_DROPTOFLOOR 1
+
+class CGenericItem : public CBaseAnimating
+{
+public:
+	void Spawn();
+	void Precache();
+	void KeyValue( KeyValueData *pkvd );
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void StartThink();
+	void AnimateThink();
+
+private:
+	float m_flLastThink;
+	string_t m_iszSequenceName;
+};
+
+LINK_ENTITY_TO_CLASS(item_generic, CGenericItem);
+
+void RegisterItemMethods()
+{
+	RegisterMethodPointer( "117", &CGenericItem::StartThink );
+	RegisterMethodPointer( "119", &CGenericItem::AnimateThink );
+	RegisterMethodPointer( "165", &CItem::Materialize );
+	RegisterMethodPointer( "166", &CItem::ItemTouch );
+}
+
+void CGenericItem::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "sequencename" ) )
+	{
+		if ( !pkvd->szValue || !*pkvd->szValue || *pkvd->szValue == '0' )
+			m_iszSequenceName = 0;
+		else
+			m_iszSequenceName = ALLOC_STRING( pkvd->szValue );
+	}
+	else if ( FStrEq( pkvd->szKeyName, "skin" ) )
+		pev->skin = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "body" ) )
+		pev->body = atoi( pkvd->szValue );
+	else
+	{
+		CBaseAnimating::KeyValue( pkvd );
+		return;
+	}
+	pkvd->fHandled = TRUE;
+}
+
+void CGenericItem::Spawn()
+{
+	pev->solid = SOLID_NOT;
+	pev->movetype = MOVETYPE_NONE;
+	pev->effects = 0;
+	pev->frame = 0;
+
+	Precache();
+	SET_MODEL( ENT(pev), STRING(pev->model) );
+
+	if ( m_iszSequenceName || (pev->spawnflags & SF_GENERICITEM_DROPTOFLOOR) )
+	{
+		SetThink( &CGenericItem::StartThink );
+		pev->nextthink = gpGlobals->time + 0.1f;
+	}
+}
+
+void CGenericItem::Precache()
+{
+	PRECACHE_MODEL( (char *)STRING(pev->model) );
+}
+
+void CGenericItem::Use( CBaseEntity *, CBaseEntity *, USE_TYPE, float )
+{
+	SetThink( &CBaseEntity::SUB_Remove );
+	pev->nextthink = gpGlobals->time + 0.1f;
+}
+
+void CGenericItem::StartThink()
+{
+	if ( (pev->spawnflags & SF_GENERICITEM_DROPTOFLOOR) && DROP_TO_FLOOR( ENT(pev) ) == 0 )
+	{
+		ALERT( at_error, "Item %s fell out of level at %f,%f,%f", STRING(pev->classname),
+			pev->origin.x, pev->origin.y, pev->origin.z );
+		UTIL_Remove( this );
+		return;
+	}
+
+	if ( m_iszSequenceName )
+	{
+		pev->effects = 0;
+		pev->sequence = LookupSequence( STRING(m_iszSequenceName) );
+		if ( pev->sequence == -1 )
+			pev->sequence = 0;
+		pev->frame = 0;
+		ResetSequenceInfo();
+
+		SetThink( &CGenericItem::AnimateThink );
+		pev->nextthink = gpGlobals->time + 0.1f;
+		pev->frame = 0;
+	}
+}
+
+void CGenericItem::AnimateThink()
+{
+	DispatchAnimEvents( 0.1f );
+	StudioFrameAdvance();
+	if ( m_fSequenceFinished && !m_fSequenceLoops )
+	{
+		pev->frame = 0;
+		ResetSequenceInfo();
+	}
+	pev->nextthink = gpGlobals->time + 0.1f;
+	m_flLastThink = gpGlobals->time;
+}
+
+class CEmitterTarget : public CBaseToggle
+{
+public:
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+};
+
+LINK_ENTITY_TO_CLASS( info_emittertarget, CEmitterTarget );
+
+void CEmitterTarget::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( value == 256 )
+	{
+		if ( pActivator && FClassnameIs( pActivator->pev, "item_focusemitter" ) )
+			FireTargets( STRING(pev->target), this, pCaller, useType, 0 );
+	}
+	else
+	{
+		CBaseEntity *pEmitter = UTIL_FindEntityByClassname( NULL, "item_focusemitter" );
+		if ( pEmitter )
+			pEmitter->Use( this, pCaller, useType, 256 );
+	}
+}
 
 extern int gmsgItemPickup;
 
@@ -93,7 +231,7 @@ void CItem::Spawn( void )
 	pev->solid = SOLID_TRIGGER;
 	UTIL_SetOrigin( pev, pev->origin );
 	UTIL_SetSize(pev, Vector(-16, -16, 0), Vector(16, 16, 16));
-	SetTouch(ItemTouch);
+	SetTouch(&CItem::ItemTouch);
 
 	if (DROP_TO_FLOOR(ENT(pev)) == 0)
 	{
@@ -151,7 +289,7 @@ CBaseEntity* CItem::Respawn( void )
 
 	UTIL_SetOrigin( pev, g_pGameRules->VecItemRespawnSpot( this ) );// blip to whereever you should respawn.
 
-	SetThink ( Materialize );
+	SetThink ( &CItem::Materialize );
 	pev->nextthink = g_pGameRules->FlItemRespawnTime( this ); 
 	return this;
 }
@@ -166,7 +304,7 @@ void CItem::Materialize( void )
 		pev->effects |= EF_MUZZLEFLASH;
 	}
 
-	SetTouch( ItemTouch );
+	SetTouch( &CItem::ItemTouch );
 }
 
 #define SF_SUIT_SHORTLOGON		0x0001
@@ -176,12 +314,12 @@ class CItemSuit : public CItem
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_suit.mdl");
+		SET_MODEL(ENT(pev), "models/w_suit.dol");
 		CItem::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_suit.mdl");
+		PRECACHE_MODEL ("models/w_suit.dol");
 	}
 	BOOL MyTouch( CBasePlayer *pPlayer )
 	{
@@ -201,24 +339,108 @@ class CItemSuit : public CItem
 LINK_ENTITY_TO_CLASS(item_suit, CItemSuit);
 
 
+class CItemHelmet : public CItem
+{
+	void Spawn( void )
+	{
+		Precache();
+		SET_MODEL( ENT(pev), "models/Barney_Helmet.dol" );
+		CItem::Spawn();
+	}
+	void Precache( void )
+	{
+		PRECACHE_MODEL( "models/Barney_Helmet.dol" );
+		PRECACHE_SOUND( "items/gunpickup2.wav" );
+	}
+	BOOL MyTouch( CBasePlayer *pPlayer )
+	{
+		if ( pPlayer->pev->armorvalue < MAX_NORMAL_BATTERY && (pPlayer->pev->weapons & (1<<WEAPON_SUIT)) )
+		{
+			int pct;
+			char szcharge[64];
+
+			pPlayer->pev->armorvalue += 40;
+			pPlayer->pev->armorvalue = min( pPlayer->pev->armorvalue, MAX_NORMAL_BATTERY );
+			EMIT_SOUND( pPlayer->edict(), CHAN_ITEM, "items/gunpickup2.wav", 1, ATTN_NORM );
+			MESSAGE_BEGIN( MSG_ONE, gmsgItemPickup, NULL, pPlayer->pev );
+				WRITE_STRING( STRING(pev->classname) );
+			MESSAGE_END();
+
+			pct = pPlayer->pev->armorvalue + 0.5f;
+			pct /= 5;
+			if ( pct > 0 )
+				pct--;
+			sprintf( szcharge, "!HEV_%1dP", pct );
+			pPlayer->SetSuitUpdate( szcharge, FALSE, SUIT_NEXT_IN_30SEC );
+			return TRUE;
+		}
+		return FALSE;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( item_helmet, CItemHelmet );
+
+
+class CItemArmorVest : public CItem
+{
+	void Spawn( void )
+	{
+		Precache();
+		SET_MODEL( ENT(pev), "models/Barney_Vest.dol" );
+		CItem::Spawn();
+	}
+	void Precache( void )
+	{
+		PRECACHE_MODEL( "models/Barney_Vest.dol" );
+		PRECACHE_SOUND( "items/gunpickup2.wav" );
+	}
+	BOOL MyTouch( CBasePlayer *pPlayer )
+	{
+		if ( pPlayer->pev->armorvalue < MAX_NORMAL_BATTERY && (pPlayer->pev->weapons & (1<<WEAPON_SUIT)) )
+		{
+			int pct;
+			char szcharge[64];
+
+			pPlayer->pev->armorvalue += 60;
+			pPlayer->pev->armorvalue = min( pPlayer->pev->armorvalue, MAX_NORMAL_BATTERY );
+			EMIT_SOUND( pPlayer->edict(), CHAN_ITEM, "items/gunpickup2.wav", 1, ATTN_NORM );
+			MESSAGE_BEGIN( MSG_ONE, gmsgItemPickup, NULL, pPlayer->pev );
+				WRITE_STRING( STRING(pev->classname) );
+			MESSAGE_END();
+
+			pct = pPlayer->pev->armorvalue + 0.5f;
+			pct /= 5;
+			if ( pct > 0 )
+				pct--;
+			sprintf( szcharge, "!HEV_%1dP", pct );
+			pPlayer->SetSuitUpdate( szcharge, FALSE, SUIT_NEXT_IN_30SEC );
+			return TRUE;
+		}
+		return FALSE;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( item_armorvest, CItemArmorVest );
+
 
 class CItemBattery : public CItem
 {
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_battery.mdl");
+		SET_MODEL(ENT(pev), "models/w_battery.dol");
 		CItem::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_battery.mdl");
+		PRECACHE_MODEL ("models/w_battery.dol");
 		PRECACHE_SOUND( "items/gunpickup2.wav" );
 	}
 	BOOL MyTouch( CBasePlayer *pPlayer )
 	{
 		if ((pPlayer->pev->armorvalue < MAX_NORMAL_BATTERY) &&
-			(pPlayer->pev->weapons & (1<<WEAPON_SUIT)))
+			(pPlayer->pev->weapons & (1<<WEAPON_SUIT)) &&
+			!(pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION))
 		{
 			int pct;
 			char szcharge[64];
@@ -236,7 +458,7 @@ class CItemBattery : public CItem
 			// Suit reports new power level
 			// For some reason this wasn't working in release build -- round it.
 			pct = (int)( (float)(pPlayer->pev->armorvalue * 100.0) * (1.0/MAX_NORMAL_BATTERY) + 0.5);
-			pct = (pct / 5);
+			pct /= 5;
 			if (pct > 0)
 				pct--;
 		
@@ -258,12 +480,12 @@ class CItemAntidote : public CItem
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_antidote.mdl");
+		SET_MODEL(ENT(pev), "models/w_antidote.dol");
 		CItem::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_antidote.mdl");
+		PRECACHE_MODEL ("models/w_antidote.dol");
 	}
 	BOOL MyTouch( CBasePlayer *pPlayer )
 	{
@@ -282,12 +504,12 @@ class CItemSecurity : public CItem
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_security.mdl");
+		SET_MODEL(ENT(pev), "models/w_security.dol");
 		CItem::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_security.mdl");
+		PRECACHE_MODEL ("models/w_security.dol");
 	}
 	BOOL MyTouch( CBasePlayer *pPlayer )
 	{
@@ -303,12 +525,12 @@ class CItemLongJump : public CItem
 	void Spawn( void )
 	{ 
 		Precache( );
-		SET_MODEL(ENT(pev), "models/w_longjump.mdl");
+		SET_MODEL(ENT(pev), "models/w_longjump.dol");
 		CItem::Spawn( );
 	}
 	void Precache( void )
 	{
-		PRECACHE_MODEL ("models/w_longjump.mdl");
+		PRECACHE_MODEL ("models/w_longjump.dol");
 	}
 	BOOL MyTouch( CBasePlayer *pPlayer )
 	{
