@@ -19,13 +19,16 @@
 #include "weapons.h"
 #include "nodes.h"
 #include "player.h"
+#include "MethodPointerTable.h"
 
 class CAirtank : public CGrenade
 {
+	friend void RegisterAirtankMethods();
+
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT TankThink( void );
-	void EXPORT TankTouch( CBaseEntity *pOther );
+	void TankThink( void );
+	void TankTouch( CBaseEntity *pOther );
 	int	 BloodColor( void ) { return DONT_BLEED; };
 	void Killed( entvars_t *pevAttacker, int iGib );
 
@@ -54,12 +57,12 @@ void CAirtank :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/w_oxygen.mdl");
+	SET_MODEL(ENT(pev), "models/w_oxygen.dol");
 	UTIL_SetSize(pev, Vector( -16, -16, 0), Vector(16, 16, 36));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetTouch( TankTouch );
-	SetThink( TankThink );
+	SetTouch( &CAirtank::TankTouch );
+	SetThink( &CAirtank::TankThink );
 
 	pev->flags |= FL_MONSTER;
 	pev->takedamage		= DAMAGE_YES;
@@ -70,7 +73,7 @@ void CAirtank :: Spawn( void )
 
 void CAirtank::Precache( void )
 {
-	PRECACHE_MODEL("models/w_oxygen.mdl");
+	PRECACHE_MODEL("models/w_oxygen.dol");
 	PRECACHE_SOUND("doors/aliendoor3.wav");
 }
 
@@ -115,4 +118,10 @@ void CAirtank::TankTouch( CBaseEntity *pOther )
 	pev->nextthink = gpGlobals->time + 30;
 	m_state = 0;
 	SUB_UseTargets( this, USE_TOGGLE, 1 );
+}
+
+void RegisterAirtankMethods()
+{
+	RegisterMethodPointer("008", &CAirtank::TankThink);
+	RegisterMethodPointer("009", &CAirtank::TankTouch);
 }
