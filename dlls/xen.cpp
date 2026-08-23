@@ -19,7 +19,7 @@
 #include "effects.h"
 
 
-#define XEN_PLANT_GLOW_SPRITE		"sprites/flare3.spr"
+#define XEN_PLANT_GLOW_SPRITE		"sprites/flare3.spz"
 #define XEN_PLANT_HIDE_TIME			5
 
 
@@ -93,7 +93,7 @@ void CXenPLight :: Spawn( void )
 {
 	Precache();
 
-	SET_MODEL( ENT(pev), "models/light.mdl" );
+	SET_MODEL( ENT(pev), "models/light.dol" );
 	pev->movetype	= MOVETYPE_NONE;
 	pev->solid		= SOLID_TRIGGER;
 
@@ -110,7 +110,7 @@ void CXenPLight :: Spawn( void )
 
 void CXenPLight :: Precache( void )
 {
-	PRECACHE_MODEL( "models/light.mdl" );
+	PRECACHE_MODEL( "models/light.dol" );
 	PRECACHE_MODEL( XEN_PLANT_GLOW_SPRITE );
 }
 
@@ -195,7 +195,7 @@ LINK_ENTITY_TO_CLASS( xen_hair, CXenHair );
 void CXenHair::Spawn( void )
 {
 	Precache();
-	SET_MODEL( edict(), "models/hair.mdl" );
+	SET_MODEL( edict(), "models/hair.dol" );
 	UTIL_SetSize( pev, Vector(-4,-4,0), Vector(4,4,32));
 	pev->sequence = 0;
 	
@@ -221,7 +221,7 @@ void CXenHair::Think( void )
 
 void CXenHair::Precache( void )
 {
-	PRECACHE_MODEL( "models/hair.mdl" );
+	PRECACHE_MODEL( "models/hair.dol" );
 }
 
 
@@ -294,7 +294,7 @@ void CXenTree :: Spawn( void )
 {
 	Precache();
 
-	SET_MODEL( ENT(pev), "models/tree.mdl" );
+	SET_MODEL( ENT(pev), "models/tree.dol" );
 	pev->movetype	= MOVETYPE_NONE;
 	pev->solid		= SOLID_BBOX;
 
@@ -329,7 +329,7 @@ const char *CXenTree::pAttackMissSounds[] =
 
 void CXenTree :: Precache( void )
 {
-	PRECACHE_MODEL( "models/tree.mdl" );
+	PRECACHE_MODEL( "models/tree.dol" );
 	PRECACHE_MODEL( XEN_PLANT_GLOW_SPRITE );
 	PRECACHE_SOUND_ARRAY( pAttackHitSounds );
 	PRECACHE_SOUND_ARRAY( pAttackMissSounds );
@@ -341,7 +341,8 @@ void CXenTree :: Touch( CBaseEntity *pOther )
 	if ( !pOther->IsPlayer() && FClassnameIs( pOther->pev, "monster_bigmomma" ) )
 		return;
 
-	Attack();
+	if ( pOther->MyMonsterPointer() )
+		Attack();
 }
 
 
@@ -546,9 +547,9 @@ void CXenSpore :: Spawn( void )
 
 const char *CXenSpore::pModelNames[] = 
 {
-	"models/fungus(small).mdl",
-	"models/fungus.mdl",
-	"models/fungus(large).mdl",
+	"models/fungus(small).dol",
+	"models/fungus.dol",
+	"models/fungus(large).dol",
 };
 
 
