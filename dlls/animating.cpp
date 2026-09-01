@@ -24,6 +24,7 @@
 #include "util.h"
 #include "cbase.h"
 #include "animation.h"
+#include "gamerules.h"
 #include "saverestore.h"
 
 TYPEDESCRIPTION	CBaseAnimating::m_SaveData[] = 
@@ -37,13 +38,15 @@ TYPEDESCRIPTION	CBaseAnimating::m_SaveData[] =
 
 IMPLEMENT_SAVERESTORE( CBaseAnimating, CBaseDelay );
 
-
 //=========================================================
 // StudioFrameAdvance - advance the animation frame up to the current time
 // if an flInterval is passed in, only advance animation that number of seconds
 //=========================================================
 float CBaseAnimating :: StudioFrameAdvance ( float flInterval )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0.0f;
+
 	if (flInterval == 0.0)
 	{
 		flInterval = (gpGlobals->time - pev->animtime);
@@ -76,6 +79,9 @@ float CBaseAnimating :: StudioFrameAdvance ( float flInterval )
 //=========================================================
 int CBaseAnimating :: LookupActivity ( int activity )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 1;
+
 	ASSERT( activity != 0 );
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
@@ -90,6 +96,9 @@ int CBaseAnimating :: LookupActivity ( int activity )
 //=========================================================
 int CBaseAnimating :: LookupActivityHeaviest ( int activity )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 1;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	return ::LookupActivityHeaviest( pmodel, pev, activity );
@@ -99,6 +108,9 @@ int CBaseAnimating :: LookupActivityHeaviest ( int activity )
 //=========================================================
 int CBaseAnimating :: LookupSequence ( const char *label )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 1;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	return ::LookupSequence( pmodel, label );
@@ -109,6 +121,9 @@ int CBaseAnimating :: LookupSequence ( const char *label )
 //=========================================================
 void CBaseAnimating :: ResetSequenceInfo ( )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	GetSequenceInfo( pmodel, pev, &m_flFrameRate, &m_flGroundSpeed );
@@ -125,6 +140,9 @@ void CBaseAnimating :: ResetSequenceInfo ( )
 //=========================================================
 BOOL CBaseAnimating :: GetSequenceFlags( )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	return ::GetSequenceFlags( pmodel, pev );
@@ -135,6 +153,9 @@ BOOL CBaseAnimating :: GetSequenceFlags( )
 //=========================================================
 void CBaseAnimating :: DispatchAnimEvents ( float flInterval )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return;
+
 	MonsterEvent_t	event;
 
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
@@ -170,6 +191,9 @@ void CBaseAnimating :: DispatchAnimEvents ( float flInterval )
 //=========================================================
 float CBaseAnimating :: SetBoneController ( int iController, float flValue )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0.0f;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	return SetController( pmodel, pev, iController, flValue );
@@ -179,6 +203,9 @@ float CBaseAnimating :: SetBoneController ( int iController, float flValue )
 //=========================================================
 void CBaseAnimating :: InitBoneControllers ( void )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	SetController( pmodel, pev, 0, 0.0 );
@@ -191,6 +218,9 @@ void CBaseAnimating :: InitBoneControllers ( void )
 //=========================================================
 float CBaseAnimating :: SetBlending ( int iBlender, float flValue )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0.0f;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	return ::SetBlending( pmodel, pev, iBlender, flValue );
@@ -200,20 +230,54 @@ float CBaseAnimating :: SetBlending ( int iBlender, float flValue )
 //=========================================================
 void CBaseAnimating :: GetBonePosition ( int iBone, Vector &origin, Vector &angles )
 {
-	GET_BONE_POSITION( ENT(pev), iBone, origin, angles );
+	if ( !IsPlayer() || g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+		GET_BONE_POSITION( ENT(pev), iBone, origin, angles );
+}
+
+void GetAutoaimTargetPosition( CBaseEntity *pTarget, Vector &vecTarget )
+{
+	if ( pTarget->IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return;
+
+	const char *pszModel = STRING( pTarget->pev->model );
+	if ( pszModel && *pszModel == '*' )
+		vecTarget = VecBModelOrigin( pTarget->pev );
+	else
+	{
+		int iAttachment = GetLastAttachment( GET_MODEL_PTR( pTarget->edict() ) );
+		if ( iAttachment < 0 )
+			iAttachment = 0;
+		Vector vecAngles;
+		GET_ATTACHMENT( pTarget->edict(), iAttachment, vecTarget, vecAngles );
+	}
+}
+
+int GetAutoaimTargetAttachment( CBaseEntity *pTarget )
+{
+	if ( pTarget->IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0;
+
+	const char *pszModel = STRING( pTarget->pev->model );
+	if ( pszModel && *pszModel == '*' )
+		return 0;
+	return GetLastAttachment( GET_MODEL_PTR( pTarget->edict() ) );
 }
 
 //=========================================================
 //=========================================================
 void CBaseAnimating :: GetAttachment ( int iAttachment, Vector &origin, Vector &angles )
 {
-	GET_ATTACHMENT( ENT(pev), iAttachment, origin, angles );
+	if ( !IsPlayer() || g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+		GET_ATTACHMENT( ENT(pev), iAttachment, origin, angles );
 }
 
 //=========================================================
 //=========================================================
 int CBaseAnimating :: FindTransition( int iEndingSequence, int iGoalSequence, int *piDir )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 1;
+
 	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 	
 	if (piDir == NULL)
@@ -238,17 +302,24 @@ void CBaseAnimating :: GetAutomovement( Vector &origin, Vector &angles, float fl
 
 void CBaseAnimating :: SetBodygroup( int iGroup, int iValue )
 {
-	::SetBodygroup( GET_MODEL_PTR( ENT(pev) ), pev, iGroup, iValue );
+	if ( !IsPlayer() || g_pGameRules->IsCoOp() || g_pGameRules->IsMultiplayer() )
+		::SetBodygroup( GET_MODEL_PTR( ENT(pev) ), pev, iGroup, iValue );
 }
 
 int CBaseAnimating :: GetBodygroup( int iGroup )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0;
+
 	return ::GetBodygroup( GET_MODEL_PTR( ENT(pev) ), pev, iGroup );
 }
 
 
 int CBaseAnimating :: ExtractBbox( int sequence, float *mins, float *maxs )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return 0;
+
 	return ::ExtractBbox( GET_MODEL_PTR( ENT(pev) ), sequence, mins, maxs );
 }
 
@@ -257,6 +328,9 @@ int CBaseAnimating :: ExtractBbox( int sequence, float *mins, float *maxs )
 
 void CBaseAnimating :: SetSequenceBox( void )
 {
+	if ( IsPlayer() && !g_pGameRules->IsCoOp() && !g_pGameRules->IsMultiplayer() )
+		return;
+
 	Vector mins, maxs;
 
 	// Get sequence bbox
