@@ -17,6 +17,8 @@
 
 #define ACTIVITY_NOT_AVAILABLE		-1
 
+class CBaseEntity;
+
 #ifndef MONSTEREVENT_H
 #include "monsterevent.h"
 #endif
@@ -28,10 +30,12 @@ int LookupActivityHeaviest( void *pmodel, entvars_t *pev, int activity );
 int LookupSequence( void *pmodel, const char *label );
 void GetSequenceInfo( void *pmodel, entvars_t *pev, float *pflFrameRate, float *pflGroundSpeed );
 int GetSequenceFlags( void *pmodel, entvars_t *pev );
-int LookupAnimationEvents( void *pmodel, entvars_t *pev, float flStart, float flEnd );
 float SetController( void *pmodel, entvars_t *pev, int iController, float flValue );
 float SetBlending( void *pmodel, entvars_t *pev, int iBlender, float flValue );
 void GetEyePosition( void *pmodel, float *vecEyePosition );
+int GetLastAttachment( void *pmodel );
+void GetAutoaimTargetPosition( CBaseEntity *pTarget, Vector &vecTarget );
+int GetAutoaimTargetAttachment( CBaseEntity *pTarget );
 void SequencePrecache( void *pmodel, const char *pSequenceName );
 int FindTransition( void *pmodel, int iEndingAnim, int iGoalAnim, int *piDir );
 void SetBodygroup( void *pmodel, entvars_t *pev, int iGroup, int iValue );

@@ -12,18 +12,7 @@
 *   without written permission from Valve LLC.
 *
 ****/
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-// hack into header files that we can ship
-typedef int qboolean;
-typedef unsigned char byte;
-#include "../utils/common/mathlib.h"
-#include "const.h"
-#include "progs.h"
-#include "progdefs.h"
-#include "eiface.h"
+#include "extdll.h"
 
 #include "../engine/studio.h"
 
@@ -47,7 +36,6 @@ typedef unsigned char byte;
 
 extern globalvars_t				*gpGlobals;
 
-#pragma warning( disable : 4244 )
 
 
 
@@ -144,7 +132,7 @@ void GetEyePosition ( void *pmodel, float *vecEyePosition )
 		return;
 	}
 
-	VectorCopy ( pstudiohdr->eyeposition, vecEyePosition );
+	Vector(pstudiohdr->eyeposition).CopyToArray(vecEyePosition);
 }
 
 int LookupSequence( void *pmodel, const char *label )
@@ -161,7 +149,7 @@ int LookupSequence( void *pmodel, const char *label )
 
 	for (int i = 0; i < pstudiohdr->numseq; i++)
 	{
-		if (stricmp( pseqdesc[i].label, label ) == 0)
+		if (strcasecmp( pseqdesc[i].label, label ) == 0)
 			return i;
 	}
 
@@ -273,8 +261,6 @@ int GetAnimationEvent( void *pmodel, entvars_t *pev, MonsterEvent_t *pMonsterEve
 	if ( !pstudiohdr || pev->sequence >= pstudiohdr->numseq || !pMonsterEvent )
 		return 0;
 
-	int events = 0;
-
 	mstudioseqdesc_t	*pseqdesc;
 	mstudioevent_t		*pevent;
 
@@ -323,7 +309,8 @@ float SetController( void *pmodel, entvars_t *pev, int iController, float flValu
 	mstudiobonecontroller_t	*pbonecontroller = (mstudiobonecontroller_t *)((byte *)pstudiohdr + pstudiohdr->bonecontrollerindex);
 
 	// find first controller that matches the index
-	for (int i = 0; i < pstudiohdr->numbonecontrollers; i++, pbonecontroller++)
+	int i;
+	for (i = 0; i < pstudiohdr->numbonecontrollers; i++, pbonecontroller++)
 	{
 		if (pbonecontroller->index == iController)
 			break;
@@ -477,6 +464,15 @@ int FindTransition( void *pmodel, int iEndingAnim, int iGoalAnim, int *piDir )
 	return iGoalAnim;
 }
 
+int GetLastAttachment( void *pmodel )
+{
+	studiohdr_t *pstudiohdr = (studiohdr_t *)pmodel;
+	if ( !pstudiohdr || !pstudiohdr->numattachments )
+		return -1;
+	return pstudiohdr->numattachments - 1;
+}
+
+
 void SetBodygroup( void *pmodel, entvars_t *pev, int iGroup, int iValue )
 {
 	studiohdr_t *pstudiohdr;
@@ -487,6 +483,15 @@ void SetBodygroup( void *pmodel, entvars_t *pev, int iGroup, int iValue )
 
 	if (iGroup > pstudiohdr->numbodyparts)
 		return;
+
+	if (pstudiohdr->lodstride)
+	{
+		mstudiolod_t *plods = (mstudiolod_t *)((byte *)pstudiohdr + pstudiohdr->lodindex) + iGroup * pstudiohdr->lodstride;
+		int iModel = 0;
+		for (int i = 0; i < pstudiohdr->numlodmodels && i != iValue; i++)
+			iModel += 1 + plods[i].numlods;
+		iValue = iModel;
+	}
 
 	mstudiobodyparts_t *pbodypart = (mstudiobodyparts_t *)((byte *)pstudiohdr + pstudiohdr->bodypartindex) + iGroup;
 
@@ -516,6 +521,18 @@ int GetBodygroup( void *pmodel, entvars_t *pev, int iGroup )
 		return 0;
 
 	int iCurrent = (pev->body / pbodypart->base) % pbodypart->nummodels;
+
+	if (pstudiohdr->lodstride)
+	{
+		mstudiolod_t *plods = (mstudiolod_t *)((byte *)pstudiohdr + pstudiohdr->lodindex) + iGroup * pstudiohdr->lodstride;
+		int iModelEnd = 0;
+		for (int i = 0; i < pstudiohdr->numlodmodels; i++)
+		{
+			iModelEnd += 1 + plods[i].numlods;
+			if (iCurrent < iModelEnd)
+				return i;
+		}
+	}
 
 	return iCurrent;
 }
