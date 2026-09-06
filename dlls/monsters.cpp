@@ -33,6 +33,17 @@
 #include "decals.h"
 #include "soundent.h"
 #include "gamerules.h"
+#include "game.h"
+#include "doors.h"
+#include "MethodPointerTable.h"
+
+void RegisterMonsterMethods()
+{
+	RegisterMethodPointer("188", &CBaseMonster::CallMonsterThink);
+	RegisterMethodPointer("189", &CBaseMonster::CorpseFallThink);
+	RegisterMethodPointer("190", &CBaseMonster::MonsterInitThink);
+	RegisterMethodPointer("191", &CBaseMonster::MonsterUse);
+}
 
 #define MONSTER_CUT_CORNER_DIST		8 // 8 means the monster's bounding box is contained without the box of the node in WC
 
@@ -334,7 +345,7 @@ void CBaseMonster :: Look ( int iDistance )
 				// don't check anything else about an entity that can't be seen, or an entity that you don't care about.
 				if ( IRelationship( pSightEnt ) != R_NO && FInViewCone( pSightEnt ) && !FBitSet( pSightEnt->pev->flags, FL_NOTARGET ) && FVisible( pSightEnt ) )
 				{
-					if ( pSightEnt->IsPlayer() )
+					if ( pSightEnt->pev->flags & FL_CLIENT )
 					{
 						if ( pev->spawnflags & SF_MONSTER_WAIT_TILL_SEEN )
 						{
@@ -637,7 +648,7 @@ BOOL CBaseMonster :: FRouteClear ( void )
 // target, this function copies as many waypoints as possible
 // from that path to the monster's Route array
 //=========================================================
-BOOL CBaseMonster :: FRefreshRoute ( void )
+BOOL CBaseMonster :: FRefreshRoute ( BOOL bPreferNodes )
 {
 	CBaseEntity	*pPathCorner;
 	int			i;
@@ -673,17 +684,20 @@ BOOL CBaseMonster :: FRefreshRoute ( void )
 			break;
 
 		case MOVEGOAL_ENEMY:
-			returnCode = BuildRoute( m_vecEnemyLKP, bits_MF_TO_ENEMY, m_hEnemy );
+			returnCode = bPreferNodes ? BuildRouteViaNodes( m_vecEnemyLKP, bits_MF_TO_ENEMY, m_hEnemy )
+			                         : BuildRoute( m_vecEnemyLKP, bits_MF_TO_ENEMY, m_hEnemy );
 			break;
 
 		case MOVEGOAL_LOCATION:
-			returnCode = BuildRoute( m_vecMoveGoal, bits_MF_TO_LOCATION, NULL );
+			returnCode = bPreferNodes ? BuildRouteViaNodes( m_vecMoveGoal, bits_MF_TO_LOCATION, NULL )
+			                         : BuildRoute( m_vecMoveGoal, bits_MF_TO_LOCATION, NULL );
 			break;
 
 		case MOVEGOAL_TARGETENT:
 			if (m_hTargetEnt != NULL)
 			{
-				returnCode = BuildRoute( m_hTargetEnt->pev->origin, bits_MF_TO_TARGETENT, m_hTargetEnt );
+				returnCode = bPreferNodes ? BuildRouteViaNodes( m_hTargetEnt->pev->origin, bits_MF_TO_TARGETENT, m_hTargetEnt )
+				                         : BuildRoute( m_hTargetEnt->pev->origin, bits_MF_TO_TARGETENT, m_hTargetEnt );
 			}
 			break;
 
@@ -1251,7 +1265,7 @@ void CBaseMonster :: SetActivity ( Activity NewActivity )
 	// In case someone calls this with something other than the ideal activity
 	m_IdealActivity = m_Activity;
 
-
+	GET_MODEL_PTR( ENT(pev) );
 }
 
 //=========================================================
@@ -1406,7 +1420,7 @@ float CBaseMonster :: OpenDoorAndWait( entvars_t *pevDoor )
 
 	//ALERT(at_aiconsole, "A door. ");
 	CBaseEntity *pcbeDoor = CBaseEntity::Instance(pevDoor);
-	if (pcbeDoor && !pcbeDoor->IsLockedByMaster())
+	if ( pcbeDoor && !(pcbeDoor->pev->spawnflags & SF_DOOR_NOMONSTERS) )
 	{
 		//ALERT(at_aiconsole, "unlocked! ");
 		pcbeDoor->Use(this, this, USE_ON, 0.0);
@@ -1534,9 +1548,8 @@ int CBaseMonster :: RouteClassify( int iMoveFlag )
 //=========================================================
 BOOL CBaseMonster :: BuildRoute ( const Vector &vecGoal, int iMoveFlag, CBaseEntity *pTarget )
 {
-	float	flDist;
-	Vector	vecApex;
-	int		iLocalMove;
+	float flDist;
+	Vector vecApex;
 
 	RouteNew();
 	m_movementGoal = RouteClassify( iMoveFlag );
@@ -1545,21 +1558,32 @@ BOOL CBaseMonster :: BuildRoute ( const Vector &vecGoal, int iMoveFlag, CBaseEnt
 	m_Route[ 0 ].vecLocation = vecGoal;
 	m_Route[ 0 ].iType = iMoveFlag | bits_MF_IS_GOAL;
 
-// check simple local move
-	iLocalMove = CheckLocalMove( pev->origin, vecGoal, pTarget, &flDist );
+	int iSrcNode = WorldGraph.FindNearestNode( pev->origin, this );
+	int iDestNode = WorldGraph.FindNearestNode( vecGoal, this );
+	if ( iSrcNode >= 0 && iDestNode >= 0 && !WorldGraph.NodesInSameRegion( iSrcNode, iDestNode ) )
+	{
+		ALERT( at_aiconsole, "Tried to path to another region\n" );
+		return FALSE;
+	}
 
+// check simple local move
+	int iLocalMove = CheckLocalMove( pev->origin, vecGoal, pTarget, &flDist );
 	if ( iLocalMove == LOCALMOVE_VALID )
 	{
 		// monster can walk straight there!
 		return TRUE;
 	}
+
 // try to triangulate around any obstacles.
-	else if ( iLocalMove != LOCALMOVE_INVALID_DONT_TRIANGULATE && FTriangulate( pev->origin, vecGoal, flDist, pTarget, &vecApex ) )
+	if ( (Classify() == CLASS_NONE || Classify() == CLASS_PLAYER_ALLY ||
+		  Classify() == CLASS_HUMAN_PASSIVE || triangulate.value > 0) &&
+		 iLocalMove != LOCALMOVE_INVALID_DONT_TRIANGULATE &&
+		 FTriangulate( pev->origin, vecGoal, flDist, pTarget, &vecApex ) )
 	{
 		// there is a slightly more complicated path that allows the monster to reach vecGoal
+		ALERT( at_aiconsole, "Can get there via triangulate\n" );
 		m_Route[ 0 ].vecLocation = vecApex;
-		m_Route[ 0 ].iType = (iMoveFlag | bits_MF_TO_DETOUR);
-
+		m_Route[ 0 ].iType = iMoveFlag | bits_MF_TO_DETOUR;
 		m_Route[ 1 ].vecLocation = vecGoal;
 		m_Route[ 1 ].iType = iMoveFlag | bits_MF_IS_GOAL;
 
@@ -1573,22 +1597,70 @@ BOOL CBaseMonster :: BuildRoute ( const Vector &vecGoal, int iMoveFlag, CBaseEnt
 			WRITE_COORD(MSG_BROADCAST, vecApex.y );
 			WRITE_COORD(MSG_BROADCAST, vecApex.z + 128 );
 			*/
-
-		RouteSimplify( pTarget );
-		return TRUE;
 	}
-
 // last ditch, try nodes
-	if ( FGetNodeRoute( vecGoal ) )
+	else if ( FGetNodeRoute( vecGoal, iSrcNode, iDestNode ) )
 	{
-//		ALERT ( at_console, "Can get there on nodes\n" );
+		ALERT( at_aiconsole, "Can get there on nodes\n" );
 		m_vecMoveGoal = vecGoal;
-		RouteSimplify( pTarget );
-		return TRUE;
+	}
+	else
+	{
+		// b0rk
+		ALERT( at_aiconsole, "No path found!\n" );
+		return FALSE;
 	}
 
-	// b0rk
-	return FALSE;
+	RouteSimplify( pTarget );
+	return TRUE;
+}
+
+BOOL CBaseMonster :: BuildRouteViaNodes ( const Vector &vecGoal, int iMoveFlag, CBaseEntity *pTarget )
+{
+	float flDist;
+	Vector vecApex;
+
+	RouteNew();
+	m_movementGoal = RouteClassify( iMoveFlag );
+	m_Route[ 0 ].vecLocation = vecGoal;
+	m_Route[ 0 ].iType = iMoveFlag | bits_MF_IS_GOAL;
+
+	int iSrcNode = WorldGraph.FindNearestNode( pev->origin, this );
+	int iDestNode = WorldGraph.FindNearestNode( vecGoal, this );
+	if ( iSrcNode >= 0 && iDestNode >= 0 && !WorldGraph.NodesInSameRegion( iSrcNode, iDestNode ) )
+	{
+		ALERT( at_aiconsole, "Tried to path to another region\n" );
+		return FALSE;
+	}
+
+	int iLocalMove = CheckLocalMove( pev->origin, vecGoal, pTarget, &flDist );
+	if ( iLocalMove == LOCALMOVE_VALID )
+		return TRUE;
+
+	if ( FGetNodeRoute( vecGoal, iSrcNode, iDestNode ) )
+	{
+		ALERT( at_aiconsole, "Can get there on nodes\n" );
+		m_vecMoveGoal = vecGoal;
+	}
+	else if ( (Classify() == CLASS_NONE || Classify() == CLASS_PLAYER_ALLY ||
+			   Classify() == CLASS_HUMAN_PASSIVE || triangulate.value > 0) &&
+			  iLocalMove != LOCALMOVE_INVALID_DONT_TRIANGULATE &&
+			  FTriangulate( pev->origin, vecGoal, flDist, pTarget, &vecApex ) )
+	{
+		ALERT( at_aiconsole, "Can get there via triangulate\n" );
+		m_Route[ 0 ].vecLocation = vecApex;
+		m_Route[ 0 ].iType = iMoveFlag | bits_MF_TO_DETOUR;
+		m_Route[ 1 ].vecLocation = vecGoal;
+		m_Route[ 1 ].iType = iMoveFlag | bits_MF_IS_GOAL;
+	}
+	else
+	{
+		ALERT( at_aiconsole, "No path found!\n" );
+		return FALSE;
+	}
+
+	RouteSimplify( pTarget );
+	return TRUE;
 }
 
 
@@ -1898,7 +1970,9 @@ void CBaseMonster :: Move ( float flInterval )
 		else 
 		{
 			// try to triangulate around whatever is in the way.
-			if ( FTriangulate( pev->origin, m_Route[ m_iRouteIndex ].vecLocation, flDist, pTargetEnt, &vecApex ) )
+			if ( (Classify() == CLASS_NONE || Classify() == CLASS_PLAYER_ALLY ||
+				  Classify() == CLASS_HUMAN_PASSIVE || triangulate.value > 0) &&
+				 FTriangulate( pev->origin, m_Route[ m_iRouteIndex ].vecLocation, flDist, pTargetEnt, &vecApex ) )
 			{
 				InsertWaypoint( vecApex, bits_MF_TO_DETOUR );
 				RouteSimplify( pTargetEnt );
@@ -2044,9 +2118,9 @@ void CBaseMonster :: MonsterInit ( void )
 	// set eye position
 	SetEyePosition();
 
-	SetThink( MonsterInitThink );
+	SetThink( &CBaseMonster::MonsterInitThink );
 	pev->nextthink = gpGlobals->time + 0.1;
-	SetUse ( MonsterUse );
+	SetUse ( &CBaseMonster::MonsterUse );
 }
 
 //=========================================================
@@ -2091,7 +2165,6 @@ void CBaseMonster :: StartMonster ( void )
 		if (!WALK_MOVE ( ENT(pev), 0, 0, WALKMOVE_NORMAL ) )
 		{
 			ALERT(at_error, "Monster %s stuck in wall--level design error", STRING(pev->classname));
-			pev->effects = EF_BRIGHTFIELD;
 		}
 	}
 	else 
@@ -2146,7 +2219,7 @@ void CBaseMonster :: StartMonster ( void )
 
 	// Delay drop to floor to make sure each door in the level has had its chance to spawn
 	// Spread think times so that they don't all happen at the same time (Carmack)
-	SetThink ( CallMonsterThink );
+	SetThink ( &CBaseMonster::CallMonsterThink );
 	pev->nextthink += RANDOM_FLOAT(0.1, 0.4); // spread think times.
 	
 	if ( !FStringNull(pev->targetname) )// wait until triggered
@@ -2192,32 +2265,36 @@ int CBaseMonster::TaskIsRunning( void )
 	return 0;
 }
 
+int iEnemy[15][15] =
+{
+	//   NONE	 MACH	 PLYR	 HPASS	 HMIL	 AMIL	 APASS	 AMONST	APREY	 APRED	 INSECT	PLRALY	PBWPN	ABWPN
+	/*NONE*/		{ R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO,	R_NO,	R_NO,	R_NO	},
+	/*MACHINE*/		{ R_NO	,R_NO	,R_DL	,R_DL	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_DL,	R_DL,	R_DL,	R_NO	},
+	/*PLAYER*/		{ R_NO	,R_DL	,R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO,	R_DL,	R_DL,	R_AL	},
+	/*HUMANPASSIVE*/{ R_NO	,R_NO	,R_AL	,R_AL	,R_HT	,R_FR	,R_NO	,R_HT	,R_DL	,R_FR	,R_NO	,R_AL,	R_NO,	R_NO,	R_AL	},
+	/*HUMANMILITAR*/{ R_NO	,R_NO	,R_HT	,R_DL	,R_NO	,R_HT	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_HT,	R_NO,	R_NO,	R_HT	},
+	/*ALIENMILITAR*/{ R_NO	,R_DL	,R_HT	,R_DL	,R_HT	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_DL,	R_NO,	R_NO,	R_HT	},
+	/*ALIENPASSIVE*/{ R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO,	R_NO,	R_NO,	R_NO	},
+	/*ALIENMONSTER*/{ R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_DL,	R_NO,	R_NO,	R_DL	},
+	/*ALIENPREY   */{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_NO	,R_FR	,R_NO	,R_DL,	R_NO,	R_NO,	R_DL	},
+	/*ALIENPREDATO*/{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_HT	,R_DL	,R_NO	,R_DL,	R_NO,	R_NO,	R_DL	},
+	/*INSECT*/		{ R_FR	,R_FR	,R_FR	,R_FR	,R_FR	,R_NO	,R_FR	,R_FR	,R_FR	,R_FR	,R_NO	,R_FR,	R_NO,	R_NO,	R_AL	},
+	/*PLAYERALLY*/	{ R_NO	,R_DL	,R_AL	,R_AL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO,	R_NO,	R_NO,	R_AL	},
+	/*PBIOWEAPON*/	{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_DL,	R_NO,	R_DL,	R_DL	},
+	/*ABIOWEAPON*/	{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_AL	,R_NO	,R_DL	,R_DL	,R_NO	,R_NO	,R_DL,	R_DL,	R_NO,	R_DL	},
+	/*14*/		{ R_NO	,R_NO	,R_AL	,R_AL	,R_DL	,R_HT	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_AL,	R_NO,	R_NO,	R_FR	}
+};
+
+
 //=========================================================
 // IRelationship - returns an integer that describes the 
 // relationship between two types of monster.
 //=========================================================
 int CBaseMonster::IRelationship ( CBaseEntity *pTarget )
 {
-	static int iEnemy[14][14] =
-	{			 //   NONE	 MACH	 PLYR	 HPASS	 HMIL	 AMIL	 APASS	 AMONST	APREY	 APRED	 INSECT	PLRALY	PBWPN	ABWPN
-	/*NONE*/		{ R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO,	R_NO,	R_NO	},
-	/*MACHINE*/		{ R_NO	,R_NO	,R_DL	,R_DL	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_DL,	R_DL,	R_DL	},
-	/*PLAYER*/		{ R_NO	,R_DL	,R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO,	R_DL,	R_DL	},
-	/*HUMANPASSIVE*/{ R_NO	,R_NO	,R_AL	,R_AL	,R_HT	,R_FR	,R_NO	,R_HT	,R_DL	,R_FR	,R_NO	,R_AL,	R_NO,	R_NO	},
-	/*HUMANMILITAR*/{ R_NO	,R_NO	,R_HT	,R_DL	,R_NO	,R_HT	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_HT,	R_NO,	R_NO	},
-	/*ALIENMILITAR*/{ R_NO	,R_DL	,R_HT	,R_DL	,R_HT	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_DL,	R_NO,	R_NO	},
-	/*ALIENPASSIVE*/{ R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO,	R_NO,	R_NO	},
-	/*ALIENMONSTER*/{ R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_NO	,R_DL,	R_NO,	R_NO	},
-	/*ALIENPREY   */{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_NO	,R_FR	,R_NO	,R_DL,	R_NO,	R_NO	},
-	/*ALIENPREDATO*/{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO	,R_NO	,R_HT	,R_DL	,R_NO	,R_DL,	R_NO,	R_NO	},
-	/*INSECT*/		{ R_FR	,R_FR	,R_FR	,R_FR	,R_FR	,R_NO	,R_FR	,R_FR	,R_FR	,R_FR	,R_NO	,R_FR,	R_NO,	R_NO	},
-	/*PLAYERALLY*/	{ R_NO	,R_DL	,R_AL	,R_AL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_NO,	R_NO,	R_NO	},
-	/*PBIOWEAPON*/	{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_DL	,R_NO	,R_DL,	R_NO,	R_DL	},
-	/*ABIOWEAPON*/	{ R_NO	,R_NO	,R_DL	,R_DL	,R_DL	,R_AL	,R_NO	,R_DL	,R_DL	,R_NO	,R_NO	,R_DL,	R_DL,	R_NO	}
-	};
-
 	return iEnemy[ Classify() ][ pTarget->Classify() ];
 }
+
 
 //=========================================================
 // FindCover - tries to find a nearby node that will hide
@@ -2245,16 +2322,11 @@ BOOL CBaseMonster :: FindCover ( Vector vecThreat, Vector vecViewOffset, float f
 	if ( !flMaxDist )
 	{
 		// user didn't supply a MaxDist, so work up a crazy one.
-		flMaxDist = 784;
+		flMaxDist = 384;
 	}
 
 	if ( flMinDist > 0.5 * flMaxDist)
-	{
-#if _DEBUG
-		ALERT ( at_console, "FindCover MinDist (%.0f) too close to MaxDist (%.0f)\n", flMinDist, flMaxDist );
-#endif
 		flMinDist = 0.5 * flMaxDist;
-	}
 
 	if ( !WorldGraph.m_fGraphPresent || !WorldGraph.m_fGraphPointersSet )
 	{
@@ -2279,6 +2351,7 @@ BOOL CBaseMonster :: FindCover ( Vector vecThreat, Vector vecViewOffset, float f
 	}
 
 	vecLookersOffset = vecThreat + vecViewOffset;// calculate location of enemy's eyes
+	int iValidatedCover = 0;
 
 	// we'll do a rough sample to find nodes that are relatively nearby
 	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
@@ -2287,6 +2360,10 @@ BOOL CBaseMonster :: FindCover ( Vector vecThreat, Vector vecViewOffset, float f
 
 		CNode &node = WorldGraph.Node( nodeNumber );
 		WorldGraph.m_iLastCoverSearch = nodeNumber + 1; // next monster that searches for cover node will start where we left off here.
+
+		float flHeight = pev->origin.z - node.m_vecOrigin.z;
+		if ( flHeight > 64.0f || flHeight < -64.0f )
+			continue;
 
 		// could use an optimization here!!
 		flDist = ( pev->origin - node.m_vecOrigin ).Length();
@@ -2303,23 +2380,29 @@ BOOL CBaseMonster :: FindCover ( Vector vecThreat, Vector vecViewOffset, float f
 				// ..and is also closer to me than the threat, or the same distance from myself and the threat the node is good.
 				if ( ( iMyNode == iThreatNode ) || WorldGraph.PathLength( iMyNode, nodeNumber, iMyHullIndex, m_afCapability ) <= WorldGraph.PathLength( iThreatNode, nodeNumber, iMyHullIndex, m_afCapability ) )
 				{
-					if ( FValidateCover ( node.m_vecOrigin ) && MoveToLocation( ACT_RUN, 0, node.m_vecOrigin ) )
+					if ( FValidateCover ( node.m_vecOrigin ) )
 					{
-						/*
-						MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-							WRITE_BYTE( TE_SHOWLINE);
-							
-							WRITE_COORD( node.m_vecOrigin.x );
-							WRITE_COORD( node.m_vecOrigin.y );
-							WRITE_COORD( node.m_vecOrigin.z );
+						iValidatedCover++;
+						if ( iValidatedCover == 3 )
+							return FALSE;
+						if ( MoveToLocation( ACT_RUN, 0, node.m_vecOrigin ) )
+						{
+							/*
+							MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+								WRITE_BYTE( TE_SHOWLINE);
 
-							WRITE_COORD( vecLookersOffset.x );
-							WRITE_COORD( vecLookersOffset.y );
-							WRITE_COORD( vecLookersOffset.z );
-						MESSAGE_END();
-						*/
+								WRITE_COORD( node.m_vecOrigin.x );
+								WRITE_COORD( node.m_vecOrigin.y );
+								WRITE_COORD( node.m_vecOrigin.z );
 
-						return TRUE;
+								WRITE_COORD( vecLookersOffset.x );
+								WRITE_COORD( vecLookersOffset.y );
+								WRITE_COORD( vecLookersOffset.z );
+							MESSAGE_END();
+							*/
+
+							return TRUE;
+						}
 					}
 				}
 			}
@@ -2334,8 +2417,8 @@ BOOL CBaseMonster :: FindCover ( Vector vecThreat, Vector vecViewOffset, float f
 // as possible, even if there isn't a path to the final point.
 //
 // If supplied, search will return a node at least as far
-// away as MinDist from vecThreat, but no farther than MaxDist. 
-// if MaxDist isn't supplied, it defaults to a reasonable 
+// away as MinDist from vecThreat, but no farther than MaxDist.
+// if MaxDist isn't supplied, it defaults to a reasonable
 // value
 //=========================================================
 BOOL CBaseMonster :: BuildNearestRoute ( Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist )
@@ -2354,12 +2437,7 @@ BOOL CBaseMonster :: BuildNearestRoute ( Vector vecThreat, Vector vecViewOffset,
 	}
 
 	if ( flMinDist > 0.5 * flMaxDist)
-	{
-#if _DEBUG
-		ALERT ( at_console, "FindCover MinDist (%.0f) too close to MaxDist (%.0f)\n", flMinDist, flMaxDist );
-#endif
 		flMinDist = 0.5 * flMaxDist;
-	}
 
 	if ( !WorldGraph.m_fGraphPresent || !WorldGraph.m_fGraphPointersSet )
 	{
@@ -2402,9 +2480,8 @@ BOOL CBaseMonster :: BuildNearestRoute ( Vector vecThreat, Vector vecViewOffset,
 					// try to actually get there
 					if ( BuildRoute ( node.m_vecOrigin, bits_MF_TO_LOCATION, NULL ) )
 					{
-						flMaxDist = flDist;
 						m_vecMoveGoal = node.m_vecOrigin;
-						return TRUE; // UNDONE: keep looking for something closer!
+						return TRUE;
 					}
 				}
 			}
@@ -2440,6 +2517,12 @@ CBaseEntity *CBaseMonster :: BestVisibleEnemy ( void )
 
 	while ( pNextEnt != NULL )
 	{
+		if ( pNextEnt->IsPlayer() && (pev->spawnflags & SF_MONSTER_IGNORE_PLAYERS) )
+		{
+			pNextEnt = pNextEnt->m_pLink;
+			continue;
+		}
+
 		if ( pNextEnt->IsAlive() )
 		{
 			if ( IRelationship( pNextEnt) > iBestRelationship )
@@ -2562,6 +2645,12 @@ float CBaseMonster::ChangeYaw ( int yawSpeed )
 				move = -speed;
 		}
 		
+		if ( !yawSpeed || speed < 1.0f )
+		{
+			move = ideal - current;
+			ALERT( at_console, "gave %s a change yaw nudge\n", STRING(pev->classname) );
+		}
+
 		pev->angles.y = UTIL_AngleMod (current + move);
 
 		// turn head in desired direction only if they have a turnable head
@@ -2759,27 +2848,29 @@ Vector CBaseMonster :: GetGunPosition( )
 // succeeds (path is valid) or FALSE if failed (no path 
 // exists )
 //=========================================================
-BOOL CBaseMonster :: FGetNodeRoute ( Vector vecDest )
+BOOL CBaseMonster :: FGetNodeRoute ( Vector vecDest, int iSrcNode, int iDestNode )
 {
 	int iPath[ MAX_PATH_SIZE ];
-	int iSrcNode, iDestNode;
 	int iResult;
 	int i;
 	int iNumToCopy;
 
-	iSrcNode = WorldGraph.FindNearestNode ( pev->origin, this );
-	iDestNode = WorldGraph.FindNearestNode ( vecDest, this );
+	if ( !iSrcNode || !iDestNode )
+	{
+		iSrcNode = WorldGraph.FindNearestNode( pev->origin, this );
+		iDestNode = WorldGraph.FindNearestNode( vecDest, this );
+	}
 
 	if ( iSrcNode == -1 )
 	{
 		// no node nearest self
-//		ALERT ( at_aiconsole, "FGetNodeRoute: No valid node near self!\n" );
+		ALERT( at_console, "FGetNodeRoute: No valid node near self!\n" );
 		return FALSE;
 	}
 	else if ( iDestNode == -1 )
 	{
 		// no node nearest target
-//		ALERT ( at_aiconsole, "FGetNodeRoute: No valid node near target!\n" );
+		ALERT( at_console, "FGetNodeRoute: No valid node near target!\n" );
 		return FALSE;
 	}
 
@@ -2789,26 +2880,7 @@ BOOL CBaseMonster :: FGetNodeRoute ( Vector vecDest )
 	iResult = WorldGraph.FindShortestPath ( iPath, iSrcNode, iDestNode, iNodeHull, m_afCapability );
 
 	if ( !iResult )
-	{
-#if 1
-		ALERT ( at_aiconsole, "No Path from %d to %d!\n", iSrcNode, iDestNode );
 		return FALSE;
-#else
-		BOOL bRoutingSave = WorldGraph.m_fRoutingComplete;
-		WorldGraph.m_fRoutingComplete = FALSE;
-		iResult = WorldGraph.FindShortestPath(iPath, iSrcNode, iDestNode, iNodeHull, m_afCapability);
-		WorldGraph.m_fRoutingComplete = bRoutingSave;
-		if ( !iResult )
-		{
-			ALERT ( at_aiconsole, "No Path from %d to %d!\n", iSrcNode, iDestNode );
-			return FALSE;
-		}
-		else
-		{
-			ALERT ( at_aiconsole, "Routing is inconsistent!" );
-		}
-#endif
-	}
 
 	// there's a valid path within iPath now, so now we will fill the route array
 	// up with as many of the waypoints as it will hold.
@@ -3289,7 +3361,7 @@ void CBaseMonster :: MonsterInitDead( void )
 
 	// Setup health counters, etc.
 	BecomeDead();
-	SetThink( CorpseFallThink );
+	SetThink( &CBaseMonster::CorpseFallThink );
 	pev->nextthink = gpGlobals->time + 0.5;
 }
 
@@ -3420,7 +3492,7 @@ CBaseEntity* CBaseMonster :: DropItem ( char *pszItemName, const Vector &vecPos,
 		return NULL;
 	}
 
-	CBaseEntity *pItem = CBaseEntity::Create( pszItemName, vecPos, vecAng, edict() );
+	CBaseEntity *pItem = CBaseEntity::Create( pszItemName, vecPos, vecAng, NULL );
 
 	if ( pItem )
 	{
@@ -3445,4 +3517,29 @@ BOOL CBaseMonster :: ShouldFadeOnDeath( void )
 		return TRUE;
 
 	return FALSE;
+}
+
+void CBaseMonster :: ResetAIEvents( void )
+{
+	CBaseEntity *pEntity = NULL;
+	while ( (pEntity = UTIL_FindEntityInSphere( pEntity, pev->origin, 96.0f )) != NULL )
+	{
+		if ( !FClassnameIs( pEntity->pev, "info_aievent" ) )
+			continue;
+
+		CAIEvent *pEvent = (CAIEvent *)pEntity;
+		if ( pEvent->m_iEventType >= 3 && pEvent->m_iEventType < 5 )
+		{
+			CBaseEntity *pTarget = UTIL_FindEntityByTargetname( NULL, STRING(pEvent->m_iszUseTarget) );
+			if ( pTarget )
+			{
+				pTarget->Use( this, NULL, USE_ON, 0 );
+				m_hAIEventTarget = pTarget;
+			}
+			break;
+		}
+
+		pEvent->m_fActive = 0;
+		m_hAIEvent = NULL;
+	}
 }

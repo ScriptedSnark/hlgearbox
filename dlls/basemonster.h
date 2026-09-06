@@ -107,6 +107,10 @@ public:
 // Scripted sequence Info
 	SCRIPTSTATE			m_scriptState;		// internal cinematic state
 	CCineMonster		*m_pCine;
+	BYTE				m_rgUnused[24];
+	EHANDLE				m_hAIEvent;
+	EHANDLE				m_hAIEventTarget;
+	float				m_flLastPathFailure;
 
 	virtual int		Save( CSave &save ); 
 	virtual int		Restore( CRestore &restore );
@@ -116,8 +120,8 @@ public:
 	void KeyValue( KeyValueData *pkvd );
 
 // monster use function
-	void EXPORT			MonsterUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT			CorpseUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void MonsterUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void CorpseUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 // overrideable Monster member functions
 	
@@ -140,14 +144,14 @@ public:
 
 // stuff written for new state machine
 		virtual void MonsterThink( void );
-		void EXPORT	CallMonsterThink( void ) { this->MonsterThink(); }
+		void CallMonsterThink( void ) { this->MonsterThink(); }
 		virtual int IRelationship ( CBaseEntity *pTarget );
 		virtual void MonsterInit ( void );
 		virtual void MonsterInitDead( void );	// Call after animation/pose is set up
 		virtual void BecomeDead( void );
-		void EXPORT CorpseFallThink( void );
+		void CorpseFallThink( void );
 
-		void EXPORT MonsterInitThink ( void );
+		void MonsterInitThink ( void );
 		virtual void StartMonster ( void );
 		virtual CBaseEntity* BestVisibleEnemy ( void );// finds best visible enemy for attack
 		virtual BOOL FInViewCone ( CBaseEntity *pEntity );// see if pEntity is in monster's view cone
@@ -208,7 +212,7 @@ public:
 		void PushEnemy( CBaseEntity *pEnemy, Vector &vecLastKnownPos );
 		BOOL PopEnemy( void );
 
-		BOOL FGetNodeRoute ( Vector vecDest );
+		BOOL FGetNodeRoute ( Vector vecDest, int iSrcNode = 0, int iDestNode = 0 );
 		
 		inline void TaskComplete( void ) { if ( !HasConditions(bits_COND_TASK_FAILED) ) m_iTaskStatus = TASKSTATUS_COMPLETE; }
 		void MovementComplete( void );
@@ -219,7 +223,7 @@ public:
 		inline int MovementIsComplete( void ) { return (m_movementGoal == MOVEGOAL_NONE); }
 
 		int IScheduleFlags ( void );
-		BOOL FRefreshRoute( void );
+		BOOL FRefreshRoute( BOOL bPreferNodes = FALSE );
 		BOOL FRouteClear ( void );
 		void RouteSimplify( CBaseEntity *pTargetEnt );
 		void AdvanceRoute ( float distance );
@@ -227,6 +231,7 @@ public:
 		void MakeIdealYaw( Vector vecTarget );
 		virtual void SetYawSpeed ( void ) { return; };// allows different yaw_speeds for each activity
 		BOOL BuildRoute ( const Vector &vecGoal, int iMoveFlag, CBaseEntity *pTarget );
+		BOOL BuildRouteViaNodes( const Vector &vecGoal, int iMoveFlag, CBaseEntity *pTarget );
 		virtual BOOL BuildNearestRoute ( Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist );
 		int RouteClassify( int iMoveFlag );
 		void InsertWaypoint ( Vector vecLocation, int afMoveFlags );
@@ -234,7 +239,7 @@ public:
 		BOOL FindLateralCover ( const Vector &vecThreat, const Vector &vecViewOffset );
 		virtual BOOL FindCover ( Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist );
 		virtual BOOL FValidateCover ( const Vector &vecCoverLocation ) { return TRUE; };
-		virtual float CoverRadius( void ) { return 784; } // Default cover radius
+		virtual float CoverRadius( void ) { return 384; }
 
 		virtual BOOL FCanCheckAttacks ( void );
 		virtual void CheckAmmo( void ) { return; };
@@ -322,6 +327,7 @@ public:
 	virtual void PainSound ( void ) { return; };
 	
 	virtual void StopFollowing( BOOL clearSchedule ) {}
+	virtual void ResetAIEvents( void );
 
 	inline void	Remember( int iMemory ) { m_afMemory |= iMemory; }
 	inline void	Forget( int iMemory ) { m_afMemory &= ~iMemory; }

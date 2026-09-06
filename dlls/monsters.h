@@ -51,6 +51,8 @@
 #define	SF_MONSTER_WAIT_FOR_SCRIPT		128 //spawnflag that makes monsters wait to check for attacking until the script is done or they've been attacked
 #define SF_MONSTER_PREDISASTER			256	//this is a predisaster scientist or barney. Influences how they speak.
 #define SF_MONSTER_FADECORPSE			512 // Fade out corpse after death
+#define SF_MONSTER_IGNORE_PLAYERS		0x2000
+#define SF_MONSTER_DAMAGE_WHILE_SCRIPTED	0x4000
 #define SF_MONSTER_FALL_TO_GROUND		0x80000000
 
 // specialty spawnflags
@@ -145,14 +147,14 @@ class CGib : public CBaseEntity
 {
 public:
 	void Spawn( const char *szGibModel );
-	void EXPORT BounceGibTouch ( CBaseEntity *pOther );
-	void EXPORT StickyGibTouch ( CBaseEntity *pOther );
-	void EXPORT WaitTillLand( void );
+	void BounceGibTouch ( CBaseEntity *pOther );
+	void StickyGibTouch ( CBaseEntity *pOther );
+	void WaitTillLand( void );
 	void		LimitVelocity( void );
 
 	virtual int	ObjectCaps( void ) { return (CBaseEntity :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION) | FCAP_DONT_SAVE; }
 	static	void SpawnHeadGib( entvars_t *pevVictim );
-	static	void SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human );
+	static	void SpawnRandomGibs( entvars_t *pevVictim, int cGibs, int human, BOOL fLarge = FALSE );
 	static  void SpawnStickyGibs( entvars_t *pevVictim, Vector vecOrigin, int cGibs );
 
 	int		m_bloodColor;
