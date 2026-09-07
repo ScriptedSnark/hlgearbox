@@ -44,6 +44,38 @@ TYPEDESCRIPTION	CSquadMonster::m_SaveData[] =
 
 IMPLEMENT_SAVERESTORE( CSquadMonster, CBaseMonster );
 
+int CSquadMonster::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
+{
+	if ( pevAttacker && pev->max_health <= flDamage )
+	{
+		CSquadMonster *pLeader = MySquadLeader();
+		for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+		{
+			CSquadMonster *pMember = pLeader->MySquadMember( i );
+			if ( !pMember || pMember->m_hEnemy.Get() )
+				continue;
+
+			Vector vecStart = pMember->pev->origin + pMember->pev->view_ofs;
+			Vector vecAttacker = pevAttacker->origin + pevAttacker->view_ofs;
+			g_vecAttackDir = (vecAttacker - vecStart).Normalize();
+			TraceResult tr;
+			UTIL_TraceLineEx( vecStart, vecAttacker + g_vecAttackDir * m_flDistLook, dont_ignore_monsters, pMember->edict(), &tr );
+			if ( tr.flFraction == 1 )
+			{
+				m_IdealMonsterState = MONSTERSTATE_HUNT;
+			}
+			else
+			{
+				pMember->m_hEnemy = Instance( tr.pHit );
+				pMember->m_vecEnemyLKP = pevAttacker->origin;
+				pMember->SetConditions( bits_COND_NEW_ENEMY );
+			}
+		}
+	}
+
+	return CBaseMonster::TakeDamage( pevInflictor, pevAttacker, flDamage, bitsDamageType );
+}
+
 
 //=========================================================
 // OccupySlot - if any slots of the passed slots are 

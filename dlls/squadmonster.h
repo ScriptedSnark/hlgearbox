@@ -67,6 +67,7 @@ public:
 	int		m_iMySlot;// this is the behaviour slot that the monster currently holds in the squad. 
 
 	int  CheckEnemy ( CBaseEntity *pEnemy );
+	int TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
 	void StartMonster ( void );
 	void VacateSlot( void );
 	void ScheduleChange( void );
