@@ -56,7 +56,9 @@ public:
 
 	short	m_sHintType;// there is something interesting in the world at this node's position
 	short	m_sHintActivity;// there is something interesting in the world at this node's position
+	int		m_iGraphRegion;
 	float	m_flHintYaw;// monster on this node should face this yaw to face the hint.
+	byte	m_Reserved;
 };
 
 //=========================================================
@@ -161,6 +163,7 @@ public:
 	// functions to create the graph
 	int		LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode );
 	int		RejectInlineLinks ( CLink *pLinkPool, FILE *file );
+	BOOL	NodesInSameRegion( int iStart, int iDest );
 	int		FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, int afCapMask);
 	int		FindNearestNode ( const Vector &vecOrigin, CBaseEntity *pEntity );
 	int		FindNearestNode ( const Vector &vecOrigin, int afNodeTypes );
@@ -173,6 +176,7 @@ public:
 	// A dynamic query means we're asking about it RIGHT NOW.  So we should query the current state
 	int		HandleLinkEnt ( int iNode, entvars_t *pevLinkEnt, int afCapMask, NODEQUERY queryType );
 	entvars_t*	LinkEntForLink ( CLink *pLink, CNode *pNode );
+	void	ShowNodePosition ( int iNode );
 	void	ShowNodeConnections ( int iNode );
 	void	InitGraph( void );
 	int		AllocNodes ( void );
@@ -267,6 +271,7 @@ class CNodeEnt : public CBaseEntity
 
 	short m_sHintType;
 	short m_sHintActivity;
+	int m_iGraphRegion;
 };
 
 

@@ -23,14 +23,15 @@
 #include	"nodes.h"
 #include	"animation.h"
 #include	"doors.h"
+#include	"MethodPointerTable.h"
 
-#define	HULL_STEP_SIZE 16// how far the test hull moves on each step
 #define	NODE_HEIGHT	8	// how high to lift nodes off the ground after we drop them all (make stair/ramp mapping easier)
 
 // to help eliminate node clutter by level designers, this is used to cap how many other nodes
 // any given node is allowed to 'see' in the first stage of graph creation "LinkVisibleNodes()".
 #define	MAX_NODE_INITIAL_LINKS	128
 #define	MAX_NODES               1024
+#define SF_WALL_ALLOW_NODE_LINK  2
 
 extern DLL_GLOBAL edict_t		*g_pBodyQueueHead;
 
@@ -265,6 +266,11 @@ int	CGraph :: HandleLinkEnt ( int iNode, entvars_t *pevLinkEnt, int afCapMask, N
 	}
 // func_breakable	
 	else if ( FClassnameIs( pevLinkEnt, "func_breakable" ) && queryType == NODEGRAPH_STATIC )
+	{
+		return TRUE;
+	}
+	else if ( FClassnameIs( pevLinkEnt, "func_wall_toggle" ) &&
+		( pevLinkEnt->spawnflags & SF_WALL_ALLOW_NODE_LINK ) && queryType == NODEGRAPH_STATIC )
 	{
 		return TRUE;
 	}
@@ -562,6 +568,19 @@ int CGraph::NextNodeInRoute( int iCurrentNode, int iDest, int iHull, int iCap )
 	return iNext;
 }
 
+void CGraph :: ShowNodePosition ( int iNode )
+{
+	ALERT( at_aiconsole, "Node Pos: %f, %f, %f\n", m_pNodes[iNode].m_vecOrigin.x, m_pNodes[iNode].m_vecOrigin.y, m_pNodes[iNode].m_vecOrigin.z );
+}
+
+BOOL CGraph::NodesInSameRegion( int iStart, int iDest )
+{
+	if ( Node( iStart ).m_iGraphRegion == Node( iDest ).m_iGraphRegion )
+		return TRUE;
+
+	ALERT( at_aiconsole, "Can't build a path, iStart:%d and iDest:%d are in different regions!\n", iStart, iDest );
+	return FALSE;
+}
 
 //=========================================================
 // CGraph - FindShortestPath 
@@ -575,7 +594,7 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 	int		iVisitNode;
 	int		iCurrentNode;
 	int		iNumPathNodes;
-	int		iHullMask;
+	int		iHullMask = 0;
 
 	if ( !m_fGraphPresent || !m_fGraphPointersSet )
 	{// protect us in the case that the node graph isn't available or built
@@ -583,11 +602,13 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 		return FALSE;
 	}
 	
-	if ( iStart < 0 || iStart > m_cNodes )
+	if ( iStart < 0 || iStart >= m_cNodes )
 	{// The start node is bad?
 		ALERT ( at_aiconsole, "Can't build a path, iStart is %d!\n", iStart );
 		return FALSE;
 	}
+	if ( iDest < 0 || iDest >= m_cNodes )
+		return FALSE;
 
 	if (iStart == iDest)
 	{
@@ -595,6 +616,8 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 		piPath[1] = iDest;
 		return 2;
 	}
+	if ( !NodesInSameRegion( iStart, iDest ) )
+		return FALSE;
 
 	// Is routing information present.
 	//
@@ -674,7 +697,7 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 
 			CNode *pCurrentNode = &m_pNodes[ iCurrentNode ];
 			
-			for ( i = 0 ; i < pCurrentNode->m_cNumLinks ; i++ )
+			for ( int i = 0 ; i < pCurrentNode->m_cNumLinks ; i++ )
 			{// run through all of this node's neighbors
 				
 				iVisitNode = INodeLink ( iCurrentNode, i );
@@ -694,7 +717,7 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 				}
 				float flOurDistance = flCurrentDistance + m_pLinkPool[ m_pNodes[ iCurrentNode ].m_iFirstLink + i].m_flWeight;
 				if (  m_pNodes[ iVisitNode ].m_flClosestSoFar < -0.5
-				   || flOurDistance < m_pNodes[ iVisitNode ].m_flClosestSoFar - 0.001 )
+			   || flOurDistance < m_pNodes[ iVisitNode ].m_flClosestSoFar - 0.001 )
 				{
 					m_pNodes[iVisitNode].m_flClosestSoFar = flOurDistance;
 					m_pNodes[iVisitNode].m_iPreviousNode = iCurrentNode;
@@ -721,7 +744,7 @@ int CGraph :: FindShortestPath ( int *piPath, int iStart, int iDest, int iHull, 
 		}
 
 		iCurrentNode = iDest;
-		for ( i = iNumPathNodes - 1 ; i >= 0 ; i-- )
+		for ( int i = iNumPathNodes - 1 ; i >= 0 ; i-- )
 		{
 			piPath[ i ] = iCurrentNode;
 			iCurrentNode = m_pNodes [ iCurrentNode ].m_iPreviousNode;
@@ -1428,11 +1451,11 @@ class CTestHull : public CBaseMonster
 public:
 	void Spawn( entvars_t *pevMasterNode );
 	virtual int	ObjectCaps( void ) { return CBaseMonster :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
-	void EXPORT CallBuildNodeGraph ( void );
+	void CallBuildNodeGraph ( void );
 	void BuildNodeGraph ( void );
-	void EXPORT ShowBadNode ( void );
-	void EXPORT DropDelay ( void );
-	void EXPORT PathFind ( void );
+	void ShowBadNode ( void );
+	void DropDelay ( void );
+	void PathFind ( void );
 
 	Vector	vecBadNodeOrigin;
 };
@@ -1444,7 +1467,9 @@ LINK_ENTITY_TO_CLASS( testhull, CTestHull );
 //=========================================================
 void CTestHull :: Spawn( entvars_t *pevMasterNode )
 {
-	SET_MODEL(ENT(pev), "models/player.mdl");
+	ALERT( at_error, "Node graph out of date!\n" );
+
+	SET_MODEL(ENT(pev), "models/player.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -1455,12 +1480,12 @@ void CTestHull :: Spawn( entvars_t *pevMasterNode )
 
 	if ( WorldGraph.m_fGraphPresent )
 	{// graph loaded from disk, so we don't need the test hull
-		SetThink ( SUB_Remove );
+		SetThink ( &CTestHull::SUB_Remove );
 		pev->nextthink = gpGlobals->time;
 	}
 	else
 	{
-		SetThink ( DropDelay );
+		SetThink ( &CTestHull::DropDelay );
 		pev->nextthink = gpGlobals->time + 1;
 	}
 
@@ -1480,7 +1505,7 @@ void CTestHull::DropDelay ( void )
 
 	UTIL_SetOrigin ( VARS(pev), WorldGraph.m_pNodes[ 0 ].m_vecOrigin );
 
-	SetThink ( CallBuildNodeGraph );
+	SetThink ( &CTestHull::CallBuildNodeGraph );
 
 	pev->nextthink = gpGlobals->time + 1;
 }
@@ -1497,9 +1522,14 @@ void CNodeEnt :: KeyValue( KeyValueData *pkvd )
 		pkvd->fHandled = TRUE;
 	}
 
-	if (FStrEq(pkvd->szKeyName, "activity"))
+	else if (FStrEq(pkvd->szKeyName, "activity"))
 	{
 		m_sHintActivity = (short)atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "region"))
+	{
+		m_iGraphRegion = (short)atoi( pkvd->szValue );
 		pkvd->fHandled = TRUE;
 	}
 	else
@@ -1536,6 +1566,7 @@ void CNodeEnt :: Spawn( void )
 	WorldGraph.m_pNodes[ WorldGraph.m_cNodes ].m_flHintYaw = pev->angles.y;
 	WorldGraph.m_pNodes[ WorldGraph.m_cNodes ].m_sHintType = m_sHintType;
 	WorldGraph.m_pNodes[ WorldGraph.m_cNodes ].m_sHintActivity = m_sHintActivity;
+	WorldGraph.m_pNodes[ WorldGraph.m_cNodes ].m_iGraphRegion = m_iGraphRegion;
 
 	if (FClassnameIs( pev, "info_node_air" ))
 		WorldGraph.m_pNodes[ WorldGraph.m_cNodes ].m_afNodeInfo = bits_NODE_AIR;
@@ -1581,472 +1612,29 @@ void CTestHull::CallBuildNodeGraph( void )
 
 //=========================================================
 // BuildNodeGraph - think function called by the empty walk
-// hull that is spawned by the first node to spawn. This
-// function links all nodes that can see each other, then
-// eliminates all inline links, then uses a monster-sized 
-// hull that walks between each node and each of its links
-// to ensure that a monster can actually fit through the space
+// hull that is spawned by the first node to spawn
 //=========================================================
 void CTestHull :: BuildNodeGraph( void )
 {
-	TraceResult	tr;
-	FILE	*file;
-
-	char	szNrpFilename [MAX_PATH];// text node report filename
-
-	CLink	*pTempPool; // temporary link pool 
-
-	CNode	*pSrcNode;// node we're currently working with
-	CNode	*pDestNode;// the other node in comparison operations
-
-	BOOL	fSkipRemainingHulls;//if smallest hull can't fit, don't check any others
-	BOOL	fPairsValid;// are all links in the graph evenly paired?
-
-	int		i, j, hull;
-
-	int		iBadNode;// this is the node that caused graph generation to fail
-
-	int		cMaxInitialLinks = 0;
-	int		cMaxValidLinks	= 0;
-
-	int		iPoolIndex = 0;
-	int		cPoolLinks;// number of links in the pool.
-
-	Vector	vecDirToCheckNode;
-	Vector	vecDirToTestNode;
-	Vector	vecStepCheckDir;
-	Vector	vecTraceSpot;
-	Vector  vecSpot;
-
-	Vector2D	vec2DirToCheckNode;
-	Vector2D	vec2DirToTestNode;
-	Vector2D	vec2StepCheckDir;
-	Vector2D	vec2TraceSpot;
-	Vector2D	vec2Spot;
-
-	float	flYaw;// use this stuff to walk the hull between nodes
-	float	flDist;
-	int		step;
-
-	SetThink ( SUB_Remove );// no matter what happens, the hull gets rid of itself.
+	SetThink( &CTestHull::SUB_Remove );
 	pev->nextthink = gpGlobals->time;
 
-// 	malloc a swollen temporary connection pool that we trim down after we know exactly how many connections there are.
-	pTempPool = (CLink *)calloc ( sizeof ( CLink ) , ( WorldGraph.m_cNodes * MAX_NODE_INITIAL_LINKS ) );
+	CLink *pTempPool = (CLink *)calloc( sizeof(CLink), WorldGraph.m_cNodes * MAX_NODE_INITIAL_LINKS );
 	if ( !pTempPool )
 	{
-		ALERT ( at_aiconsole, "**Could not malloc TempPool!\n" );
+		ALERT( at_aiconsole, "**Could not malloc TempPool!\n" );
 		return;
 	}
 
-
-	// make sure directories have been made
+	char szNrpFilename[1024];
 	GET_GAME_DIR( szNrpFilename );
 	strcat( szNrpFilename, "/maps" );
-	CreateDirectory( szNrpFilename, NULL );
 	strcat( szNrpFilename, "/graphs" );
-	CreateDirectory( szNrpFilename, NULL );
-
 	strcat( szNrpFilename, "/" );
 	strcat( szNrpFilename, STRING( gpGlobals->mapname ) );
 	strcat( szNrpFilename, ".nrp" );
-
-	file = fopen ( szNrpFilename, "w+" );
-
-	if ( !file )
-	{// file error
-		ALERT ( at_aiconsole, "Couldn't create %s!\n", szNrpFilename );
-
-		if ( pTempPool )
-		{
-			free ( pTempPool );
-		}
-
-		return;
-	}
-
-	fprintf( file, "Node Graph Report for map:  %s.bsp\n", STRING(gpGlobals->mapname) );
-	fprintf ( file, "%d Total Nodes\n\n", WorldGraph.m_cNodes );
-
-	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
-	{// print all node numbers and their locations to the file.
-		WorldGraph.m_pNodes[ i ].m_cNumLinks = 0;
-		WorldGraph.m_pNodes[ i ].m_iFirstLink = 0;
-		memset(WorldGraph.m_pNodes[ i ].m_pNextBestNode, 0, sizeof(WorldGraph.m_pNodes[ i ].m_pNextBestNode));
-
-		fprintf ( file, "Node#         %4d\n", i );
-		fprintf ( file, "Location      %4d,%4d,%4d\n",(int)WorldGraph.m_pNodes[ i ].m_vecOrigin.x, (int)WorldGraph.m_pNodes[ i ].m_vecOrigin.y, (int)WorldGraph.m_pNodes[ i ].m_vecOrigin.z );
-		fprintf ( file, "HintType:     %4d\n", WorldGraph.m_pNodes[ i ].m_sHintType );
-		fprintf ( file, "HintActivity: %4d\n", WorldGraph.m_pNodes[ i ].m_sHintActivity );
-		fprintf ( file, "HintYaw:      %4f\n", WorldGraph.m_pNodes[ i ].m_flHintYaw );
-		fprintf ( file, "-------------------------------------------------------------------------------\n" );
-	}
-	fprintf ( file, "\n\n" );
-
-
-	// Automatically recognize WATER nodes and drop the LAND nodes to the floor.
-	//
-	for ( i = 0; i < WorldGraph.m_cNodes; i++)
-	{
-		if (WorldGraph.m_pNodes[ i ].m_afNodeInfo & bits_NODE_AIR)
-		{
-			// do nothing
-		}
-		else if (UTIL_PointContents(WorldGraph.m_pNodes[ i ].m_vecOrigin) == CONTENTS_WATER)
-		{
-			WorldGraph.m_pNodes[ i ].m_afNodeInfo |= bits_NODE_WATER;
-		}
-		else
-		{
-			WorldGraph.m_pNodes[ i ].m_afNodeInfo |= bits_NODE_LAND;
-
-			// trace to the ground, then pop up 8 units and place node there to make it
-			// easier for them to connect (think stairs, chairs, and bumps in the floor).
-			// After the routing is done, push them back down.
-			//
-			TraceResult	tr;
-
-			UTIL_TraceLine ( WorldGraph.m_pNodes[i].m_vecOrigin,
-							 WorldGraph.m_pNodes[i].m_vecOrigin - Vector ( 0, 0, 384 ),
-							 ignore_monsters,
-							 g_pBodyQueueHead,//!!!HACKHACK no real ent to supply here, using a global we don't care about
-							 &tr );
-
-			// This trace is ONLY used if we hit an entity flagged with FL_WORLDBRUSH
-			TraceResult	trEnt;
-			UTIL_TraceLine ( WorldGraph.m_pNodes[i].m_vecOrigin,
-				 WorldGraph.m_pNodes[i].m_vecOrigin - Vector ( 0, 0, 384 ),
-				 dont_ignore_monsters,
-				 g_pBodyQueueHead,//!!!HACKHACK no real ent to supply here, using a global we don't care about
-				 &trEnt );
-
-			
-			// Did we hit something closer than the floor?
-			if ( trEnt.flFraction < tr.flFraction )
-			{
-				// If it was a world brush entity, copy the node location
-				if ( trEnt.pHit && (trEnt.pHit->v.flags & FL_WORLDBRUSH) )
-					tr.vecEndPos = trEnt.vecEndPos;
-			}
-
-			WorldGraph.m_pNodes[i].m_vecOriginPeek.z = 
-				WorldGraph.m_pNodes[i].m_vecOrigin.z = tr.vecEndPos.z + NODE_HEIGHT;
-		}
-	}
-
-	cPoolLinks = WorldGraph.LinkVisibleNodes( pTempPool, file, &iBadNode );
-	
-	if ( !cPoolLinks )
-	{
-		ALERT ( at_aiconsole, "**ConnectVisibleNodes FAILED!\n" );
-		
-		SetThink ( ShowBadNode );// send the hull off to show the offending node.
-		//pev->solid = SOLID_NOT;
-		pev->origin = WorldGraph.m_pNodes[ iBadNode ].m_vecOrigin;
-		
-		if ( pTempPool )
-		{
-			free ( pTempPool );
-		}
-
-		if ( file )
-		{// close the file
-			fclose ( file );
-		}
-
-		return;
-	}
-
-// send the walkhull to all of this node's connections now. We'll do this here since
-// so much of it relies on being able to control the test hull.
-	fprintf ( file, "----------------------------------------------------------------------------\n" );
-	fprintf ( file, "Walk Rejection:\n");	
-
-	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
-	{
-		pSrcNode = &WorldGraph.m_pNodes[ i ];
-
-		fprintf ( file, "-------------------------------------------------------------------------------\n");
-		fprintf ( file, "Node %4d:\n\n", i );
-		
-		for ( j = 0 ; j < pSrcNode->m_cNumLinks ; j++ )
-		{
-			// assume that all hulls can walk this link, then eliminate the ones that can't.
-			pTempPool [ pSrcNode->m_iFirstLink + j ].m_afLinkInfo = bits_LINK_SMALL_HULL | bits_LINK_HUMAN_HULL | bits_LINK_LARGE_HULL | bits_LINK_FLY_HULL;
-
-
-			// do a check for each hull size.
-			
-			// if we can't fit a tiny hull through a connection, no other hulls with fit either, so we 
-			// should just fall out of the loop. Do so by setting the SkipRemainingHulls flag.
-			fSkipRemainingHulls = FALSE;
-			for ( hull = 0 ; hull < MAX_NODE_HULLS; hull++ )
-			{
-				if (fSkipRemainingHulls && (hull == NODE_HUMAN_HULL || hull == NODE_LARGE_HULL)) // skip the remaining walk hulls
-					continue;
-
-				switch ( hull )
-				{
-				case NODE_SMALL_HULL:
-					UTIL_SetSize(pev, Vector(-12, -12, 0), Vector(12, 12, 24));
-					break;
-				case NODE_HUMAN_HULL:
-					UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX );
-					break;
-				case NODE_LARGE_HULL:
-					UTIL_SetSize(pev, Vector(-32, -32, 0), Vector(32, 32, 64));
-					break;
-				case NODE_FLY_HULL:
-					UTIL_SetSize(pev, Vector(-32, -32, 0), Vector(32, 32, 64));
-					// UTIL_SetSize(pev, Vector(0, 0, 0), Vector(0, 0, 0));
-					break;
-				}
-
-				UTIL_SetOrigin ( pev, pSrcNode->m_vecOrigin );// place the hull on the node
-
-				if ( !FBitSet ( pev->flags, FL_ONGROUND ) )
-				{
-					ALERT ( at_aiconsole, "OFFGROUND!\n" );
-				}
-
-				// now build a yaw that points to the dest node, and get the distance.
-				if ( j < 0 )
-				{
-					ALERT ( at_aiconsole, "**** j = %d ****\n", j );
-					if ( pTempPool )
-					{
-						free ( pTempPool );
-					}
-
-					if ( file )
-					{// close the file
-						fclose ( file );
-					}
-					return;
-				}
-				
-				pDestNode = &WorldGraph.m_pNodes [ pTempPool[ pSrcNode->m_iFirstLink + j ].m_iDestNode ];
-
-				vecSpot = pDestNode->m_vecOrigin;
-				//vecSpot.z = pev->origin.z;
-
-				if (hull < NODE_FLY_HULL)
-				{
-					int SaveFlags = pev->flags;
-					int MoveMode = WALKMOVE_WORLDONLY;
-					if (pSrcNode->m_afNodeInfo & bits_NODE_WATER)
-					{
-						pev->flags |= FL_SWIM;
-						MoveMode = WALKMOVE_NORMAL;
-					}
-
-					flYaw = UTIL_VecToYaw ( pDestNode->m_vecOrigin - pev->origin );
-
-					flDist = ( vecSpot - pev->origin ).Length2D();
-
-					int fWalkFailed = FALSE;
-
-					// in this loop we take tiny steps from the current node to the nodes that it links to, one at a time.
-					// pev->angles.y = flYaw;
-					for ( step = 0 ; step < flDist && !fWalkFailed ; step += HULL_STEP_SIZE )
-					{
-						float stepSize = HULL_STEP_SIZE;
-
-						if ( (step + stepSize) >= (flDist-1) )
-							stepSize = (flDist - step) - 1;
-
-						if ( !WALK_MOVE( ENT(pev), flYaw, stepSize, MoveMode ) )
-						{// can't take the next step
-
-							fWalkFailed = TRUE;
-							break;
-						}
-					}
-
-					if (!fWalkFailed && (pev->origin - vecSpot).Length() > 64)
-					{
-						// ALERT( at_console, "bogus walk\n");
-						// we thought we 
-						fWalkFailed = TRUE;
-					}
-
-					if (fWalkFailed)
-					{
-
-						//pTempPool[ pSrcNode->m_iFirstLink + j ] = pTempPool [ pSrcNode->m_iFirstLink + ( pSrcNode->m_cNumLinks - 1 ) ];
-
-						// now me must eliminate the hull that couldn't walk this connection
-						switch ( hull )
-						{
-						case NODE_SMALL_HULL:	// if this hull can't fit, nothing can, so drop the connection
-							fprintf ( file, "NODE_SMALL_HULL step %f\n", step );
-							pTempPool[ pSrcNode->m_iFirstLink + j ].m_afLinkInfo &= ~(bits_LINK_SMALL_HULL | bits_LINK_HUMAN_HULL | bits_LINK_LARGE_HULL);
-							fSkipRemainingHulls = TRUE;// don't bother checking larger hulls
-							break;
-						case NODE_HUMAN_HULL:
-							fprintf ( file, "NODE_HUMAN_HULL step %f\n", step );
-							pTempPool[ pSrcNode->m_iFirstLink + j ].m_afLinkInfo &= ~(bits_LINK_HUMAN_HULL | bits_LINK_LARGE_HULL);
-							fSkipRemainingHulls = TRUE;// don't bother checking larger hulls
-							break;
-						case NODE_LARGE_HULL:
-							fprintf ( file, "NODE_LARGE_HULL step %f\n", step );
-							pTempPool[ pSrcNode->m_iFirstLink + j ].m_afLinkInfo &= ~bits_LINK_LARGE_HULL;
-							break;
-						}
-					}
-					pev->flags = SaveFlags;
-				}
-				else
-				{
-					TraceResult tr;
-
-					UTIL_TraceHull( pSrcNode->m_vecOrigin + Vector( 0, 0, 32 ), pDestNode->m_vecOriginPeek + Vector( 0, 0, 32 ), ignore_monsters, large_hull, ENT( pev ), &tr );
-					if (tr.fStartSolid || tr.flFraction < 1.0)
-					{
-						pTempPool[ pSrcNode->m_iFirstLink + j ].m_afLinkInfo &= ~bits_LINK_FLY_HULL;
-					}
-				}
-			}
-
-			if (pTempPool[ pSrcNode->m_iFirstLink + j ].m_afLinkInfo == 0)
-			{
-				fprintf ( file, "Rejected Node %3d - Unreachable by ", pTempPool [ pSrcNode->m_iFirstLink + j ].m_iDestNode );
-				pTempPool[ pSrcNode->m_iFirstLink + j ] = pTempPool [ pSrcNode->m_iFirstLink + ( pSrcNode->m_cNumLinks - 1 ) ];
-				fprintf ( file, "Any Hull\n" );
-				
-				pSrcNode->m_cNumLinks--;
-				cPoolLinks--;// we just removed a link, so decrement the total number of links in the pool.
-				j--;
-			}
-
-		}
-	}
-	fprintf ( file, "-------------------------------------------------------------------------------\n\n\n");
-
-	cPoolLinks -= WorldGraph.RejectInlineLinks ( pTempPool, file );
-
-// now malloc a pool just large enough to hold the links that are actually used
-	WorldGraph.m_pLinkPool = (CLink *) calloc ( sizeof ( CLink ), cPoolLinks );
-
-	if ( !WorldGraph.m_pLinkPool )
-	{// couldn't make the link pool!
-		ALERT ( at_aiconsole, "Couldn't malloc LinkPool!\n" );
-		if ( pTempPool )
-		{
-			free ( pTempPool );
-		}
-		if ( file )
-		{// close the file
-			fclose ( file );
-		}
-
-		return;
-	}
-	WorldGraph.m_cLinks = cPoolLinks;
-
-//copy only the used portions of the TempPool into the graph's link pool
-	int iFinalPoolIndex = 0;
-	int iOldFirstLink;
-
-	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
-	{
-		iOldFirstLink = WorldGraph.m_pNodes[ i ].m_iFirstLink;// store this, because we have to re-assign it before entering the copy loop
-
-		WorldGraph.m_pNodes[ i ].m_iFirstLink = iFinalPoolIndex;
-
-		for ( j = 0 ; j < WorldGraph.m_pNodes[ i ].m_cNumLinks ; j++ )
-		{
-			WorldGraph.m_pLinkPool[ iFinalPoolIndex++ ] = pTempPool[ iOldFirstLink + j ];
-		}
-	}
-
-	
-	// Node sorting numbers linked nodes close to each other
-	//
-	WorldGraph.SortNodes();
-
-	// This is used for HashSearch
-	//
-	WorldGraph.BuildLinkLookups();
-
-	fPairsValid = TRUE; // assume that the connection pairs are all valid to start
-
-	fprintf ( file, "\n\n-------------------------------------------------------------------------------\n");
-	fprintf ( file, "Link Pairings:\n");
-
-// link integrity check. The idea here is that if Node A links to Node B, node B should
-// link to node A. If not, we have a situation that prevents us from using a basic 
-// optimization in the FindNearestLink function. 
-	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
-	{
-		for ( j = 0 ; j < WorldGraph.m_pNodes[ i ].m_cNumLinks ; j++ )
-		{
-			int iLink;
-			WorldGraph.HashSearch(WorldGraph.INodeLink(i,j), i, iLink);
-			if (iLink < 0)
-			{
-				fPairsValid = FALSE;// unmatched link pair.
-				fprintf ( file, "WARNING: Node %3d does not connect back to Node %3d\n", WorldGraph.INodeLink(i, j), i);
-			}
-		}
-	}
-
-	// !!!LATER - if all connections are properly paired, when can enable an optimization in the pathfinding code
-	// (in the find nearest line function)
-	if ( fPairsValid )
-	{
-		fprintf ( file, "\nAll Connections are Paired!\n");
-	}
-
-	fprintf ( file, "-------------------------------------------------------------------------------\n");
-	fprintf ( file, "\n\n-------------------------------------------------------------------------------\n");
-	fprintf ( file, "Total Number of Connections in Pool: %d\n", cPoolLinks );
-	fprintf ( file, "-------------------------------------------------------------------------------\n");
-	fprintf ( file, "Connection Pool: %d bytes\n", sizeof ( CLink ) * cPoolLinks );
-	fprintf ( file, "-------------------------------------------------------------------------------\n");
-
-
-	ALERT ( at_aiconsole, "%d Nodes, %d Connections\n", WorldGraph.m_cNodes, cPoolLinks );
-	
-	// This is used for FindNearestNode
-	//
-	WorldGraph.BuildRegionTables();
-
-
-	// Push all of the LAND nodes down to the ground now. Leave the water and air nodes alone.
-	//
-	for ( i = 0 ; i < WorldGraph.m_cNodes ; i++ )
-	{
-		if ((WorldGraph.m_pNodes[ i ].m_afNodeInfo & bits_NODE_LAND))
-		{
-			WorldGraph.m_pNodes[ i ].m_vecOrigin.z -= NODE_HEIGHT;
-		}
-	}
-
-
-	if ( pTempPool )
-	{// free the temp pool
-		free ( pTempPool );
-	}
-
-	if ( file )
-	{
-		fclose ( file );
-	}
-
-	// We now have some graphing capabilities.
-	//
-	WorldGraph.m_fGraphPresent = TRUE;//graph is in memory.
-	WorldGraph.m_fGraphPointersSet = TRUE;// since the graph was generated, the pointers are ready
-	WorldGraph.m_fRoutingComplete = FALSE; // Optimal routes aren't computed, yet.
-
-	// Compute and compress the routing information.
-	//
-	WorldGraph.ComputeStaticRoutingTables();
-
-// save the node graph for this level	
-	WorldGraph.FSaveGraph( (char *)STRING( gpGlobals->mapname ) );
-	ALERT( at_console, "Done.\n");
+	ALERT( at_aiconsole, "Couldn't create %s!\n", szNrpFilename );
+	free( pTempPool );
 }
 
 
@@ -2300,27 +1888,27 @@ void CQueuePriority::Heap_SiftUp(void)
 //=========================================================
 // CGraph - FLoadGraph - attempts to load a node graph from disk.
 // if the current level is maps/snar.bsp, maps/graphs/snar.nod
-// will be loaded. If file cannot be loaded, the node tree
-// will be created and saved to disk.
+// will be loaded
 //=========================================================
 int CGraph :: FLoadGraph ( char *szMapName )
 {
-	char	szFilename[MAX_PATH];
+	char	szFilename[1024];
+	char	szDirName[1024];
 	int		iVersion;
 	int     length;
 	byte    *aMemFile;
 	byte    *pMemFile;
+	BOOL fLoadedHeader = FALSE;
 
-	// make sure the directories have been made
-	char	szDirName[MAX_PATH];
 	GET_GAME_DIR( szDirName );
 	strcat( szDirName, "/maps" );
-	CreateDirectory( szDirName, NULL );
 	strcat( szDirName, "/graphs" );
-	CreateDirectory( szDirName, NULL );
 
-	strcpy ( szFilename, "maps/graphs/" );
-	strcat ( szFilename, szMapName );
+	if ( strlen(szMapName) + sizeof("maps/graphs/.nod") > sizeof(szFilename) )
+		return FALSE;
+
+	strcpy( szFilename, "maps/graphs/" );
+	strcat( szFilename, szMapName );
 	strcat( szFilename, ".nod" );
 
 	pMemFile = aMemFile = LOAD_FILE_FOR_ME(szFilename, &length);
@@ -2333,8 +1921,8 @@ int CGraph :: FLoadGraph ( char *szMapName )
 	{
 		// Read the graph version number
 		//
+		if (length < (int)sizeof(int)) goto ShortFile;
 		length -= sizeof(int);
-		if (length < 0) goto ShortFile;
 		memcpy(&iVersion, pMemFile, sizeof(int));
 		pMemFile += sizeof(int);
 
@@ -2348,10 +1936,12 @@ int CGraph :: FLoadGraph ( char *szMapName )
 
 		// Read the graph class
 		//
+		if (length < (int)sizeof(CGraph)) goto ShortFile;
 		length -= sizeof(CGraph);
-		if (length < 0) goto ShortFile;
+		InitGraph();
 		memcpy(this, pMemFile, sizeof(CGraph));
 		pMemFile += sizeof(CGraph);
+		fLoadedHeader = TRUE;
 
 		// Set the pointers to zero, just in case we run out of memory.
 		//
@@ -2360,10 +1950,13 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		m_di         = NULL;
 		m_pRouteInfo = NULL;
 		m_pHashLinks = NULL;
+		m_fGraphPresent = FALSE;
+		m_fGraphPointersSet = FALSE;
 
 
 		// Malloc for the nodes
 		//
+		if (m_cNodes < 0 || m_cNodes > length / (int)sizeof(CNode)) goto ShortFile;
 		m_pNodes = ( CNode * )calloc ( sizeof ( CNode ), m_cNodes );
 
 		if ( !m_pNodes )
@@ -2375,13 +1968,13 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		// Read in all the nodes
 		//
 		length -= sizeof(CNode) * m_cNodes;
-		if (length < 0) goto ShortFile;
 		memcpy(m_pNodes, pMemFile, sizeof(CNode)*m_cNodes);
 		pMemFile += sizeof(CNode) * m_cNodes;
 
 		
 		// Malloc for the link pool
 		//
+		if (m_cLinks < 0 || m_cLinks > length / (int)sizeof(CLink)) goto ShortFile;
 		m_pLinkPool = ( CLink * )calloc ( sizeof ( CLink ), m_cLinks );
 
 		if ( !m_pLinkPool )
@@ -2393,12 +1986,12 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		// Read in all the links
 		//
 		length -= sizeof(CLink)*m_cLinks;
-		if (length < 0) goto ShortFile;
 		memcpy(m_pLinkPool, pMemFile, sizeof(CLink)*m_cLinks);
 		pMemFile += sizeof(CLink)*m_cLinks;
 
 		// Malloc for the sorting info.
 		//
+		if (m_cNodes > length / (int)sizeof(DIST_INFO)) goto ShortFile;
 		m_di = (DIST_INFO *)calloc( sizeof(DIST_INFO), m_cNodes );
 		if ( !m_di )
 		{
@@ -2409,13 +2002,13 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		// Read it in.
 		//
 		length -= sizeof(DIST_INFO)*m_cNodes;
-		if (length < 0) goto ShortFile;
 		memcpy(m_di, pMemFile, sizeof(DIST_INFO)*m_cNodes);
 		pMemFile += sizeof(DIST_INFO)*m_cNodes;
 
 		// Malloc for the routing info.
 		//
 		m_fRoutingComplete = FALSE;
+		if (m_nRouteInfo < 0 || m_nRouteInfo > length) goto ShortFile;
 		m_pRouteInfo = (char *)calloc( sizeof(char), m_nRouteInfo );
 		if ( !m_pRouteInfo )
 		{
@@ -2431,13 +2024,13 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		// Read in the route information.
 		//
 		length -= sizeof(char)*m_nRouteInfo;
-		if (length < 0) goto ShortFile;
 		memcpy(m_pRouteInfo, pMemFile, sizeof(char)*m_nRouteInfo);
 		pMemFile += sizeof(char)*m_nRouteInfo;
-		m_fRoutingComplete = TRUE;;
+		m_fRoutingComplete = TRUE;
 
 		// malloc for the hash links
 		//
+		if (m_nHashLinks < 0 || m_nHashLinks > length / (int)sizeof(short)) goto ShortFile;
 		m_pHashLinks = (short *)calloc(sizeof(short), m_nHashLinks);
 		if (!m_pHashLinks)
 		{
@@ -2448,7 +2041,6 @@ int CGraph :: FLoadGraph ( char *szMapName )
 		// Read in the hash link information
 		//
 		length -= sizeof(short)*m_nHashLinks;
-		if (length < 0) goto ShortFile;
 		memcpy(m_pHashLinks, pMemFile, sizeof(short)*m_nHashLinks);
 		pMemFile += sizeof(short)*m_nHashLinks;
 
@@ -2469,77 +2061,18 @@ int CGraph :: FLoadGraph ( char *szMapName )
 
 ShortFile:
 NoMemory:
+	if ( fLoadedHeader )
+		InitGraph();
 	FREE_FILE(aMemFile);
 	return FALSE;
 }
 
 //=========================================================
 // CGraph - FSaveGraph - It's not rocket science.
-// this WILL overwrite existing files.
 //=========================================================
 int CGraph :: FSaveGraph ( char *szMapName )
 {
-	
-	int		iVersion = GRAPH_VERSION;
-	char	szFilename[MAX_PATH];
-	FILE	*file;
-
-	if ( !m_fGraphPresent || !m_fGraphPointersSet )
-	{// protect us in the case that the node graph isn't available or built
-		ALERT ( at_aiconsole, "Graph not ready!\n" );
-		return FALSE;
-	}
-
-	// make sure directories have been made
-	GET_GAME_DIR( szFilename );
-	strcat( szFilename, "/maps" );
-	CreateDirectory( szFilename, NULL );
-	strcat( szFilename, "/graphs" );
-	CreateDirectory( szFilename, NULL );
-
-	strcat( szFilename, "/" );
-	strcat( szFilename, szMapName );
-	strcat( szFilename, ".nod" );
-
-	file = fopen ( szFilename, "wb" );
-
-	ALERT ( at_aiconsole, "Created: %s\n", szFilename );
-
-	if ( !file )
-	{// couldn't create
-		ALERT ( at_aiconsole, "Couldn't Create: %s\n", szFilename );
-		return FALSE;
-	}
-	else
-	{
-	// write the version
-		fwrite ( &iVersion, sizeof ( int ), 1, file );
-
-	// write the CGraph class
-		fwrite ( this, sizeof ( CGraph ), 1, file );
-
-	// write the nodes
-		fwrite ( m_pNodes, sizeof ( CNode ), m_cNodes, file );
-
-	// write the links
-		fwrite ( m_pLinkPool, sizeof ( CLink ), m_cLinks, file );
-
-		fwrite ( m_di, sizeof(DIST_INFO), m_cNodes, file );
-
-		// Write the route info.
-		//
-		if ( m_pRouteInfo && m_nRouteInfo )
-		{
-			fwrite ( m_pRouteInfo, sizeof( char ), m_nRouteInfo, file );
-		}
-
-		if (m_pHashLinks && m_nHashLinks)
-		{
-			fwrite(m_pHashLinks, sizeof(short), m_nHashLinks, file);
-		}
-		fclose ( file );
-		return TRUE;
-	}
+	return FALSE;
 }
 
 //=========================================================
@@ -2594,53 +2127,11 @@ int CGraph :: FSetGraphPointers ( void )
 }
 
 //=========================================================
-// CGraph - CheckNODFile - this function checks the date of 
-// the BSP file that was just loaded and the date of the a
-// ssociated .NOD file. If the NOD file is not present, or 
-// is older than the BSP file, we rebuild it.
-//
-// returns FALSE if the .NOD file doesn't qualify and needs
-// to be rebuilt.
-//
-// !!!BUGBUG - the file times we get back are 20 hours ahead!
-// since this happens consistantly, we can still correctly 
-// determine which of the 2 files is newer. This needs fixed,
-// though. ( I now suspect that we are getting GMT back from
-// these functions and must compensate for local time ) (sjb)
+// CGraph - CheckNODFile
 //=========================================================
 int CGraph :: CheckNODFile ( char *szMapName )
 {
-	int 		retValue;
-
-	char		szBspFilename[MAX_PATH];
-	char		szGraphFilename[MAX_PATH];
-	
-
-	strcpy ( szBspFilename, "maps/" );
-	strcat ( szBspFilename, szMapName );
-	strcat ( szBspFilename, ".bsp" );
-
-	strcpy ( szGraphFilename, "maps/graphs/" );
-	strcat ( szGraphFilename, szMapName );
-	strcat ( szGraphFilename, ".nod" );
-	
-	retValue = TRUE;
-
-	int iCompare;
-	if (COMPARE_FILE_TIME(szBspFilename, szGraphFilename, &iCompare))
-	{
-		if ( iCompare > 0 )
-		{// BSP file is newer.
-			ALERT ( at_aiconsole, ".NOD File will be updated\n\n" );
-			retValue = FALSE;
-		}
-	}
-	else
-	{
-		retValue = FALSE;
-	}
-
-	return retValue;
+	return TRUE;
 }
 
 #define ENTRY_STATE_EMPTY -1
@@ -2759,7 +2250,7 @@ void CGraph::HashChoosePrimes(int TableSize)
 
     // Alternate negative and positive numbers
     //
-    for (iPrime = 0; iPrime < 16; iPrime += 2)
+    for (int iPrime = 0; iPrime < 16; iPrime += 2)
     {
         m_HashPrimes[iPrime] = TableSize-m_HashPrimes[iPrime];
     }
@@ -2767,7 +2258,7 @@ void CGraph::HashChoosePrimes(int TableSize)
     // Shuffle the set of primes to reduce correlation with bits in
     // hash key.
     //
-    for (iPrime = 0; iPrime < 16-1; iPrime++)
+    for (int iPrime = 0; iPrime < 16-1; iPrime++)
     {
         int Pick = RANDOM_LONG(0, 15-iPrime);
         int Temp = m_HashPrimes[Pick];
@@ -2792,7 +2283,7 @@ void CGraph::SortNodes(void)
 		m_pNodes[i].m_iPreviousNode = UNNUMBERED_NODE;
 	}
 
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		// Run through all of this node's neighbors
 		//
@@ -2808,7 +2299,7 @@ void CGraph::SortNodes(void)
 
 	// Assign remaining node numbers to unlinked nodes.
 	//
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		if (m_pNodes[i].m_iPreviousNode == UNNUMBERED_NODE)
 		{
@@ -2818,7 +2309,7 @@ void CGraph::SortNodes(void)
 
 	// Alter links to reflect new node numbers.
 	//
-	for (i = 0; i < m_cLinks; i++)
+	for (int i = 0; i < m_cLinks; i++)
 	{
 		m_pLinkPool[i].m_iSrcNode  = m_pNodes[m_pLinkPool[i].m_iSrcNode].m_iPreviousNode;
 		m_pLinkPool[i].m_iDestNode = m_pNodes[m_pLinkPool[i].m_iDestNode].m_iPreviousNode;
@@ -2826,7 +2317,7 @@ void CGraph::SortNodes(void)
 
 	// Rearrange nodes to reflect new node numbering.
 	//
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		while (m_pNodes[i].m_iPreviousNode != i)
 		{
@@ -2857,13 +2348,13 @@ void CGraph::BuildLinkLookups(void)
 		m_pHashLinks[i] = ENTRY_STATE_EMPTY;
 	}
 
-	for (i = 0; i < m_cLinks; i++)
+	for (int i = 0; i < m_cLinks; i++)
 	{
 		CLink &link = Link(i);
 		HashInsert(link.m_iSrcNode, link.m_iDestNode, i);
 	}
 #if 0
-	for (i = 0; i < m_cLinks; i++)
+	for (int i = 0; i < m_cLinks; i++)
 	{
 		CLink &link = Link(i);
 		int iKey;
@@ -2897,7 +2388,7 @@ void CGraph::BuildRegionTables(void)
 		m_RegionMin[i] =  999999999.0; // just a big number out there;
 		m_RegionMax[i] = -999999999.0; // just a big number out there;
 	}
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		if (m_pNodes[i].m_vecOrigin.x < m_RegionMin[0])
 			m_RegionMin[0] = m_pNodes[i].m_vecOrigin.x;
@@ -2913,26 +2404,26 @@ void CGraph::BuildRegionTables(void)
 		if (m_pNodes[i].m_vecOrigin.z > m_RegionMax[2])
 			m_RegionMax[2] = m_pNodes[i].m_vecOrigin.z;
 	}
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		m_pNodes[i].m_Region[0] = CALC_RANGE(m_pNodes[i].m_vecOrigin.x, m_RegionMin[0], m_RegionMax[0]);
 		m_pNodes[i].m_Region[1] = CALC_RANGE(m_pNodes[i].m_vecOrigin.y, m_RegionMin[1], m_RegionMax[1]);
 		m_pNodes[i].m_Region[2] = CALC_RANGE(m_pNodes[i].m_vecOrigin.z, m_RegionMin[2], m_RegionMax[2]);
 	}
 
-	for (i = 0; i < 3; i++)
+	for (int i = 0; i < 3; i++)
 	{
 		for (int j = 0; j < NUM_RANGES; j++)
 		{
 			m_RangeStart[i][j] = 255;
 			m_RangeEnd[i][j] = 0;
 		}
-		for (j = 0; j < m_cNodes; j++)
+		for (int j = 0; j < m_cNodes; j++)
 		{
 			m_di[j].m_SortedBy[i] = j;
 		}
 
-		for (j = 0; j < m_cNodes - 1; j++)
+		for (int j = 0; j < m_cNodes - 1; j++)
 		{
 			int jNode = m_di[j].m_SortedBy[i];
 			int jCodeX = m_pNodes[jNode].m_Region[0];
@@ -2986,7 +2477,7 @@ void CGraph::BuildRegionTables(void)
 
 	// Generate lookup tables.
 	//
-	for (i = 0; i < m_cNodes; i++)
+	for (int i = 0; i < m_cNodes; i++)
 	{
 		int CodeX = m_pNodes[m_di[i].m_SortedBy[0]].m_Region[0];
 		int CodeY = m_pNodes[m_di[i].m_SortedBy[1]].m_Region[1];
@@ -3064,7 +2555,7 @@ void CGraph :: ComputeStaticRoutingTables( void )
 					}
 				}
 
-				for (iFrom = 0; iFrom < m_cNodes; iFrom++)
+				for (int iFrom = 0; iFrom < m_cNodes; iFrom++)
 				{
 					for (int iTo = m_cNodes-1; iTo >= 0; iTo--)
 					{
@@ -3112,7 +2603,7 @@ void CGraph :: ComputeStaticRoutingTables( void )
 					}
 				}
 
-				for (iFrom = 0; iFrom < m_cNodes; iFrom++)
+				for (int iFrom = 0; iFrom < m_cNodes; iFrom++)
 				{
 					for (int iTo = 0; iTo < m_cNodes; iTo++)
 					{
@@ -3272,7 +2763,8 @@ void CGraph :: ComputeStaticRoutingTables( void )
 					int nRoute = p - pRoute;
 					if (m_pRouteInfo)
 					{
-						for (int i = 0; i < m_nRouteInfo - nRoute; i++)
+						int i;
+						for (i = 0; i < m_nRouteInfo - nRoute; i++)
 						{
 							if (memcmp(m_pRouteInfo + i, pRoute, nRoute) == 0)
 							{
@@ -3388,7 +2880,7 @@ void CGraph :: TestRoutingTables( void )
 						}
 
 						float flDistance2 = 0.0;
-						for (i = 0; i < cPathSize2-1; i++)
+						for (int i = 0; i < cPathSize2-1; i++)
 						{
 							// Find the link from pMyPath2[i] to pMyPath2[i+1]
 							//
@@ -3423,7 +2915,7 @@ void CGraph :: TestRoutingTables( void )
 								ALERT(at_aiconsole, "%d ", pMyPath[i]);
 							}
 							ALERT(at_aiconsole, "\n(%d to %d |%d/%d)2:", iFrom, iTo, iHull, iCap);
-							for (i = 0; i < cPathSize2; i++)
+							for (int i = 0; i < cPathSize2; i++)
 							{
 								ALERT(at_aiconsole, "%d ", pMyPath2[i]);
 							}
@@ -3477,7 +2969,7 @@ public:
 
 	void FindNodeConnections( int iNode );
 	void AddNode( int iFrom, int iTo );
-	void EXPORT DrawThink( void );
+	void DrawThink( void );
 
 };
 LINK_ENTITY_TO_CLASS( node_viewer, CNodeViewer );
@@ -3555,7 +3047,7 @@ void CNodeViewer::Spawn( )
 	ALERT( at_aiconsole, "%d nodes\n", m_nVisited );
 
 	m_iDraw = 0;
-	SetThink( DrawThink );
+	SetThink( &CNodeViewer::DrawThink );
 	pev->nextthink = gpGlobals->time;
 }
 
@@ -3634,4 +3126,11 @@ void CNodeViewer :: DrawThink( void )
 	}
 }
 
+void RegisterNodeMethods()
+{
+	RegisterMethodPointer("207", &CTestHull::DropDelay);
+	RegisterMethodPointer("208", &CTestHull::ShowBadNode);
+	RegisterMethodPointer("210", &CTestHull::CallBuildNodeGraph);
+	RegisterMethodPointer("211", &CNodeViewer::DrawThink);
+}
 
