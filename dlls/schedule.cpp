@@ -25,6 +25,7 @@
 #include "nodes.h"
 #include "defaultai.h"
 #include "soundent.h"
+#include "gamerules.h"
 
 extern CGraph WorldGraph;
 
@@ -300,7 +301,7 @@ void CBaseMonster :: MaintainSchedule ( void )
 }
 
 //=========================================================
-// RunTask 
+// RunTask
 //=========================================================
 void CBaseMonster :: RunTask ( Task_t *pTask )
 {
@@ -407,6 +408,37 @@ void CBaseMonster :: RunTask ( Task_t *pTask )
 			}
 			break;
 		}
+
+	case TASK_WALK_TO_TARGET:
+	case TASK_RUN_TO_TARGET:
+		{
+			if ( gpGlobals->time >= m_flLastPathFailure + 3.0f )
+				break;
+
+			CBaseEntity *pTarget = m_hTargetEnt;
+
+			if ( pTarget && (pTarget->pev->origin - pev->origin).Length() < 1 )
+			{
+				TaskComplete();
+				break;
+			}
+
+			Activity activity = pTask->iTask == TASK_WALK_TO_TARGET ? ACT_WALK : ACT_RUN;
+
+			if ( LookupActivity( activity ) == ACTIVITY_NOT_AVAILABLE || (m_hTargetEnt != NULL && MoveToTarget( activity, 2 )) )
+				TaskComplete();
+			else if ( m_pCine )
+				m_flLastPathFailure = gpGlobals->time;
+			else
+			{
+				TaskFail();
+				ALERT( at_aiconsole, "%s Failed to reach target!!!\n", STRING(pev->classname) );
+				RouteClear();
+			}
+
+			break;
+		}
+
 	case TASK_MOVE_TO_TARGET_RANGE:
 		{
 			float distance;
@@ -421,7 +453,7 @@ void CBaseMonster :: RunTask ( Task_t *pTask )
 				{
 					m_vecMoveGoal = m_hTargetEnt->pev->origin;
 					distance = ( m_vecMoveGoal - pev->origin ).Length2D();
-					FRefreshRoute();
+					FRefreshRoute( TRUE );
 				}
 
 				// Set the appropriate activity based on an overlapping range
@@ -467,7 +499,12 @@ void CBaseMonster :: RunTask ( Task_t *pTask )
 				else // !!!HACKHACK - put monster in a thin, wide bounding box until we fix the solid type/bounding volume problem
 					UTIL_SetSize ( pev, Vector ( pev->mins.x, pev->mins.y, pev->mins.z ), Vector ( pev->maxs.x, pev->maxs.y, pev->mins.z + 1 ) );
 
-				if ( ShouldFadeOnDeath() )
+				if ( (g_pGameRules && g_pGameRules->IsCoOp()) ||
+				     (Classify() >= CLASS_ALIEN_MILITARY && Classify() <= CLASS_ALIEN_PREDATOR) )
+				{
+					SUB_StartFastFadeOut();
+				}
+				else if ( ShouldFadeOnDeath() )
 				{
 					// this monster was created by a monstermaker... fade the corpse out.
 					SUB_StartFadeOut();
@@ -808,7 +845,7 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			}
 			else
 			{
-				// no coverwhatsoever. or no sound in list
+				// no coverwhatsoever.
 				TaskFail();
 			}
 			break;
@@ -888,35 +925,37 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			}
 			break;
 		}
+
 	case TASK_RUN_TO_TARGET:
 	case TASK_WALK_TO_TARGET:
 		{
-			Activity newActivity;
+			CBaseEntity *pTarget = m_hTargetEnt;
 
-			if ( (m_hTargetEnt->pev->origin - pev->origin).Length() < 1 )
+			if ( pTarget && (pTarget->pev->origin - pev->origin).Length() < 1 )
+			{
 				TaskComplete();
+				break;
+			}
+
+			Activity activity = pTask->iTask == TASK_WALK_TO_TARGET ? ACT_WALK : ACT_RUN;
+
+			// This monster can't do this!
+			if ( LookupActivity( activity ) == ACTIVITY_NOT_AVAILABLE )
+				TaskComplete();
+			else if ( m_hTargetEnt != NULL && MoveToTarget( activity, 2 ) )
+				TaskComplete();
+			else if ( m_pCine )
+				m_flLastPathFailure = gpGlobals->time;
 			else
 			{
-				if ( pTask->iTask == TASK_WALK_TO_TARGET )
-					newActivity = ACT_WALK;
-				else
-					newActivity = ACT_RUN;
-				// This monster can't do this!
-				if ( LookupActivity( newActivity ) == ACTIVITY_NOT_AVAILABLE )
-					TaskComplete();
-				else 
-				{
-					if ( m_hTargetEnt == NULL || !MoveToTarget( newActivity, 2 ) )
-					{
-						TaskFail();
-						ALERT( at_aiconsole, "%s Failed to reach target!!!\n", STRING(pev->classname) );
-						RouteClear();
-					}
-				}
+				TaskFail();
+				ALERT( at_aiconsole, "%s Failed to reach target!!!\n", STRING(pev->classname) );
+				RouteClear();
 			}
-			TaskComplete();
+
 			break;
 		}
+
 	case TASK_CLEAR_MOVE_WAIT:
 		{
 			m_flMoveWaitFinished = gpGlobals->time;
@@ -969,8 +1008,16 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			TaskComplete();
 			break;
 		}
+
 	case TASK_GET_PATH_TO_ENEMY_LKP:
 		{
+			if ( gpGlobals->time < m_flLastPathFailure + 3.0f )
+			{
+				ALERT ( at_aiconsole, "GetPathToEnemy: Not enough time since last check\n" );
+				TaskFail();
+				break;
+			}
+
 			if ( BuildRoute ( m_vecEnemyLKP, bits_MF_TO_LOCATION, NULL ) )
 			{
 				TaskComplete();
@@ -982,11 +1029,14 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			else
 			{
 				// no way to get there =(
+				m_flLastPathFailure = gpGlobals->time;
 				ALERT ( at_aiconsole, "GetPathToEnemyLKP failed!!\n" );
 				TaskFail();
 			}
+
 			break;
 		}
+
 	case TASK_GET_PATH_TO_ENEMY:
 		{
 			CBaseEntity *pEnemy = m_hEnemy;
@@ -995,6 +1045,13 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			{
 				TaskFail();
 				return;
+			}
+
+			if ( gpGlobals->time < m_flLastPathFailure + 3.0f )
+			{
+				ALERT ( at_aiconsole, "GetPathToEnemy: Not enough time since last check\n" );
+				TaskFail();
+				break;
 			}
 
 			if ( BuildRoute ( pEnemy->pev->origin, bits_MF_TO_ENEMY, pEnemy ) )
@@ -1008,11 +1065,14 @@ void CBaseMonster :: StartTask ( Task_t *pTask )
 			else
 			{
 				// no way to get there =(
+				m_flLastPathFailure = gpGlobals->time;
 				ALERT ( at_aiconsole, "GetPathToEnemy failed!!\n" );
 				TaskFail();
 			}
+
 			break;
 		}
+
 	case TASK_GET_PATH_TO_ENEMY_CORPSE:
 		{
 			UTIL_MakeVectors( pev->angles );
