@@ -95,6 +95,8 @@ enum
 	LAST_TALKMONSTER_TASK,			// MUST be last
 };
 
+#define SF_TALKMONSTER_NO_FOLLOW	0x10000
+
 class CTalkMonster : public CBaseMonster
 {
 public:
@@ -145,7 +147,7 @@ public:
 	virtual void	DeclineFollowing( void ) {}
 	void			LimitFollowers( CBaseEntity *pPlayer, int maxFollowers );
 
-	void EXPORT		FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	
 	virtual void	SetAnswerQuestion( CTalkMonster *pSpeaker );
 	virtual int		FriendNumber( int arrayNumber )	{ return arrayNumber; }

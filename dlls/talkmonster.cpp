@@ -22,6 +22,7 @@
 #include	"scripted.h"
 #include	"soundent.h"
 #include	"animation.h"
+#include	"MethodPointerTable.h"
 
 //=========================================================
 // Talking monster base class
@@ -65,7 +66,7 @@ char *CTalkMonster::m_szFriends[TLK_CFRIENDS] =
 Task_t	tlIdleResponse[] =
 {
 	{ TASK_SET_ACTIVITY,	(float)ACT_IDLE	},// Stop and listen
-	{ TASK_WAIT,			(float)0.5		},// Wait until sure it's me they are talking to
+	{ TASK_WAIT,			(float)5		},// Wait until sure it's me they are talking to
 	{ TASK_TLK_EYECONTACT,	(float)0		},// Wait until speaker is done
 	{ TASK_TLK_RESPOND,		(float)0		},// Wait and then say my response
 	{ TASK_TLK_IDEALYAW,	(float)0		},// look at who I'm talking to
@@ -882,6 +883,9 @@ void CTalkMonster :: Touch( CBaseEntity *pOther )
 		if ( m_afMemory & bits_MEMORY_PROVOKED )
 			return;
 
+		if ( pev->spawnflags & SF_TALKMONSTER_NO_FOLLOW )
+			return;
+
 		// Stay put during speech
 		if ( IsTalking() )
 			return;
@@ -904,8 +908,6 @@ void CTalkMonster :: Touch( CBaseEntity *pOther )
 //=========================================================
 void CTalkMonster :: IdleRespond( void )
 {
-	int pitch = GetVoicePitch();
-	
 	// play response
 	PlaySentence( m_szGrp[TLK_ANSWER], RANDOM_FLOAT(2.8, 3.2), VOL_NORM, ATTN_IDLE );
 }
@@ -1384,6 +1386,9 @@ void CTalkMonster::StopFollowing( BOOL clearSchedule )
 
 void CTalkMonster::StartFollowing( CBaseEntity *pLeader )
 {
+	if ( pev->spawnflags & SF_TALKMONSTER_NO_FOLLOW )
+		return;
+
 	if ( m_pCine )
 		m_pCine->CancelScript();
 
@@ -1402,7 +1407,7 @@ BOOL CTalkMonster::CanFollow( void )
 {
 	if ( m_MonsterState == MONSTERSTATE_SCRIPT )
 	{
-		if ( !m_pCine->CanInterrupt() )
+		if ( !m_pCine || !m_pCine->CanInterrupt() )
 			return FALSE;
 	}
 	
@@ -1422,7 +1427,7 @@ void CTalkMonster :: FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller,
 	if ( pCaller != NULL && pCaller->IsPlayer() )
 	{
 		// Pre-disaster followers can't be used
-		if ( pev->spawnflags & SF_MONSTER_PREDISASTER )
+		if ( pev->spawnflags & (SF_MONSTER_PREDISASTER | SF_TALKMONSTER_NO_FOLLOW) )
 		{
 			DeclineFollowing();
 		}
@@ -1443,6 +1448,14 @@ void CTalkMonster :: FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller,
 			StopFollowing( TRUE );
 		}
 	}
+}
+
+void RegisterTalkMonsterMethods()
+{
+	RegisterMethodPointer("026", &CTalkMonster::FollowerUse);
+	RegisterMethodPointer("243", &CTalkMonster::FollowerUse);
+	RegisterMethodPointer("253", &CTalkMonster::FollowerUse);
+	RegisterMethodPointer("345", &CTalkMonster::FollowerUse);
 }
 
 void CTalkMonster::KeyValue( KeyValueData *pkvd )
