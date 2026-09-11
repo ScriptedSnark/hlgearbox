@@ -27,6 +27,7 @@
 #define SF_SCRIPT_NOINTERRUPT		32
 #define SF_SCRIPT_OVERRIDESTATE		64
 #define SF_SCRIPT_NOSCRIPTMOVEMENT	128
+#define SF_SCRIPT_KEEPANIMATION		1024
 
 #define SCRIPT_BREAK_CONDITIONS		(bits_COND_LIGHT_DAMAGE|bits_COND_HEAVY_DAMAGE)
 
@@ -60,7 +61,7 @@ public:
 	static	TYPEDESCRIPTION m_SaveData[];
 
 	// void EXPORT CineSpawnThink( void );
-	void EXPORT CineThink( void );
+	void CineThink( void );
 	void Pain( void );
 	void Die( void );
 	void DelayStart( int state );
@@ -71,7 +72,7 @@ public:
 	void CancelScript( void );
 	virtual BOOL StartSequence( CBaseMonster *pTarget, int iszSeq, BOOL completeOnEmpty );
 	virtual BOOL FCanOverrideState ( void );
-	void SequenceDone ( CBaseMonster *pMonster );
+	virtual void SequenceDone ( CBaseMonster *pMonster );
 	virtual void FixScriptMonsterSchedule( CBaseMonster *pMonster );
 	BOOL	CanInterrupt( void );
 	void	AllowInterrupt( BOOL fAllow );
@@ -103,5 +104,20 @@ class CCineAI : public CCineMonster
 	virtual void FixScriptMonsterSchedule( CBaseMonster *pMonster );
 };
 
+class CAIEvent : public CCineAI
+{
+public:
+	void Spawn( void );
+	void KeyValue( KeyValueData *pkvd );
+	void SequenceDone( CBaseMonster *pMonster );
+
+	int m_iEventType;
+	float m_flAngleRange;
+	int m_iAnimCount;
+	int m_iAnimsPlayed;
+	int m_iProbability;
+	string_t m_iszUseTarget;
+	BYTE m_fActive;
+};
 
 #endif		//SCRIPTED_H
