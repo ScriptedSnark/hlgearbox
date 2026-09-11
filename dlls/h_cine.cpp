@@ -27,6 +27,7 @@
 #include	"cbase.h"
 #include	"monsters.h"
 #include	"decals.h"
+#include	"MethodPointerTable.h"
 
 
 class CLegacyCineMonster : public CBaseMonster
@@ -34,7 +35,7 @@ class CLegacyCineMonster : public CBaseMonster
 public:
 	void CineSpawn( char *szModel );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT CineThink( void );
+	void CineThink( void );
 	void Pain( void );
 	void Die( void );
 };
@@ -42,47 +43,47 @@ public:
 class CCineScientist : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine-scientist.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine-scientist.dol"); }
 };
 class CCine2Scientist : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine2-scientist.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine2-scientist.dol"); }
 };
 class CCinePanther : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine-panther.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine-panther.dol"); }
 };
 
 class CCineBarney : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine-barney.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine-barney.dol"); }
 };
 
 class CCine2HeavyWeapons : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine2_hvyweapons.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine2_hvyweapons.dol"); }
 };
 
 class CCine2Slave : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine2_slave.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine2_slave.dol"); }
 };
 
 class CCine3Scientist : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine3-scientist.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine3-scientist.dol"); }
 };
 
 class CCine3Barney : public CLegacyCineMonster
 {
 public:
-	void Spawn( void ) { CineSpawn("models/cine3-barney.mdl"); }
+	void Spawn( void ) { CineSpawn("models/cine3-barney.dol"); }
 };
 
 //
@@ -124,7 +125,7 @@ void CLegacyCineMonster :: CineSpawn( char *szModel )
 	// if no targetname, start now
 	if ( FStringNull(pev->targetname) )	
 	{
-		SetThink( CineThink );
+		SetThink( &CLegacyCineMonster::CineThink );
 		pev->nextthink += 1.0;
 	}
 }
@@ -136,7 +137,7 @@ void CLegacyCineMonster :: CineSpawn( char *szModel )
 void CLegacyCineMonster :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	pev->animtime = 0;	// reset the sequence
-	SetThink( CineThink );
+	SetThink( &CLegacyCineMonster::CineThink );
 	pev->nextthink = gpGlobals->time;
 }
 
@@ -145,7 +146,7 @@ void CLegacyCineMonster :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, U
 //
 void CLegacyCineMonster :: Die( void )
 {
-	SetThink( SUB_Remove );
+	SetThink( &CLegacyCineMonster::SUB_Remove );
 }
 
 //
@@ -186,8 +187,8 @@ class CCineBlood : public CBaseEntity
 {
 public:
 	void Spawn( void );
-	void EXPORT BloodStart ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT BloodGush ( void );
+	void BloodStart ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void BloodGush ( void );
 };
 
 LINK_ENTITY_TO_CLASS( cine_blood, CCineBlood );
@@ -228,14 +229,21 @@ void CCineBlood :: BloodGush ( void )
 
 void CCineBlood :: BloodStart ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetThink( BloodGush );
+	SetThink( &CCineBlood::BloodGush );
 	pev->nextthink = gpGlobals->time;// now!
 }
 
 void CCineBlood :: Spawn ( void )
 {
 	pev->solid = SOLID_NOT;
-	SetUse ( BloodStart );
+	SetUse ( &CCineBlood::BloodStart );
 	pev->health = 20;//hacked health to count iterations
+}
+
+void RegisterLegacyCineMethods()
+{
+	RegisterMethodPointer("136", &CLegacyCineMonster::CineThink);
+	RegisterMethodPointer("137", &CCineBlood::BloodGush);
+	RegisterMethodPointer("139", &CCineBlood::BloodStart);
 }
 
