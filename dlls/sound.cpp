@@ -23,6 +23,7 @@
 #include "player.h"
 #include "talkmonster.h"
 #include "gamerules.h"
+#include "MethodPointerTable.h"
 
 
 static char *memfgets( byte *pMemFile, int fileSize, int &filePos, char *pBuffer, int bufferSize );
@@ -120,8 +121,8 @@ public:
 	void KeyValue( KeyValueData* pkvd);
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT RampThink( void );
+	void ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void RampThink( void );
 	void InitModulationParms(void);
 
 	virtual int		Save( CSave &save );
@@ -193,7 +194,7 @@ void CAmbientGeneric :: Spawn( void )
 	{
 		ALERT( at_error, "EMPTY AMBIENT AT: %f, %f, %f\n", pev->origin.x, pev->origin.y, pev->origin.z );
 		pev->nextthink = gpGlobals->time + 0.1;
-		SetThink( SUB_Remove );
+		SetThink( &CAmbientGeneric::SUB_Remove );
 		return;
 	}
     pev->solid		= SOLID_NOT;
@@ -203,12 +204,12 @@ void CAmbientGeneric :: Spawn( void )
 	// of ambient sound's pitch or volume. Don't
 	// start thinking yet.
 
-	SetThink(RampThink);
+	SetThink(&CAmbientGeneric::RampThink);
 	pev->nextthink = 0;
 
 	// allow on/off switching via 'use' function.
 
-	SetUse ( ToggleUse );
+	SetUse ( &CAmbientGeneric::ToggleUse );
 	
 	m_fActive = FALSE;
 
@@ -1008,6 +1009,11 @@ int fSentencesInit = FALSE;
 char gszallsentencenames[CVOXFILESENTENCEMAX][CBSENTENCENAME_MAX];
 int gcallsentences = 0;
 
+void SENTENCEG_Reset( void )
+{
+	fSentencesInit = FALSE;
+}
+
 // randomize list of sentence name indices
 
 void USENTENCEG_InitLRU(unsigned char *plru, int count)
@@ -1045,7 +1051,7 @@ int USENTENCEG_PickSequential(int isentenceg, char *szfound, int ipick, int fres
 {
 	char *szgroupname;
 	unsigned char count;
-	char sznum[8];
+	char sznum[16];
 	
 	if (!fSentencesInit)
 		return -1;
@@ -1064,7 +1070,7 @@ int USENTENCEG_PickSequential(int isentenceg, char *szfound, int ipick, int fres
 
 	strcpy(szfound, "!");
 	strcat(szfound, szgroupname);
-	itoa(ipick, sznum, 10);
+	sprintf(sznum, "%d", ipick);
 	strcat(szfound, sznum);
 	
 	if (ipick >= count)
@@ -1095,7 +1101,7 @@ int USENTENCEG_Pick(int isentenceg, char *szfound)
 	unsigned char *plru;
 	unsigned char i;
 	unsigned char count;
-	char sznum[8];
+	char sznum[16];
 	unsigned char ipick;
 	int ffound = FALSE;
 	
@@ -1126,7 +1132,7 @@ int USENTENCEG_Pick(int isentenceg, char *szfound)
 		{
 			strcpy(szfound, "!");
 			strcat(szfound, szgroupname);
-			itoa(ipick, sznum, 10);
+			sprintf(sznum, "%d", ipick);
 			strcat(szfound, sznum);
 			return ipick;
 		}
@@ -1240,7 +1246,7 @@ int SENTENCEG_PlaySequentialSz(edict_t *entity, const char *szgroupname,
 void SENTENCEG_Stop(edict_t *entity, int isentenceg, int ipick)
 {
 	char buffer[64];
-	char sznum[8];
+	char sznum[16];
 	
 	if (!fSentencesInit)
 		return;
@@ -1250,7 +1256,7 @@ void SENTENCEG_Stop(edict_t *entity, int isentenceg, int ipick)
 	
 	strcpy(buffer, "!");
 	strcat(buffer, rgsentenceg[isentenceg].szgroupname);
-	itoa(ipick, sznum, 10);
+	sprintf(sznum, "%d", ipick);
 	strcat(buffer, sznum);
 
 	STOP_SOUND(entity, CHAN_VOICE, buffer);
@@ -1385,7 +1391,7 @@ void SENTENCEG_Init()
 
 int SENTENCEG_Lookup(const char *sample, char *sentencenum)
 {
-	char sznum[8];
+	char sznum[16];
 
 //#ifdef GERMANY
 //	return -1; // no constructed sentences in international versions
@@ -1395,12 +1401,12 @@ int SENTENCEG_Lookup(const char *sample, char *sentencenum)
 	// this is a sentence name; lookup sentence number
 	// and give to engine as string.
 	for (i = 0; i < gcallsentences; i++)
-		if (!stricmp(gszallsentencenames[i], sample+1))
+		if (!strcasecmp(gszallsentencenames[i], sample+1))
 		{
 			if (sentencenum)
 			{
 				strcpy(sentencenum, "!");
-				itoa(i, sznum, 10);
+				sprintf(sznum, "%d", i);
 				strcat(sentencenum, sznum);
 			}
 			return i;
@@ -1409,9 +1415,14 @@ int SENTENCEG_Lookup(const char *sample, char *sentencenum)
 	return -1;
 }
 
+extern BOOL EmitISlaveVoice( edict_t *pEntity, int channel, const char *sample, float volume, float attenuation, int flags, int pitch );
+
 void EMIT_SOUND_DYN(edict_t *entity, int channel, const char *sample, float volume, float attenuation,
 						   int flags, int pitch)
 {
+	if ( EmitISlaveVoice( entity, channel, sample, volume, attenuation, flags, pitch ) )
+		return;
+
 	if (sample && *sample == '!')
 	{
 		char name[32];
@@ -1541,7 +1552,8 @@ void TEXTURETYPE_Init()
 	char buffer[512];
 	int i, j;
 	byte *pMemFile;
-	int fileSize, filePos;
+	int fileSize;
+	int filePos = 0;
 
 	if (fTextureTypeInit)
 		return;
@@ -1612,7 +1624,7 @@ char TEXTURETYPE_Find(char *name)
 
 	for (int i = 0; i < gcTextures; i++)
 	{
-		if (!_strnicmp(name, &(grgszTextureName[i][0]), CBTEXTURENAMEMAX-1))
+		if (!strncasecmp(name, &(grgszTextureName[i][0]), CBTEXTURENAMEMAX-1))
 			return (grgchTextureType[i]);
 	}
 
@@ -1797,8 +1809,8 @@ public:
 	void KeyValue( KeyValueData* pkvd);
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT SpeakerThink( void );
+	void ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void SpeakerThink( void );
 	
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -1828,19 +1840,19 @@ void CSpeaker :: Spawn( void )
 	{
 		ALERT( at_error, "SPEAKER with no Level/Sentence! at: %f, %f, %f\n", pev->origin.x, pev->origin.y, pev->origin.z );
 		pev->nextthink = gpGlobals->time + 0.1;
-		SetThink( SUB_Remove );
+		SetThink( &CSpeaker::SUB_Remove );
 		return;
 	}
     pev->solid		= SOLID_NOT;
     pev->movetype	= MOVETYPE_NONE;
 
 	
-	SetThink(SpeakerThink);
+	SetThink(&CSpeaker::SpeakerThink);
 	pev->nextthink = 0.0;
 
 	// allow on/off switching via 'use' function.
 
-	SetUse ( ToggleUse );
+	SetUse ( &CSpeaker::ToggleUse );
 
 	Precache( );
 }
@@ -1979,4 +1991,12 @@ void CSpeaker :: KeyValue( KeyValueData *pkvd )
 	}
 	else
 		CBaseEntity::KeyValue( pkvd );
+}
+
+void RegisterSoundMethods()
+{
+	RegisterMethodPointer("264", &CAmbientGeneric::RampThink);
+	RegisterMethodPointer("265", &CSpeaker::SpeakerThink);
+	RegisterMethodPointer("266", &CAmbientGeneric::ToggleUse);
+	RegisterMethodPointer("267", &CSpeaker::ToggleUse);
 }
