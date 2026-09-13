@@ -22,6 +22,7 @@
 #include "cbase.h"
 #include "monsters.h"
 #include "saverestore.h"
+#include "MethodPointerTable.h"
 
 // Monstermaker spawnflags
 #define	SF_MONSTERMAKER_START_ON	1 // start active ( if has targetname )
@@ -37,9 +38,9 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	void KeyValue( KeyValueData* pkvd);
-	void EXPORT ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT CyclicUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT MakerThink ( void );
+	void ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void CyclicUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void MakerThink ( void );
 	void DeathNotice ( entvars_t *pevChild );// monster maker children use this to tell the monster maker that they have died.
 	void MakeMonster( void );
 
@@ -49,6 +50,7 @@ public:
 	static	TYPEDESCRIPTION m_SaveData[];
 	
 	string_t m_iszMonsterClassname;// classname of the monster(s) that will be created.
+	string_t m_iszMakerTarget;
 	
 	int	 m_cNumMonsters;// max number of monsters this ent can create
 
@@ -60,9 +62,17 @@ public:
 
 	BOOL m_fActive;
 	BOOL m_fFadeChildren;// should we make the children fadeout?
+	int m_iMonsterSpawnFlags;
 };
 
 LINK_ENTITY_TO_CLASS( monstermaker, CMonsterMaker );
+
+void RegisterMonsterMakerMethods()
+{
+	RegisterMethodPointer("184", &CMonsterMaker::MakerThink);
+	RegisterMethodPointer("186", &CMonsterMaker::CyclicUse);
+	RegisterMethodPointer("187", &CMonsterMaker::ToggleUse);
+}
 
 TYPEDESCRIPTION	CMonsterMaker::m_SaveData[] = 
 {
@@ -73,6 +83,8 @@ TYPEDESCRIPTION	CMonsterMaker::m_SaveData[] =
 	DEFINE_FIELD( CMonsterMaker, m_iMaxLiveChildren, FIELD_INTEGER ),
 	DEFINE_FIELD( CMonsterMaker, m_fActive, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CMonsterMaker, m_fFadeChildren, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CMonsterMaker, m_iszMakerTarget, FIELD_STRING ),
+	DEFINE_FIELD( CMonsterMaker, m_iMonsterSpawnFlags, FIELD_INTEGER ),
 };
 
 
@@ -96,6 +108,16 @@ void CMonsterMaker :: KeyValue( KeyValueData *pkvd )
 		m_iszMonsterClassname = ALLOC_STRING( pkvd->szValue );
 		pkvd->fHandled = TRUE;
 	}
+	else if ( FStrEq(pkvd->szKeyName, "makertarget") )
+	{
+		m_iszMakerTarget = ALLOC_STRING( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else if ( FStrEq(pkvd->szKeyName, "monsterspawnflags") )
+	{
+		m_iMonsterSpawnFlags = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
 	else
 		CBaseMonster::KeyValue( pkvd );
 }
@@ -111,29 +133,29 @@ void CMonsterMaker :: Spawn( )
 	{
 		if ( pev->spawnflags & SF_MONSTERMAKER_CYCLIC )
 		{
-			SetUse ( CyclicUse );// drop one monster each time we fire
+			SetUse ( &CMonsterMaker::CyclicUse );// drop one monster each time we fire
 		}
 		else
 		{
-			SetUse ( ToggleUse );// so can be turned on/off
+			SetUse ( &CMonsterMaker::ToggleUse );// so can be turned on/off
 		}
 
 		if ( FBitSet ( pev->spawnflags, SF_MONSTERMAKER_START_ON ) )
 		{// start making monsters as soon as monstermaker spawns
 			m_fActive = TRUE;
-			SetThink ( MakerThink );
+			SetThink ( &CMonsterMaker::MakerThink );
 		}
 		else
 		{// wait to be activated.
 			m_fActive = FALSE;
-			SetThink ( SUB_DoNothing );
+			SetThink ( &CMonsterMaker::SUB_DoNothing );
 		}
 	}
 	else
 	{// no targetname, just start.
 			pev->nextthink = gpGlobals->time + m_flDelay;
 			m_fActive = TRUE;
-			SetThink ( MakerThink );
+			SetThink ( &CMonsterMaker::MakerThink );
 	}
 
 	if ( m_cNumMonsters == 1 )
@@ -168,18 +190,28 @@ void CMonsterMaker::MakeMonster( void )
 		return;
 	}
 
+	entvars_t *pevSpawn = pev;
+	if ( !FStringNull( m_iszMakerTarget ) )
+	{
+		edict_t *pentTarget = FIND_ENTITY_BY_TARGETNAME( NULL, STRING( m_iszMakerTarget ) );
+		if ( !FNullEnt( pentTarget ) )
+			pevSpawn = VARS( pentTarget );
+	}
+	Vector vecSpawnOrigin = pevSpawn->origin;
+	Vector vecSpawnAngles = pevSpawn->angles;
+
 	if ( !m_flGround )
 	{
 		// set altitude. Now that I'm activated, any breakables, etc should be out from under me. 
 		TraceResult tr;
 
-		UTIL_TraceLine ( pev->origin, pev->origin - Vector ( 0, 0, 2048 ), ignore_monsters, ENT(pev), &tr );
+		UTIL_TraceLine ( vecSpawnOrigin, vecSpawnOrigin - Vector ( 0, 0, 2048 ), ignore_monsters, ENT(pev), &tr );
 		m_flGround = tr.vecEndPos.z;
 	}
 
-	Vector mins = pev->origin - Vector( 34, 34, 0 );
-	Vector maxs = pev->origin + Vector( 34, 34, 0 );
-	maxs.z = pev->origin.z;
+	Vector mins = vecSpawnOrigin - Vector( 34, 34, 0 );
+	Vector maxs = vecSpawnOrigin + Vector( 34, 34, 0 );
+	maxs.z = vecSpawnOrigin.z;
 	mins.z = m_flGround;
 
 	CBaseEntity *pList[2];
@@ -206,9 +238,9 @@ void CMonsterMaker::MakeMonster( void )
 	}
 
 	pevCreate = VARS( pent );
-	pevCreate->origin = pev->origin;
-	pevCreate->angles = pev->angles;
-	SetBits( pevCreate->spawnflags, SF_MONSTER_FALL_TO_GROUND );
+	pevCreate->origin = vecSpawnOrigin;
+	pevCreate->angles = vecSpawnAngles;
+	pevCreate->spawnflags = m_iMonsterSpawnFlags | SF_MONSTER_FALL_TO_GROUND;
 
 	// Children hit monsterclip brushes
 	if ( pev->spawnflags & SF_MONSTERMAKER_MONSTERCLIP )
@@ -259,7 +291,7 @@ void CMonsterMaker :: ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller,
 	else
 	{
 		m_fActive = TRUE;
-		SetThink ( MakerThink );
+		SetThink ( &CMonsterMaker::MakerThink );
 	}
 
 	pev->nextthink = gpGlobals->time;
