@@ -86,7 +86,7 @@ LINK_ENTITY_TO_CLASS( cycler_prdroid, CCyclerProbe );
 void CCyclerProbe :: Spawn( void )
 {
 	pev->origin = pev->origin + Vector ( 0, 0, 16 );
-	GenericCyclerSpawn( "models/prdroid.mdl", Vector(-16,-16,-16), Vector(16,16,16));
+	GenericCyclerSpawn( "models/prdroid.dol", Vector(-16,-16,-16), Vector(16,16,16));
 }
 
 
@@ -334,7 +334,7 @@ void CWeaponCycler::Spawn( )
 
 	UTIL_SetOrigin( pev, pev->origin );
 	UTIL_SetSize(pev, Vector(-16, -16, 0), Vector(16, 16, 16));
-	SetTouch( DefaultTouch );
+	SetTouch( &CWeaponCycler::DefaultTouch );
 }
 
 
