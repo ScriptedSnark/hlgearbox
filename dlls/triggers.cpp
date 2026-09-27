@@ -27,6 +27,10 @@
 #include "saverestore.h"
 #include "trains.h"			// trigger_camera has train functionality
 #include "gamerules.h"
+#include "game.h"
+#include "host.h"
+#include "shake.h"
+#include "MethodPointerTable.h"
 
 #define	SF_TRIGGER_PUSH_START_OFF	2//spawnflag that makes trigger_push spawn turned OFF
 #define SF_TRIGGER_HURT_TARGETONCE	1// Only fire hurt target once
@@ -34,6 +38,11 @@
 #define	SF_TRIGGER_HURT_NO_CLIENTS	8//spawnflag that makes trigger_push spawn turned OFF
 #define SF_TRIGGER_HURT_CLIENTONLYFIRE	16// trigger hurt will only fire its target if it is hurting a client
 #define SF_TRIGGER_HURT_CLIENTONLYTOUCH 32// only clients may touch this trigger.
+#define SF_TRIGGER_REQUIRE_PLAYERS	0x0100
+#define SF_TRIGGER_EXCLUSIVE_PLAYER	0x0200
+#define SF_TRIGGER_RANDOM_FIREONCE	0x0001
+#define SF_TRIGGER_RANDOM_UNIQUE	0x0002
+#define SF_TRIGGER_RANDOM_SEQUENCE	0x0004
 
 extern DLL_GLOBAL BOOL		g_fGameOver;
 
@@ -45,7 +54,7 @@ class CFrictionModifier : public CBaseEntity
 public:
 	void		Spawn( void );
 	void		KeyValue( KeyValueData *pkvd );
-	void EXPORT	ChangeFriction( CBaseEntity *pOther );
+	void ChangeFriction( CBaseEntity *pOther );
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
 
@@ -73,7 +82,7 @@ void CFrictionModifier :: Spawn( void )
 	pev->solid = SOLID_TRIGGER;
 	SET_MODEL(ENT(pev), STRING(pev->model));    // set size and link into world
 	pev->movetype = MOVETYPE_NONE;
-	SetTouch( ChangeFriction );
+	SetTouch( &CFrictionModifier::ChangeFriction );
 }
 
 
@@ -265,11 +274,11 @@ class CMultiManager : public CBaseToggle
 public:
 	void KeyValue( KeyValueData *pkvd );
 	void Spawn ( void );
-	void EXPORT ManagerThink ( void );
-	void EXPORT ManagerUse   ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void ManagerThink ( void );
+	void ManagerUse   ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 #if _DEBUG
-	void EXPORT ManagerReport( void );
+	void ManagerReport( void );
 #endif
 
 	BOOL		HasTarget( string_t targetname );
@@ -286,8 +295,10 @@ public:
 	float	m_startTime;// Time we started firing
 	int		m_iTargetName	[ MAX_MULTI_TARGETS ];// list if indexes into global string array
 	float	m_flTargetDelay [ MAX_MULTI_TARGETS ];// delay (in seconds) from time of manager fire to target fire
-private:
+protected:
 	inline BOOL IsClone( void ) { return (pev->spawnflags & SF_MULTIMAN_CLONE) ? TRUE : FALSE; }
+
+private:
 	inline BOOL ShouldClone( void ) 
 	{ 
 		if ( IsClone() )
@@ -296,7 +307,8 @@ private:
 		return (pev->spawnflags & SF_MULTIMAN_THREAD) ? TRUE : FALSE; 
 	}
 
-	CMultiManager *Clone( void );
+	virtual void ManagerThinkInternal( void );
+	virtual CMultiManager *Clone( void );
 };
 LINK_ENTITY_TO_CLASS( multi_manager, CMultiManager );
 
@@ -344,8 +356,8 @@ void CMultiManager :: KeyValue( KeyValueData *pkvd )
 void CMultiManager :: Spawn( void )
 {
 	pev->solid = SOLID_NOT;
-	SetUse ( ManagerUse );
-	SetThink ( ManagerThink);
+	SetUse ( &CMultiManager::ManagerUse );
+	SetThink ( &CMultiManager::ManagerThink);
 
 	// Sort targets
 	// Quick and dirty bubble sort
@@ -382,9 +394,14 @@ BOOL CMultiManager::HasTarget( string_t targetname )
 }
 
 
+void CMultiManager :: ManagerThink ( void )
+{
+	ManagerThinkInternal();
+}
+
 // Designers were using this to fire targets that may or may not exist -- 
 // so I changed it to use the standard target fire code, made it a little simpler.
-void CMultiManager :: ManagerThink ( void )
+void CMultiManager :: ManagerThinkInternal( void )
 {
 	float	time;
 
@@ -403,7 +420,7 @@ void CMultiManager :: ManagerThink ( void )
 			UTIL_Remove( this );
 			return;
 		}
-		SetUse ( ManagerUse );// allow manager re-use 
+		SetUse ( &CMultiManager::ManagerUse );// allow manager re-use
 	}
 	else
 		pev->nextthink = m_startTime + m_flTargetDelay[ m_index ];
@@ -444,8 +461,63 @@ void CMultiManager :: ManagerUse ( CBaseEntity *pActivator, CBaseEntity *pCaller
 
 	SetUse( NULL );// disable use until all targets have fired
 
-	SetThink ( ManagerThink );
+	SetThink ( &CMultiManager::ManagerThink );
 	pev->nextthink = gpGlobals->time;
+}
+
+class CMultiKillManager : public CMultiManager
+{
+private:
+	void ManagerThinkInternal( void );
+	CMultiManager *Clone( void );
+	void KillTargets( const char *pszTargetName );
+};
+
+LINK_ENTITY_TO_CLASS( multi_kill_manager, CMultiKillManager );
+
+void CMultiKillManager::ManagerThinkInternal( void )
+{
+	float time = gpGlobals->time - m_startTime;
+	while ( m_index < m_cTargets && m_flTargetDelay[m_index] <= time )
+	{
+		KillTargets( STRING(m_iTargetName[m_index]) );
+		m_index++;
+	}
+
+	if ( m_index >= m_cTargets )
+	{
+		SetThink( NULL );
+		if ( IsClone() )
+			UTIL_Remove( this );
+		else
+			SetUse( &CMultiManager::ManagerUse );
+	}
+	else
+		pev->nextthink = m_startTime + m_flTargetDelay[m_index];
+}
+
+CMultiManager *CMultiKillManager::Clone( void )
+{
+	CMultiKillManager *pMulti = GetClassPtr( (CMultiKillManager *)NULL );
+
+	edict_t *pEdict = pMulti->pev->pContainingEntity;
+	memcpy( pMulti->pev, pev, sizeof(*pev) );
+	pMulti->pev->pContainingEntity = pEdict;
+
+	pMulti->pev->spawnflags |= SF_MULTIMAN_CLONE;
+
+	pMulti->m_cTargets = m_cTargets;
+	memcpy( pMulti->m_iTargetName, m_iTargetName, sizeof(m_iTargetName) );
+	memcpy( pMulti->m_flTargetDelay, m_flTargetDelay, sizeof(m_flTargetDelay) );
+
+	return pMulti;
+}
+
+void CMultiKillManager::KillTargets( const char *pszTargetName )
+{
+	CBaseEntity *pTarget = NULL;
+	while ( (pTarget = UTIL_FindEntityByTargetname( pTarget, pszTargetName )) != NULL )
+		UTIL_Remove( pTarget );
 }
 
 #if _DEBUG
@@ -476,6 +548,7 @@ void CMultiManager :: ManagerReport ( void )
 #define SF_RENDER_MASKAMT	(1<<1)
 #define SF_RENDER_MASKMODE	(1<<2)
 #define SF_RENDER_MASKCOLOR	(1<<3)
+#define SF_RENDER_NETNAME	0x10000
 
 class CRenderFxManager : public CBaseEntity
 {
@@ -494,16 +567,23 @@ void CRenderFxManager :: Spawn ( void )
 
 void CRenderFxManager :: Use ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	if (!FStringNull(pev->target))
+	BOOL fByNetname = FBitSet( pev->spawnflags, SF_RENDER_NETNAME );
+	string_t iszTarget = fByNetname ? pev->netname : pev->target;
+	const char *pszKey = fByNetname ? "netname" : "targetname";
+
+	if ( !FStringNull( iszTarget ) )
 	{
 		edict_t* pentTarget	= NULL;
 		while ( 1 )
 		{
-			pentTarget = FIND_ENTITY_BY_TARGETNAME(pentTarget, STRING(pev->target));
+			pentTarget = FIND_ENTITY_BY_STRING( pentTarget, pszKey, STRING(iszTarget) );
 			if (FNullEnt(pentTarget))
 				break;
 
 			entvars_t *pevTarget = VARS( pentTarget );
+			if ( fByNetname && !strncmp( "env_render", STRING(pevTarget->classname), 10 ) )
+				continue;
+
 			if ( !FBitSet( pev->spawnflags, SF_RENDER_MASKFX ) )
 				pevTarget->renderfx = pev->renderfx;
 			if ( !FBitSet( pev->spawnflags, SF_RENDER_MASKAMT ) )
@@ -521,18 +601,22 @@ void CRenderFxManager :: Use ( CBaseEntity *pActivator, CBaseEntity *pCaller, US
 class CBaseTrigger : public CBaseToggle
 {
 public:
-	void EXPORT TeleportTouch ( CBaseEntity *pOther );
+	void TeleportTouch ( CBaseEntity *pOther );
 	void KeyValue( KeyValueData *pkvd );
-	void EXPORT MultiTouch( CBaseEntity *pOther );
-	void EXPORT HurtTouch ( CBaseEntity *pOther );
-	void EXPORT CDAudioTouch ( CBaseEntity *pOther );
+	void MultiTouch( CBaseEntity *pOther );
+	void HurtTouch ( CBaseEntity *pOther );
+	void CDAudioTouch ( CBaseEntity *pOther );
 	void ActivateMultiTrigger( CBaseEntity *pActivator );
-	void EXPORT MultiWaitOver( void );
-	void EXPORT CounterUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void MultiWaitOver( void );
+	void CounterUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void SetTriggerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void InitTrigger( void );
 
 	virtual int	ObjectCaps( void ) { return CBaseToggle :: ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+
+private:
+	int m_nPlayerIdx;
 };
 
 LINK_ENTITY_TO_CLASS( trigger, CBaseTrigger );
@@ -577,6 +661,11 @@ void CBaseTrigger :: KeyValue( KeyValueData *pkvd )
 		m_bitsDamageInflict = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
+	else if ( FStrEq(pkvd->szKeyName, "player_index") )
+	{
+		m_nPlayerIdx = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
 	else
 		CBaseToggle::KeyValue( pkvd );
 }
@@ -585,10 +674,18 @@ class CTriggerHurt : public CBaseTrigger
 {
 public:
 	void Spawn( void );
-	void EXPORT RadiationThink( void );
+	void RadiationThink( void );
 };
 
 LINK_ENTITY_TO_CLASS( trigger_hurt, CTriggerHurt );
+
+class CTriggerNewHurt : public CTriggerHurt
+{
+public:
+	void Spawn( void );
+};
+
+LINK_ENTITY_TO_CLASS( trigger_new_hurt, CTriggerNewHurt );
 
 //
 // trigger_monsterjump
@@ -618,7 +715,7 @@ void CTriggerMonsterJump :: Spawn ( void )
 	{// if targetted, spawn turned off
 		pev->solid = SOLID_NOT;
 		UTIL_SetOrigin( pev, pev->origin ); // Unlink from trigger list
-		SetUse( ToggleUse );
+		SetUse( &CTriggerMonsterJump::ToggleUse );
 	}
 }
 
@@ -808,11 +905,11 @@ void CTargetCDAudio::Play( void )
 void CTriggerHurt :: Spawn( void )
 {
 	InitTrigger();
-	SetTouch ( HurtTouch );
+	SetTouch ( &CTriggerHurt::HurtTouch );
 
 	if ( !FStringNull ( pev->targetname ) )
 	{
-		SetUse ( ToggleUse );
+		SetUse ( &CTriggerHurt::ToggleUse );
 	}
 	else
 	{
@@ -821,14 +918,21 @@ void CTriggerHurt :: Spawn( void )
 
 	if (m_bitsDamageInflict & DMG_RADIATION)
 	{
-		SetThink ( RadiationThink );
-		pev->nextthink = gpGlobals->time + RANDOM_FLOAT(0.0, 0.5); 
+		SetThink ( &CTriggerHurt::RadiationThink );
+		pev->nextthink = gpGlobals->time + RANDOM_FLOAT(0.0, 0.5);
 	}
 
 	if ( FBitSet (pev->spawnflags, SF_TRIGGER_HURT_START_OFF) )// if flagged to Start Turned Off, make trigger nonsolid.
 		pev->solid = SOLID_NOT;
 
 	UTIL_SetOrigin( pev, pev->origin );		// Link into the list
+}
+
+void CTriggerNewHurt::Spawn( void )
+{
+	CTriggerHurt::Spawn();
+	if ( !FStringNull(pev->targetname) )
+		SetUse( &CTriggerNewHurt::SetTriggerUse );
 }
 
 // trigger hurt that causes radiation will do a radius
@@ -856,7 +960,7 @@ void CTriggerHurt :: RadiationThink( void )
 	view_ofs = pev->view_ofs;
 
 	pev->origin = (pev->absmin + pev->absmax) * 0.5;
-	pev->view_ofs = pev->view_ofs * 0.0;
+	pev->view_ofs = g_vecZero;
 
 	pentPlayer = FIND_CLIENT_IN_PVS(edict());
 
@@ -907,6 +1011,23 @@ void CBaseTrigger :: ToggleUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 	{// turn the trigger off
 		pev->solid = SOLID_NOT;
 	}
+	UTIL_SetOrigin( pev, pev->origin );
+}
+
+void CBaseTrigger::SetTriggerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( useType == USE_ON || useType == USE_SET )
+		pev->solid = SOLID_TRIGGER;
+	else if ( useType == USE_OFF )
+		pev->solid = SOLID_NOT;
+	else if ( pev->solid == SOLID_NOT )
+	{
+		pev->solid = SOLID_TRIGGER;
+		gpGlobals->force_retouch++;
+	}
+	else
+		pev->solid = SOLID_NOT;
+
 	UTIL_SetOrigin( pev, pev->origin );
 }
 
@@ -1080,7 +1201,7 @@ void CTriggerMultiple :: Spawn( void )
 //		}
 //	else
 		{
-			SetTouch( MultiTouch );
+			SetTouch( &CTriggerMultiple::MultiTouch );
 		}
 	}
 
@@ -1115,6 +1236,34 @@ void CTriggerOnce::Spawn( void )
 
 void CBaseTrigger :: MultiTouch( CBaseEntity *pOther )
 {
+	if ( pev->spawnflags & SF_TRIGGER_EXCLUSIVE_PLAYER )
+	{
+		CBaseEntity *pPlayers[2];
+		if ( pOther->IsPlayer() &&
+			 UTIL_EntitiesInBox( pPlayers, ARRAYSIZE(pPlayers), pev->mins, pev->maxs, FL_CLIENT ) < ARRAYSIZE(pPlayers) &&
+			 UTIL_FindPlayerByTeamNumber( m_nPlayerIdx ) == pOther )
+			ActivateMultiTrigger( pOther );
+		return;
+	}
+
+	if ( pev->spawnflags & SF_TRIGGER_REQUIRE_PLAYERS )
+	{
+		if ( !pOther->IsPlayer() )
+			return;
+		if ( m_nPlayerIdx )
+		{
+			if ( UTIL_FindPlayerByTeamNumber( m_nPlayerIdx ) == pOther )
+				ActivateMultiTrigger( pOther );
+		}
+		else
+		{
+			CBaseEntity *pPlayers[2];
+			if ( UTIL_EntitiesInBox( pPlayers, ARRAYSIZE(pPlayers), pev->mins, pev->maxs, FL_CLIENT ) == ARRAYSIZE(pPlayers) )
+				ActivateMultiTrigger( pOther );
+		}
+		return;
+	}
+
 	entvars_t	*pevToucher;
 
 	pevToucher = pOther->pev;
@@ -1150,8 +1299,13 @@ void CBaseTrigger :: ActivateMultiTrigger( CBaseEntity *pActivator )
 	if (pev->nextthink > gpGlobals->time)
 		return;         // still waiting for reset time
 
-	if (!UTIL_IsMasterTriggered(m_sMaster,pActivator))
-		return;
+	if ( pActivator )
+	{
+		if ( !UTIL_IsMasterTriggered(m_sMaster, pActivator) )
+			return;
+	}
+	else
+		ALERT( at_warning, "Activate Multi Trigger activator is NULL!" );
 
 	if (FClassnameIs(pev, "trigger_secret"))
 	{
@@ -1166,10 +1320,13 @@ void CBaseTrigger :: ActivateMultiTrigger( CBaseEntity *pActivator )
 // don't trigger again until reset
 // pev->takedamage = DAMAGE_NO;
 
-	m_hActivator = pActivator;
-	SUB_UseTargets( m_hActivator, USE_TOGGLE, 0 );
+	if ( pActivator )
+	{
+		m_hActivator = pActivator;
+		SUB_UseTargets( m_hActivator, USE_TOGGLE, 0 );
+	}
 
-	if ( pev->message && pActivator->IsPlayer() )
+	if ( pev->message && pActivator && pActivator->IsPlayer() )
 	{
 		UTIL_ShowMessage( STRING(pev->message), pActivator );
 //		CLIENT_PRINTF( ENT( pActivator->pev ), print_center, STRING(pev->message) );
@@ -1177,7 +1334,7 @@ void CBaseTrigger :: ActivateMultiTrigger( CBaseEntity *pActivator )
 
 	if (m_flWait > 0)
 	{
-		SetThink( MultiWaitOver );
+		SetThink( &CBaseTrigger::MultiWaitOver );
 		pev->nextthink = gpGlobals->time + m_flWait;
 	}
 	else
@@ -1186,7 +1343,7 @@ void CBaseTrigger :: ActivateMultiTrigger( CBaseEntity *pActivator )
 		// called while C code is looping through area links...
 		SetTouch( NULL );
 		pev->nextthink = gpGlobals->time + 0.1;
-		SetThink(  SUB_Remove );
+		SetThink(  &CBaseTrigger::SUB_Remove );
 	}
 }
 
@@ -1217,9 +1374,12 @@ void CBaseTrigger::CounterUse( CBaseEntity *pActivator, CBaseEntity *pCaller, US
 	if (m_cTriggersLeft < 0)
 		return;
 	
-	BOOL fTellActivator =
-		(FClassnameIs(m_hActivator->pev, "player") &&
-		!FBitSet(pev->spawnflags, SPAWNFLAG_NOMESSAGE));
+	BOOL fTellActivator = FALSE;
+	if ( pActivator )
+		fTellActivator = FClassnameIs(m_hActivator->pev, "player") &&
+			!FBitSet(pev->spawnflags, SPAWNFLAG_NOMESSAGE);
+	else
+		ALERT( at_warning, "Activator for Trigger Counter is NULL!" );
 	if (m_cTriggersLeft != 0)
 	{
 		if (fTellActivator)
@@ -1265,7 +1425,7 @@ void CTriggerCounter :: Spawn( void )
 
 	if (m_cTriggersLeft == 0)
 		m_cTriggersLeft = 2;
-	SetUse( CounterUse );
+	SetUse( &CTriggerCounter::CounterUse );
 }
 
 // ====================== TRIGGER_CHANGELEVEL ================================
@@ -1322,15 +1482,16 @@ void CFireAndDie::Think( void )
 
 
 #define SF_CHANGELEVEL_USEONLY		0x0002
+#define SF_CHANGELEVEL_NO_LANDMARK	0x0004
 class CChangeLevel : public CBaseTrigger
 {
 public:
 	void Spawn( void );
 	void KeyValue( KeyValueData *pkvd );
-	void EXPORT UseChangeLevel ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT TriggerChangeLevel( void );
-	void EXPORT ExecuteChangeLevel( void );
-	void EXPORT TouchChangeLevel( CBaseEntity *pOther );
+	void UseChangeLevel ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void TriggerChangeLevel( void );
+	void ExecuteChangeLevel( void );
+	void TouchChangeLevel( CBaseEntity *pOther );
 	void ChangeLevelNow( CBaseEntity *pActivator );
 
 	static edict_t *FindLandmark( const char *pLandmarkName );
@@ -1410,11 +1571,11 @@ void CChangeLevel :: Spawn( void )
 
 	if (!FStringNull ( pev->targetname ) )
 	{
-		SetUse ( UseChangeLevel );
+		SetUse ( &CChangeLevel::UseChangeLevel );
 	}
 	InitTrigger();
 	if ( !(pev->spawnflags & SF_CHANGELEVEL_USEONLY) )
-		SetTouch( TouchChangeLevel );
+		SetTouch( &CChangeLevel::TouchChangeLevel );
 //	ALERT( at_console, "TRANSITION: %s (%s)\n", m_szMapName, m_szLandmarkName );
 }
 
@@ -1464,9 +1625,6 @@ void CChangeLevel :: UseChangeLevel ( CBaseEntity *pActivator, CBaseEntity *pCal
 
 void CChangeLevel :: ChangeLevelNow( CBaseEntity *pActivator )
 {
-	edict_t	*pentLandmark;
-	LEVELLIST	levels[16];
-
 	ASSERT(!FStrEq(m_szMapName, ""));
 
 	// Don't work in deathmatch
@@ -1479,26 +1637,30 @@ void CChangeLevel :: ChangeLevelNow( CBaseEntity *pActivator )
 
 	pev->dmgtime = gpGlobals->time;
 
-
-	CBaseEntity *pPlayer = CBaseEntity::Instance( g_engfuncs.pfnPEntityOfEntIndex( 1 ) );
-	if ( !InTransitionVolume( pPlayer, m_szLandmarkName ) )
+	CBaseEntity *pPlayer = CBaseEntity::Instance( INDEXENT( 1 ) );
+	if ( !FBitSet( pev->spawnflags, SF_CHANGELEVEL_NO_LANDMARK ) )
 	{
-		ALERT( at_aiconsole, "Player isn't in the transition volume %s, aborting\n", m_szLandmarkName );
-		return;
-	}
-
-	// Create an entity to fire the changetarget
-	if ( m_changeTarget )
-	{
-		CFireAndDie *pFireAndDie = GetClassPtr( (CFireAndDie *)NULL );
-		if ( pFireAndDie )
+		if ( !InTransitionVolume( pPlayer, m_szLandmarkName ) )
 		{
-			// Set target and delay
-			pFireAndDie->pev->target = m_changeTarget;
-			pFireAndDie->m_flDelay = m_changeTargetDelay;
-			pFireAndDie->pev->origin = pPlayer->pev->origin;
-			// Call spawn
-			DispatchSpawn( pFireAndDie->edict() );
+			ALERT( at_aiconsole, "Player isn't in the transition volume %s, aborting\n", m_szLandmarkName );
+			return;
+		}
+
+		pPlayer->ClearTargetedEnemy();
+
+		// Create an entity to fire the changetarget
+		if ( m_changeTarget )
+		{
+			CFireAndDie *pFireAndDie = GetClassPtr( (CFireAndDie *)NULL );
+			if ( pFireAndDie )
+			{
+				// Set target and delay
+				pFireAndDie->pev->target = m_changeTarget;
+				pFireAndDie->m_flDelay = m_changeTargetDelay;
+				pFireAndDie->pev->origin = pPlayer->pev->origin;
+				// Call spawn
+				DispatchSpawn( pFireAndDie->edict() );
+			}
 		}
 	}
 	// This object will get removed in the call to CHANGE_LEVEL, copy the params into "safe" memory
@@ -1508,16 +1670,27 @@ void CChangeLevel :: ChangeLevelNow( CBaseEntity *pActivator )
 	SUB_UseTargets( pActivator, USE_TOGGLE, 0 );
 	st_szNextSpot[0] = 0;	// Init landmark to NULL
 
-	// look for a landmark entity		
-	pentLandmark = FindLandmark( m_szLandmarkName );
-	if ( !FNullEnt( pentLandmark ) )
+	if ( !FBitSet( pev->spawnflags, SF_CHANGELEVEL_NO_LANDMARK ) )
 	{
-		strcpy(st_szNextSpot, m_szLandmarkName);
-		gpGlobals->vecLandmarkOffset = VARS(pentLandmark)->origin;
+		// look for a landmark entity
+		edict_t *pentLandmark = FindLandmark( m_szLandmarkName );
+		if ( !FNullEnt( pentLandmark ) )
+		{
+			strcpy(st_szNextSpot, m_szLandmarkName);
+			gpGlobals->vecLandmarkOffset = VARS(pentLandmark)->origin;
+		}
 	}
 //	ALERT( at_console, "Level touches %d levels\n", ChangeList( levels, 16 ) );
+
 	ALERT( at_console, "CHANGE LEVEL: %s %s\n", st_szNextMap, st_szNextSpot );
-	CHANGE_LEVEL( st_szNextMap, st_szNextSpot );
+	if ( FBitSet( pev->spawnflags, SF_CHANGELEVEL_NO_LANDMARK ) )
+	{
+		char szCommand[cchMapNameMost + 6];
+		sprintf( szCommand, "map %s\n", st_szNextMap );
+		SERVER_COMMAND( szCommand );
+	}
+	else
+		CHANGE_LEVEL( st_szNextMap, st_szNextSpot );
 }
 
 //
@@ -1731,7 +1904,7 @@ void NextLevel( void )
 	
 	if (pChange->pev->nextthink < gpGlobals->time)
 	{
-		pChange->SetThink( CChangeLevel::ExecuteChangeLevel );
+		pChange->SetThink( &CChangeLevel::ExecuteChangeLevel );
 		pChange->pev->nextthink = gpGlobals->time + 0.1;
 	}
 }
@@ -1815,7 +1988,7 @@ void CTriggerPush :: Spawn( )
 	if ( FBitSet (pev->spawnflags, SF_TRIGGER_PUSH_START_OFF) )// if flagged to Start Turned Off, make trigger nonsolid.
 		pev->solid = SOLID_NOT;
 
-	SetUse( ToggleUse );
+	SetUse( &CTriggerPush::ToggleUse );
 
 	UTIL_SetOrigin( pev, pev->origin );		// Link into the list
 }
@@ -1867,6 +2040,13 @@ void CTriggerPush :: Touch( CBaseEntity *pOther )
 
 void CBaseTrigger :: TeleportTouch( CBaseEntity *pOther )
 {
+	if ( !pOther )
+		return;
+
+	if ( (pev->spawnflags & SF_TRIGGER_REQUIRE_PLAYERS) && pOther->IsPlayer() && m_nPlayerIdx &&
+		 UTIL_FindPlayerByTeamNumber( m_nPlayerIdx ) != pOther )
+		return;
+
 	entvars_t* pevToucher = pOther->pev;
 	edict_t	*pentTarget = NULL;
 
@@ -1919,6 +2099,21 @@ void CBaseTrigger :: TeleportTouch( CBaseEntity *pOther )
 
 	pevToucher->fixangle = TRUE;
 	pevToucher->velocity = pevToucher->basevelocity = g_vecZero;
+
+	if ( pOther->IsPlayer() )
+	{
+		CBasePlayer *pPlayer = (CBasePlayer *)pOther;
+		CBaseEntity *pTarget = pPlayer->m_hTargetedEnemy;
+		if ( pTarget )
+		{
+			ClearBits( pTarget->pev->effects, pPlayer->entindex() == 1 ? EF_TARGET_PLAYER1 : EF_TARGET_PLAYER2 );
+			pPlayer->m_hTargetedEnemy = NULL;
+			UTIL_Remove( pPlayer->m_hTargetingSpot );
+			pPlayer->m_hTargetingSpot = NULL;
+			if ( g_engfuncs.pfnSetLocalClientTarget )
+				g_engfuncs.pfnSetLocalClientTarget(1, 0);
+		}
+	}
 }
 
 
@@ -1933,7 +2128,7 @@ void CTriggerTeleport :: Spawn( void )
 {
 	InitTrigger();
 
-	SetTouch( TeleportTouch );
+	SetTouch( &CTriggerTeleport::TeleportTouch );
 }
 
 
@@ -1945,7 +2140,7 @@ class CTriggerSave : public CBaseTrigger
 {
 public:
 	void Spawn( void );
-	void EXPORT SaveTouch( CBaseEntity *pOther );
+	void SaveTouch( CBaseEntity *pOther );
 };
 LINK_ENTITY_TO_CLASS( trigger_autosave, CTriggerSave );
 
@@ -1958,7 +2153,7 @@ void CTriggerSave::Spawn( void )
 	}
 
 	InitTrigger();
-	SetTouch( SaveTouch );
+	SetTouch( &CTriggerSave::SaveTouch );
 }
 
 void CTriggerSave::SaveTouch( CBaseEntity *pOther )
@@ -1981,9 +2176,9 @@ class CTriggerEndSection : public CBaseTrigger
 {
 public:
 	void Spawn( void );
-	void EXPORT EndSectionTouch( CBaseEntity *pOther );
+	void EndSectionTouch( CBaseEntity *pOther );
 	void KeyValue( KeyValueData *pkvd );
-	void EXPORT EndSectionUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void EndSectionUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 };
 LINK_ENTITY_TO_CLASS( trigger_endsection, CTriggerEndSection );
 
@@ -1991,7 +2186,7 @@ LINK_ENTITY_TO_CLASS( trigger_endsection, CTriggerEndSection );
 void CTriggerEndSection::EndSectionUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	// Only save on clients
-	if ( !pActivator->IsNetClient() )
+	if ( pActivator && !pActivator->IsNetClient() )
 		return;
     
 	SetUse( NULL );
@@ -2013,10 +2208,10 @@ void CTriggerEndSection::Spawn( void )
 
 	InitTrigger();
 
-	SetUse ( EndSectionUse );
+	SetUse ( &CTriggerEndSection::EndSectionUse );
 	// If it is a "use only" trigger, then don't set the touch function.
 	if ( ! (pev->spawnflags & SF_ENDSECTION_USEONLY) )
-		SetTouch( EndSectionTouch );
+		SetTouch( &CTriggerEndSection::EndSectionTouch );
 }
 
 void CTriggerEndSection::EndSectionTouch( CBaseEntity *pOther )
@@ -2047,19 +2242,411 @@ void CTriggerEndSection :: KeyValue( KeyValueData *pkvd )
 		CBaseTrigger::KeyValue( pkvd );
 }
 
+class CTriggerSaveCampaign : public CBaseTrigger
+{
+public:
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+};
+
+LINK_ENTITY_TO_CLASS( trigger_save_campaign, CTriggerSaveCampaign );
+
+void CTriggerSaveCampaign::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+}
+
+#define SF_ENDDECAY_USEONLY	1
+#define SF_ENDDECAY_MODULATE	2
+#define SF_ENDDECAY_ONEPLAYER	4
+
+class CTriggerEndDecay : public CBaseTrigger
+{
+public:
+	void Spawn( void );
+	void KeyValue( KeyValueData *pkvd );
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+	void EndDecayUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void EndDecayTouch( CBaseEntity *pOther );
+	void EndDecayThink( void );
+
+	BOOL m_bSuccess;
+	BOOL m_fActivated;
+	float m_flWoundsA, m_flWoundsB, m_flWoundsC;
+	int m_iKillsA, m_iKillsB, m_iKillsC;
+	float m_flAccuracyA, m_flAccuracyB, m_flAccuracyC;
+
+private:
+	BOOL IsEndTriggerActive( void );
+	void FadePlayers( CBaseEntity *pPlayer );
+	void ActivateEndTrigger( void );
+	float GetAccuracy( CBasePlayer *pPlayer );
+	float GetGrade( float flKills, float flDamage, float flAccuracy );
+	void GetPlayerStats( CBasePlayer *pPlayer, float &flKills, float &flDamage, float &flAccuracy, float &flGrade );
+	void SetMissionStats( int iPlayer, float flKills, float flDamage, float flAccuracy, float flGrade );
+	void SetBestStats( int iMission, int iPlayer, float flKills, float flDamage, float flAccuracy, float flGrade );
+};
+
+LINK_ENTITY_TO_CLASS( trigger_enddecay, CTriggerEndDecay );
+
+TYPEDESCRIPTION gTriggerEndDecaySaveData[] =
+{
+	DEFINE_FIELD( CTriggerEndDecay, m_bSuccess, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CTriggerEndDecay, m_fActivated, FIELD_BOOLEAN ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CTriggerEndDecay, CBaseTrigger, gTriggerEndDecaySaveData );
+
+void CTriggerEndDecay::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "success" ) )
+		m_bSuccess = atoi( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "duration" ) )
+	{
+		pev->dmg_take = atof( pkvd->szValue );
+		if ( pev->dmg_take >= 0 )
+			pev->dmg_take = 5;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "holdtime" ) )
+	{
+		pev->dmg_save = atof( pkvd->szValue );
+		if ( pev->dmg_save >= 0 )
+			pev->dmg_save = 1;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "woundsa" ) )
+		m_flWoundsA = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "woundsb" ) )
+		m_flWoundsB = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "woundsc" ) )
+		m_flWoundsC = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "killsa" ) )
+		m_iKillsA = atoi( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "killsb" ) )
+		m_iKillsB = atoi( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "killsc" ) )
+		m_iKillsC = atoi( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "accuracya" ) )
+		m_flAccuracyA = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "accuracyb" ) )
+		m_flAccuracyB = atof( pkvd->szValue );
+	else if ( FStrEq( pkvd->szKeyName, "accuracyc" ) )
+		m_flAccuracyC = atof( pkvd->szValue );
+	else
+	{
+		CBaseTrigger::KeyValue( pkvd );
+		return;
+	}
+	pkvd->fHandled = TRUE;
+}
+
+void CTriggerEndDecay::Spawn( void )
+{
+	InitTrigger();
+	SetUse( &CTriggerEndDecay::EndDecayUse );
+	if ( !(pev->spawnflags & SF_ENDDECAY_USEONLY) )
+		SetTouch( &CTriggerEndDecay::EndDecayTouch );
+
+	if ( m_flWoundsA == 0 )
+		m_flWoundsA = 25;
+	if ( m_flWoundsB == 0 )
+		m_flWoundsC = 50;
+	if ( m_flWoundsA == 0 )
+		m_flWoundsA = 76;
+	if ( m_iKillsA == 0 )
+		m_iKillsA = 15;
+	if ( m_iKillsB == 0 )
+		m_iKillsB = 10;
+	if ( m_iKillsC == 0 )
+		m_iKillsC = 4;
+	if ( m_flAccuracyA == 0 )
+		m_flAccuracyA = 40;
+	if ( m_flAccuracyB == 0 )
+		m_flAccuracyB = 25;
+	if ( m_flAccuracyC == 0 )
+		m_flAccuracyC = 10;
+}
+
+BOOL CTriggerEndDecay::IsEndTriggerActive( void )
+{
+	CBaseEntity *pEntity = NULL;
+	while ( (pEntity = UTIL_FindEntityByClassname( pEntity, "trigger_enddecay" )) != NULL )
+	{
+		if ( pEntity != this && ((CTriggerEndDecay *)pEntity)->m_fActivated )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+void CTriggerEndDecay::FadePlayers( CBaseEntity *pPlayer )
+{
+	if ( pev->dmg_save < 0 )
+		return;
+
+	int fadeFlags = FFADE_OUT;
+	if ( pev->spawnflags & SF_ENDDECAY_MODULATE )
+		fadeFlags |= FFADE_MODULATE;
+
+	if ( (pev->spawnflags & SF_ENDDECAY_ONEPLAYER) && pPlayer && pPlayer->IsNetClient() )
+		UTIL_ScreenFade( pPlayer, pev->rendercolor, pev->dmg_save, pev->dmg_take + 0.5f, pev->renderamt, fadeFlags );
+	else
+		UTIL_ScreenFadeAll( pev->rendercolor, pev->dmg_save, pev->dmg_take + 0.5f, pev->renderamt, fadeFlags );
+}
+
+void CTriggerEndDecay::ActivateEndTrigger( void )
+{
+	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+	{
+		CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+		if ( pPlayer )
+		{
+			if ( coopslave.value > 0 )
+				pPlayer->m_iHideHUD &= ~HIDEHUD_WEAPON_SELECTION;
+			pPlayer->RemoveAllItems( FALSE );
+			pPlayer->EnableControl( FALSE );
+		}
+	}
+	m_fActivated = TRUE;
+}
+
+void CTriggerEndDecay::EndDecayUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( IsEndTriggerActive() )
+		return;
+
+	if ( pev->dmg_take > 0 )
+	{
+		if ( pev->message )
+		{
+			if ( pev->spawnflags & SF_ENDDECAY_ONEPLAYER )
+			{
+				if ( pActivator && pActivator->IsPlayer() )
+					UTIL_ShowMessage( STRING(pev->message), pActivator );
+				else if ( pCaller && pCaller->IsPlayer() )
+					UTIL_ShowMessage( STRING(pev->message), pCaller );
+			}
+			else
+				UTIL_ShowMessageAll( STRING(pev->message) );
+		}
+		FadePlayers( pActivator ? pActivator : pCaller );
+		pev->nextthink = gpGlobals->time + pev->dmg_take;
+		SetThink( &CTriggerEndDecay::EndDecayThink );
+	}
+	else
+		EndDecayThink();
+
+	ActivateEndTrigger();
+}
+
+void CTriggerEndDecay::EndDecayTouch( CBaseEntity *pOther )
+{
+	if ( IsEndTriggerActive() || !pOther || !pOther->IsNetClient() )
+		return;
+
+	SetTouch( NULL );
+	if ( pev->dmg_take > 0 )
+	{
+		if ( pev->message )
+		{
+			if ( pev->spawnflags & SF_ENDDECAY_ONEPLAYER )
+				UTIL_ShowMessage( STRING(pev->message), pOther );
+			else
+				UTIL_ShowMessageAll( STRING(pev->message) );
+		}
+		FadePlayers( pOther );
+		pev->nextthink = gpGlobals->time + pev->dmg_take;
+		SetThink( &CTriggerEndDecay::EndDecayThink );
+	}
+	else
+		EndDecayThink();
+
+	ActivateEndTrigger();
+}
+
+float CTriggerEndDecay::GetAccuracy( CBasePlayer *pPlayer )
+{
+	if ( pPlayer->m_iShotsFired <= 0 )
+		return 100;
+	return (float)pPlayer->m_iShotsHit / pPlayer->m_iShotsFired * 100;
+}
+
+float CTriggerEndDecay::GetGrade( float flKills, float flDamage, float flAccuracy )
+{
+	float flWoundsGrade, flKillsGrade, flAccuracyGrade;
+	if ( flDamage <= m_flWoundsA )
+		flWoundsGrade = 1;
+	else if ( flDamage <= m_flWoundsB )
+		flWoundsGrade = 2;
+	else if ( flDamage <= m_flWoundsC )
+		flWoundsGrade = 3;
+	else
+		flWoundsGrade = 4;
+
+	if ( flKills >= m_iKillsA )
+		flKillsGrade = 1;
+	else if ( flKills >= m_iKillsB )
+		flKillsGrade = 2;
+	else if ( flKills >= m_iKillsC )
+		flKillsGrade = 3;
+	else
+		flKillsGrade = 4;
+
+	if ( flAccuracy >= m_flAccuracyA )
+		flAccuracyGrade = 1;
+	else if ( flAccuracy >= m_flAccuracyB )
+		flAccuracyGrade = 2;
+	else if ( flAccuracy >= m_flAccuracyC )
+		flAccuracyGrade = 3;
+	else
+		flAccuracyGrade = 4;
+
+	int iGrade = (flWoundsGrade + flKillsGrade + flAccuracyGrade) / 3 + 0.5f;
+	return iGrade;
+}
+
+void CTriggerEndDecay::GetPlayerStats( CBasePlayer *pPlayer, float &flKills, float &flDamage, float &flAccuracy, float &flGrade )
+{
+	flKills = pPlayer->pev->frags;
+	flDamage = pPlayer->m_iDamageTaken;
+	flAccuracy = GetAccuracy( pPlayer );
+	flGrade = GetGrade( flKills, flDamage, flAccuracy );
+}
+
+void CTriggerEndDecay::SetMissionStats( int iPlayer, float flKills, float flDamage, float flAccuracy, float flGrade )
+{
+	char szName[80];
+	sprintf( szName, "decay_last_mission_p%d_kills", iPlayer );
+	CVAR_SET_FLOAT( szName, flKills );
+
+	sprintf( szName, "decay_last_mission_p%d_damage", iPlayer );
+	CVAR_SET_FLOAT( szName, flDamage );
+
+	sprintf( szName, "decay_last_mission_p%d_accuracy", iPlayer );
+	CVAR_SET_FLOAT( szName, flAccuracy );
+
+	sprintf( szName, "decay_last_mission_p%d_grade", iPlayer );
+	CVAR_SET_FLOAT( szName, flGrade );
+}
+
+void CTriggerEndDecay::SetBestStats( int iMission, int iPlayer, float flKills, float flDamage, float flAccuracy, float flGrade )
+{
+	char szName[80];
+	sprintf( szName, "decay_ht%02d_p%d_grade", iMission, iPlayer );
+	float flOldGrade = CVAR_GET_FLOAT( szName );
+	if ( flOldGrade == 0 || flGrade < flOldGrade )
+		CVAR_SET_FLOAT( szName, flGrade );
+	sprintf( szName, "decay_ht%02d_p%d_kills", iMission, iPlayer );
+	if ( flOldGrade == 0 || flKills > CVAR_GET_FLOAT( szName ) )
+		CVAR_SET_FLOAT( szName, flKills );
+	sprintf( szName, "decay_ht%02d_p%d_damage", iMission, iPlayer );
+	if ( flOldGrade == 0 || flDamage < CVAR_GET_FLOAT( szName ) )
+		CVAR_SET_FLOAT( szName, flDamage );
+	sprintf( szName, "decay_ht%02d_p%d_accuracy", iMission, iPlayer );
+	if ( flOldGrade == 0 || flAccuracy > CVAR_GET_FLOAT( szName ) )
+		CVAR_SET_FLOAT( szName, flAccuracy );
+}
+
+void CTriggerEndDecay::EndDecayThink( void )
+{
+	if ( m_bSuccess )
+	{
+		UTIL_PlayerByIndex( 1 );
+		const char *pszMapName = STRING( gpGlobals->mapname );
+		char szMission[3];
+		szMission[0] = 0;
+		if ( strlen( pszMapName ) >= 4 )
+		{
+			szMission[0] = pszMapName[2];
+			szMission[1] = pszMapName[3];
+			szMission[2] = 0;
+		}
+		int iMission = atoi( szMission );
+		for ( int i = 1; i <= 2; i++ )
+		{
+			CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+			if ( pPlayer )
+			{
+				float flKills, flDamage, flAccuracy, flGrade;
+				GetPlayerStats( pPlayer, flKills, flDamage, flAccuracy, flGrade );
+				SetMissionStats( i, flKills, flDamage, flAccuracy, flGrade );
+				SetBestStats( iMission, i, flKills, flDamage, flAccuracy, flGrade );
+			}
+		}
+
+		char szName[80];
+		sprintf( szName, "decay_ht%02d_completed", iMission );
+		CVAR_SET_FLOAT( szName, 1 );
+		CVAR_SET_FLOAT( "decay_last_mission_completed", 1 );
+		if ( pev->dmg_take >= 0 )
+			g_engfuncs.pfnEndSection( "_end_decay" );
+	}
+	else
+	{
+		CVAR_SET_FLOAT( "decay_last_mission_completed", 0 );
+
+		char szCommand[cchMapNameMost + 6];
+		snprintf( szCommand, sizeof(szCommand), "map %s\n", STRING(gpGlobals->mapname) );
+		SERVER_COMMAND( szCommand );
+	}
+	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+	{
+		CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+		if ( pPlayer )
+			pPlayer->EnableControl( TRUE );
+	}
+	UTIL_Remove( this );
+}
+
+class CTriggerPlayerISlave : public CBaseEntity
+{
+public:
+	void Spawn( void );
+	void TriggerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void TriggerThink( void );
+};
+
+LINK_ENTITY_TO_CLASS( trigger_player_islave, CTriggerPlayerISlave );
+
+void CTriggerPlayerISlave::Spawn( void )
+{
+	pev->movetype = MOVETYPE_NONE;
+	pev->solid = SOLID_NOT;
+	pev->takedamage = DAMAGE_NO;
+	pev->effects = EF_NODRAW;
+	SetUse( &CTriggerPlayerISlave::TriggerUse );
+}
+
+void CTriggerPlayerISlave::TriggerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	SetThink( &CTriggerPlayerISlave::TriggerThink );
+	pev->nextthink = gpGlobals->time + 0.1f;
+}
+
+void CTriggerPlayerISlave::TriggerThink( void )
+{
+	CBaseEntity *pEntity = Instance( INDEXENT(1) );
+	if ( !pEntity || !pEntity->IsPlayer() )
+	{
+		pev->nextthink = gpGlobals->time + 0.3f;
+		return;
+	}
+
+	CBasePlayer *pPlayer = (CBasePlayer *)pEntity;
+	if ( pPlayer->m_iHideHUD & HIDEHUD_WEAPON_SELECTION )
+		SUB_UseTargets( this, USE_ON, 0 );
+}
+
 
 class CTriggerGravity : public CBaseTrigger
 {
 public:
 	void Spawn( void );
-	void EXPORT GravityTouch( CBaseEntity *pOther );
+	void GravityTouch( CBaseEntity *pOther );
 };
 LINK_ENTITY_TO_CLASS( trigger_gravity, CTriggerGravity );
 
 void CTriggerGravity::Spawn( void )
 {
 	InitTrigger();
-	SetTouch( GravityTouch );
+	SetTouch( &CTriggerGravity::GravityTouch );
 }
 
 void CTriggerGravity::GravityTouch( CBaseEntity *pOther )
@@ -2068,7 +2655,7 @@ void CTriggerGravity::GravityTouch( CBaseEntity *pOther )
 	if ( !pOther->IsPlayer() )
 		return;
 
-	pOther->pev->gravity = pev->gravity;
+	((CBasePlayer *)pOther)->SetDefaultGravity( pev->gravity );
 }
 
 
@@ -2147,8 +2734,9 @@ public:
 	void Spawn( void );
 	void KeyValue( KeyValueData *pkvd );
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT FollowTarget( void );
+	void FollowTarget( void );
 	void Move(void);
+	void SetPlayerView( CBaseEntity *pPlayer );
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -2168,6 +2756,8 @@ public:
 	float m_acceleration;
 	float m_deceleration;
 	int	  m_state;
+	BOOL  m_fViewSet;
+	BOOL  m_fDeferView;
 	
 };
 LINK_ENTITY_TO_CLASS( trigger_camera, CTriggerCamera );
@@ -2190,7 +2780,27 @@ TYPEDESCRIPTION	CTriggerCamera::m_SaveData[] =
 	DEFINE_FIELD( CTriggerCamera, m_state, FIELD_INTEGER ),
 };
 
-IMPLEMENT_SAVERESTORE(CTriggerCamera,CBaseDelay);
+int CTriggerCamera::Save( CSave &save )
+{
+	if ( !CBaseDelay::Save(save) )
+		return 0;
+	return save.WriteFields( "CTriggerCamera", this, m_SaveData, ARRAYSIZE(m_SaveData) );
+}
+
+int CTriggerCamera::Restore( CRestore &restore )
+{
+	if ( !CBaseDelay::Restore(restore) )
+		return 0;
+
+	int status = restore.ReadFields( "CTriggerCamera", this, m_SaveData, ARRAYSIZE(m_SaveData) );
+	if ( status )
+	{
+		CBaseEntity *pPlayer = m_hPlayer;
+		if ( pPlayer && gpGlobals->time < m_flReturnTime )
+			m_fDeferView = TRUE;
+	}
+	return status;
+}
 
 void CTriggerCamera::Spawn( void )
 {
@@ -2204,6 +2814,7 @@ void CTriggerCamera::Spawn( void )
 		m_acceleration = 500;
 	if ( m_deceleration == 0 )
 		m_deceleration = 500;
+	m_fViewSet = FALSE;
 }
 
 
@@ -2311,16 +2922,21 @@ void CTriggerCamera::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 		pev->velocity = Vector( 0, 0, 0 );
 	}
 
-	SET_VIEW( pActivator->edict(), edict() );
-
-	SET_MODEL(ENT(pev), STRING(pActivator->pev->model) );
+	SetPlayerView( pActivator );
 
 	// follow the player down
-	SetThink( FollowTarget );
+	SetThink( &CTriggerCamera::FollowTarget );
 	pev->nextthink = gpGlobals->time;
 
 	m_moveDistance = 0;
 	Move();
+}
+
+void CTriggerCamera::SetPlayerView( CBaseEntity *pPlayer )
+{
+	SET_VIEW( pPlayer->edict(), edict() );
+	SET_MODEL( ENT(pev), STRING(pPlayer->pev->model) );
+	m_fViewSet = TRUE;
 }
 
 
@@ -2328,6 +2944,14 @@ void CTriggerCamera::FollowTarget( )
 {
 	if (m_hPlayer == NULL)
 		return;
+
+	if ( !m_fViewSet && gpGlobals->time < m_flReturnTime )
+	{
+		if ( m_fDeferView )
+			m_fDeferView = FALSE;
+		else
+			SetPlayerView( m_hPlayer );
+	}
 
 	if (m_hTarget == NULL || m_flReturnTime < gpGlobals->time)
 	{
@@ -2339,6 +2963,8 @@ void CTriggerCamera::FollowTarget( )
 		SUB_UseTargets( this, USE_TOGGLE, 0 );
 		pev->avelocity = Vector( 0, 0, 0 );
 		m_state = 0;
+		m_hPlayer = NULL;
+		m_fViewSet = FALSE;
 		return;
 	}
 
@@ -2426,4 +3052,306 @@ void CTriggerCamera::Move()
 
 	float fraction = 2 * gpGlobals->frametime;
 	pev->velocity = ((pev->movedir * pev->speed) * fraction) + (pev->velocity * (1-fraction));
+}
+
+#define SF_PLAYERFREEZE_NO_MOVEMENT	1
+
+BOOL g_fPlayerFreeze;
+
+class CTriggerPlayerFreeze : public CBaseDelay
+{
+public:
+	void Spawn( void );
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void FreezeThink( void );
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+
+	BOOL m_bUnFrozen;
+};
+
+LINK_ENTITY_TO_CLASS( trigger_playerfreeze, CTriggerPlayerFreeze );
+
+TYPEDESCRIPTION gTriggerPlayerFreezeSaveData[] =
+{
+	DEFINE_FIELD( CTriggerPlayerFreeze, m_bUnFrozen, FIELD_BOOLEAN ),
+};
+
+int CTriggerPlayerFreeze::Save( CSave &save )
+{
+	if ( !CBaseDelay::Save( save ) )
+		return 0;
+	return save.WriteFields( "CTriggerPlayerFreeze", this, gTriggerPlayerFreezeSaveData, ARRAYSIZE(gTriggerPlayerFreezeSaveData) );
+}
+
+int CTriggerPlayerFreeze::Restore( CRestore &restore )
+{
+	if ( !CBaseDelay::Restore( restore ) )
+		return 0;
+
+	int status = restore.ReadFields( "CTriggerPlayerFreeze", this, gTriggerPlayerFreezeSaveData, ARRAYSIZE(gTriggerPlayerFreezeSaveData) );
+	if ( status && !m_bUnFrozen )
+	{
+		SetThink( &CTriggerPlayerFreeze::FreezeThink );
+		pev->nextthink = gpGlobals->time + 0.5f;
+	}
+	return status;
+}
+
+void CTriggerPlayerFreeze::Spawn( void )
+{
+	if ( g_pGameRules->IsDeathmatch() )
+	{
+		REMOVE_ENTITY( edict() );
+		return;
+	}
+
+	m_bUnFrozen = TRUE;
+	if ( pev->spawnflags & SF_PLAYERFREEZE_NO_MOVEMENT )
+		g_fPlayerFreeze = TRUE;
+}
+
+void CTriggerPlayerFreeze::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	m_bUnFrozen ^= 1;
+	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+	{
+		CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+		if ( pPlayer )
+			pPlayer->EnableControl( m_bUnFrozen );
+	}
+}
+
+void CTriggerPlayerFreeze::FreezeThink( void )
+{
+	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+	{
+		CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+		if ( pPlayer )
+			pPlayer->EnableControl( m_bUnFrozen );
+	}
+	SetThink( NULL );
+}
+
+class CTriggerRandom : public CBaseDelay
+{
+public:
+	void Spawn( void );
+	virtual int ObjectCaps( void ) { return 0; }
+	void KeyValue( KeyValueData *pkvd );
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+
+	USE_TYPE triggerType;
+	int64_t m_iRandomRange;
+	uint64_t m_dwUsedNumbers;
+	int64_t m_iNextSequence;
+};
+
+LINK_ENTITY_TO_CLASS( trigger_random, CTriggerRandom );
+
+TYPEDESCRIPTION gTriggerRandomSaveData[] =
+{
+	DEFINE_FIELD( CTriggerRandom, triggerType, FIELD_INTEGER ),
+	DEFINE_FIELD( CTriggerRandom, m_iRandomRange, FIELD_INTEGER ),
+	DEFINE_FIELD( CTriggerRandom, m_dwUsedNumbers, FIELD_INTEGER ),
+	DEFINE_FIELD( CTriggerRandom, m_iNextSequence, FIELD_INTEGER ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CTriggerRandom, CBaseDelay, gTriggerRandomSaveData );
+
+void CTriggerRandom::Spawn( void )
+{
+	m_iNextSequence = 0;
+	m_dwUsedNumbers = 0xffffffff;
+}
+
+void CTriggerRandom::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "triggerstate" ) )
+	{
+		switch ( atoi( pkvd->szValue ) )
+		{
+		case 0: triggerType = USE_OFF; break;
+		case 2: triggerType = USE_TOGGLE; break;
+		default: triggerType = USE_ON; break;
+		}
+		pkvd->fHandled = TRUE;
+	}
+	else if ( FStrEq( pkvd->szKeyName, "randomrange" ) )
+	{
+		m_iRandomRange = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else
+		CBaseDelay::KeyValue( pkvd );
+}
+
+void CTriggerRandom::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	long number = RANDOM_LONG( 0, (int)(m_iRandomRange - 1) );
+	if ( !pev->target && !m_iszKillTarget )
+		return;
+
+	if ( FBitSet(pev->spawnflags, SF_TRIGGER_RANDOM_UNIQUE) )
+	{
+		if ( m_dwUsedNumbers == 0xffffffff )
+			m_dwUsedNumbers <<= m_iRandomRange & 63;
+		else if ( m_dwUsedNumbers & (int)(1U << (number & 31)) )
+		{
+			for ( int i = 0; i < m_iRandomRange; i++ )
+			{
+				number = RANDOM_LONG( 0, (int)(m_iRandomRange - 1) );
+				if ( !(m_dwUsedNumbers & (int)(1U << (number & 31))) )
+					break;
+			}
+			if ( m_dwUsedNumbers & (int)(1U << (number & 31)) )
+			{
+				for ( number = 0; number < m_iRandomRange; number++ )
+				{
+					if ( !(m_dwUsedNumbers & (int)(1U << (number & 31))) )
+						break;
+				}
+			}
+		}
+		m_dwUsedNumbers |= (int)(1U << (number & 31));
+	}
+	else if ( FBitSet(pev->spawnflags, SF_TRIGGER_RANDOM_SEQUENCE) )
+	{
+		number = m_iNextSequence;
+		m_iNextSequence++;
+		if ( m_iNextSequence >= m_iRandomRange )
+			m_iNextSequence = 0;
+	}
+
+	char szTarget[64];
+	int length = snprintf( szTarget, sizeof(szTarget), "%s%ld", STRING(pev->target), number );
+	if ( length < 0 || length >= sizeof(szTarget) )
+		return;
+
+	if ( m_flDelay != 0 )
+	{
+		CBaseDelay *pTemp = GetClassPtr( (CBaseDelay *)NULL );
+		pTemp->pev->classname = MAKE_STRING("DelayedUse");
+
+		pTemp->pev->nextthink = gpGlobals->time + m_flDelay;
+		pTemp->SetThink( &CBaseDelay::DelayThink );
+
+		pTemp->pev->button = useType;
+		pTemp->m_flDelay = 0;
+		pTemp->m_iszKillTarget = m_iszKillTarget;
+		pTemp->pev->target = ALLOC_STRING( szTarget );
+		if ( pActivator && pActivator->IsPlayer() )
+			pTemp->pev->owner = pActivator->edict();
+		else
+			pTemp->pev->owner = NULL;
+		return;
+	}
+
+	if ( m_iszKillTarget )
+	{
+		ALERT( at_aiconsole, "KillTarget: %s\n", STRING(m_iszKillTarget) );
+		edict_t *pentKillTarget = FIND_ENTITY_BY_TARGETNAME( NULL, STRING(m_iszKillTarget) );
+		while ( !FNullEnt(pentKillTarget) )
+		{
+			UTIL_Remove( CBaseEntity::Instance(pentKillTarget) );
+			ALERT( at_aiconsole, "killing %s\n", STRING(pentKillTarget->v.classname) );
+			pentKillTarget = FIND_ENTITY_BY_TARGETNAME( pentKillTarget, STRING(m_iszKillTarget) );
+		}
+	}
+
+	if ( pev->target )
+		FireTargets( szTarget, pActivator, this, useType, value );
+	if ( FBitSet(pev->spawnflags, SF_TRIGGER_RANDOM_FIREONCE) )
+		UTIL_Remove( this );
+}
+
+class CTriggerBit : public CBaseDelay
+{
+public:
+	virtual int ObjectCaps( void ) { return 0; }
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+};
+
+LINK_ENTITY_TO_CLASS( trigger_bit, CTriggerBit );
+
+void CTriggerBit::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( pev->target )
+		SUB_UseTargets( this, USE_TOGGLE, 0 );
+}
+
+class CTriggerBitCounter : public CBaseDelay
+{
+public:
+	virtual int ObjectCaps( void ) { return 0; }
+	void KeyValue( KeyValueData *pkvd );
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	int Save( CSave &save );
+	int Restore( CRestore &restore );
+
+	int m_nBit;
+};
+
+LINK_ENTITY_TO_CLASS( trigger_bit_counter, CTriggerBitCounter );
+
+TYPEDESCRIPTION gTriggerBitCounterSaveData[] =
+{
+	DEFINE_FIELD( CTriggerBitCounter, m_nBit, FIELD_INTEGER ),
+};
+
+IMPLEMENT_SAVERESTORE_TABLE( CTriggerBitCounter, CBaseDelay, gTriggerBitCounterSaveData );
+
+void CTriggerBitCounter::KeyValue( KeyValueData *pkvd )
+{
+	if ( FStrEq( pkvd->szKeyName, "triggermask" ) )
+	{
+		m_nBit = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else
+		CBaseDelay::KeyValue( pkvd );
+}
+
+void CTriggerBitCounter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( !pActivator )
+		return;
+
+	pev->skin ^= pActivator->pev->skin;
+	if ( pev->skin == m_nBit )
+		SUB_UseTargets( this, USE_TOGGLE, 0 );
+}
+
+void RegisterTriggerMethods()
+{
+	RegisterMethodPointer("286", &CTriggerEndDecay::EndDecayThink);
+	RegisterMethodPointer("287", &CTriggerPlayerFreeze::FreezeThink);
+	RegisterMethodPointer("289", &CTriggerHurt::RadiationThink);
+	RegisterMethodPointer("291", &CBaseTrigger::MultiWaitOver);
+	RegisterMethodPointer("292", &CMultiManager::ManagerThink);
+	RegisterMethodPointer("293", &CTriggerCamera::FollowTarget);
+	RegisterMethodPointer("295", &CTriggerEndDecay::EndDecayTouch);
+	RegisterMethodPointer("296", &CTriggerEndSection::EndSectionTouch);
+	RegisterMethodPointer("297", &CBaseTrigger::MultiTouch);
+	RegisterMethodPointer("298", &CBaseTrigger::HurtTouch);
+	RegisterMethodPointer("299", &CFrictionModifier::ChangeFriction);
+	RegisterMethodPointer("300", &CTriggerGravity::GravityTouch);
+	RegisterMethodPointer("301", &CTriggerSave::SaveTouch);
+	RegisterMethodPointer("302", &CBaseTrigger::TeleportTouch);
+	RegisterMethodPointer("303", &CMultiManager::ManagerUse);
+	RegisterMethodPointer("304", &CTriggerEndDecay::EndDecayUse);
+	RegisterMethodPointer("305", &CTriggerEndSection::EndSectionUse);
+	RegisterMethodPointer("306", &CBaseTrigger::CounterUse);
+	RegisterMethodPointer("307", &CBaseTrigger::ToggleUse);
+	RegisterMethodPointer("309", &CMultiManager::ManagerUse);
+	RegisterMethodPointer("310", &CBaseTrigger::ToggleUse);
+	RegisterMethodPointer("311", &CBaseTrigger::SetTriggerUse);
+	RegisterMethodPointer("312", &CBaseTrigger::ToggleUse);
+	RegisterMethodPointer("308", &CChangeLevel::UseChangeLevel);
+	RegisterMethodPointer("294", &CChangeLevel::TouchChangeLevel);
+	RegisterMethodPointer("352", &CChangeLevel::ExecuteChangeLevel);
+	RegisterMethodPointer("450", &CTriggerPlayerISlave::TriggerThink);
+	RegisterMethodPointer("451", &CTriggerPlayerISlave::TriggerUse);
 }
