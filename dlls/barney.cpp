@@ -322,7 +322,7 @@ BOOL CBarney :: CheckRangeAttack1 ( float flDot, float flDist )
 			Vector shootOrigin = pev->origin + Vector( 0, 0, 55 );
 			CBaseEntity *pEnemy = m_hEnemy;
 			Vector shootTarget = ( (pEnemy->BodyTarget( shootOrigin ) - pEnemy->pev->origin) + m_vecEnemyLKP );
-			UTIL_TraceLine( shootOrigin, shootTarget, dont_ignore_monsters, ENT(pev), &tr );
+			UTIL_TraceLineEx( shootOrigin, shootTarget, dont_ignore_monsters, ENT(pev), &tr );
 			m_checkAttackTime = gpGlobals->time + 1;
 			if ( tr.flFraction == 1.0 || (tr.pHit != NULL && CBaseEntity::Instance(tr.pHit) == pEnemy) )
 				m_lastAttackCheck = TRUE;
@@ -350,7 +350,7 @@ void CBarney :: BarneyFirePistol ( void )
 
 	Vector angDir = UTIL_VecToAngles( vecShootDir );
 	SetBlending( 0, angDir.x );
-	pev->effects = EF_MUZZLEFLASH;
+	pev->effects |= EF_MUZZLEFLASH;
 
 	FireBullets(1, vecShootOrigin, vecShootDir, VECTOR_CONE_2DEGREES, 1024, BULLET_MONSTER_9MM );
 	
@@ -385,13 +385,12 @@ void CBarney :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 	case BARNEY_AE_DRAW:
 		// barney's bodygroup switches here so he can pull gun from holster
-		pev->body = BARNEY_BODY_GUNDRAWN;
+		SetBodygroup( 1, BARNEY_BODY_GUNDRAWN );
 		m_fGunDrawn = TRUE;
 		break;
 
 	case BARNEY_AE_HOLSTER:
-		// change bodygroup to replace gun in holster
-		pev->body = BARNEY_BODY_GUNHOLSTERED;
+		SetBodygroup( 1, BARNEY_BODY_GUNDRAWN );
 		m_fGunDrawn = FALSE;
 		break;
 
@@ -407,7 +406,7 @@ void CBarney :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/barney.mdl");
+	SET_MODEL(ENT(pev), "models/barney.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -418,13 +417,16 @@ void CBarney :: Spawn()
 	m_flFieldOfView		= VIEW_FIELD_WIDE; // NOTE: we need a wide field of view so npc will notice player and say hello
 	m_MonsterState		= MONSTERSTATE_NONE;
 
-	pev->body			= 0; // gun in holster
+	pev->body			= BARNEY_BODY_GUNHOLSTERED; // gun in holster
 	m_fGunDrawn			= FALSE;
 
 	m_afCapability		= bits_CAP_HEAR | bits_CAP_TURN_HEAD | bits_CAP_DOORS_GROUP;
 
 	MonsterInit();
-	SetUse( FollowerUse );
+	if ( pev->spawnflags & SF_TALKMONSTER_NO_FOLLOW )
+		SetUse( NULL );
+	else
+		SetUse( &CBarney::FollowerUse );
 }
 
 //=========================================================
@@ -432,7 +434,7 @@ void CBarney :: Spawn()
 //=========================================================
 void CBarney :: Precache()
 {
-	PRECACHE_MODEL("models/barney.mdl");
+	PRECACHE_MODEL("models/barney.dol");
 
 	PRECACHE_SOUND("barney/ba_attack1.wav" );
 	PRECACHE_SOUND("barney/ba_attack2.wav" );
@@ -611,12 +613,12 @@ void CBarney::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 
 void CBarney::Killed( entvars_t *pevAttacker, int iGib )
 {
-	if ( pev->body < BARNEY_BODY_GUNGONE )
+	if ( GetBodygroup( 1 ) < BARNEY_BODY_GUNGONE )
 	{// drop the gun!
 		Vector vecGunPos;
 		Vector vecGunAngles;
 
-		pev->body = BARNEY_BODY_GUNGONE;
+		SetBodygroup( 1, BARNEY_BODY_GUNGONE );
 
 		GetAttachment( 0, vecGunPos, vecGunAngles );
 		
@@ -819,8 +821,8 @@ LINK_ENTITY_TO_CLASS( monster_barney_dead, CDeadBarney );
 //=========================================================
 void CDeadBarney :: Spawn( )
 {
-	PRECACHE_MODEL("models/barney.mdl");
-	SET_MODEL(ENT(pev), "models/barney.mdl");
+	PRECACHE_MODEL("models/barney.dol");
+	SET_MODEL(ENT(pev), "models/barney.dol");
 
 	pev->effects		= 0;
 	pev->yaw_speed		= 8;
