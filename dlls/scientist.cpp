@@ -26,6 +26,7 @@
 #include	"scripted.h"
 #include	"animation.h"
 #include	"soundent.h"
+#include	"MethodPointerTable.h"
 
 
 #define		NUM_SCIENTIST_HEADS		4 // four heads available for scientist model
@@ -111,6 +112,7 @@ private:
 	float m_painTime;
 	float m_healTime;
 	float m_fearTime;
+	float m_coverTime;
 };
 
 LINK_ENTITY_TO_CLASS( monster_scientist, CScientist );
@@ -120,6 +122,7 @@ TYPEDESCRIPTION	CScientist::m_SaveData[] =
 	DEFINE_FIELD( CScientist, m_painTime, FIELD_TIME ),
 	DEFINE_FIELD( CScientist, m_healTime, FIELD_TIME ),
 	DEFINE_FIELD( CScientist, m_fearTime, FIELD_TIME ),
+	DEFINE_FIELD( CScientist, m_coverTime, FIELD_TIME ),
 };
 
 IMPLEMENT_SAVERESTORE( CScientist, CTalkMonster );
@@ -634,16 +637,10 @@ void CScientist :: HandleAnimEvent( MonsterEvent_t *pEvent )
 		Heal();
 		break;
 	case SCIENTIST_AE_NEEDLEON:
-		{
-		int oldBody = pev->body;
-		pev->body = (oldBody % NUM_SCIENTIST_HEADS) + NUM_SCIENTIST_HEADS * 1;
-		}
+		SetBodygroup( 2, 1 );
 		break;
 	case SCIENTIST_AE_NEEDLEOFF:
-		{
-		int oldBody = pev->body;
-		pev->body = (oldBody % NUM_SCIENTIST_HEADS) + NUM_SCIENTIST_HEADS * 0;
-		}
+		SetBodygroup( 2, 0 );
 		break;
 
 	default:
@@ -658,7 +655,7 @@ void CScientist :: Spawn( void )
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/scientist.mdl");
+	SET_MODEL(ENT(pev), "models/scientist.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -678,15 +675,20 @@ void CScientist :: Spawn( void )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		pev->body = RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1);// pick a head, any head
+		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
+	else
+		SetBodygroup( 1, pev->body );
 
 	// Luther is black, make his hands black
-	if ( pev->body == HEAD_LUTHER )
+	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
 		pev->skin = 1;
 	
 	MonsterInit();
-	SetUse( FollowerUse );
+	if ( pev->spawnflags & SF_TALKMONSTER_NO_FOLLOW )
+		SetUse( NULL );
+	else
+		SetUse( &CScientist::FollowerUse );
 }
 
 //=========================================================
@@ -694,7 +696,7 @@ void CScientist :: Spawn( void )
 //=========================================================
 void CScientist :: Precache( void )
 {
-	PRECACHE_MODEL("models/scientist.mdl");
+	PRECACHE_MODEL("models/scientist.dol");
 	PRECACHE_SOUND("scientist/sci_pain1.wav");
 	PRECACHE_SOUND("scientist/sci_pain2.wav");
 	PRECACHE_SOUND("scientist/sci_pain3.wav");
@@ -745,14 +747,14 @@ void CScientist :: TalkInit()
 	m_szGrp[TLK_MORTAL] =	"SC_MORTAL";
 
 	// get voice for head
-	switch (pev->body % 3)
-	{
-	default:
-	case HEAD_GLASSES:	m_voicePitch = 105; break;	//glasses
-	case HEAD_EINSTEIN: m_voicePitch = 100; break;	//einstein
-	case HEAD_LUTHER:	m_voicePitch = 95;  break;	//luther
-	case HEAD_SLICK:	m_voicePitch = 100;  break;//slick
-	}
+	if ( (pev->body >= 0 && pev->body < 25) || (pev->body >= 100 && pev->body < 125) )
+		m_voicePitch = 105;	// glasses
+	if ( (pev->body >= 25 && pev->body < 50) || (pev->body >= 125 && pev->body < 150) )
+		m_voicePitch = 100;	// einstein
+	if ( (pev->body >= 50 && pev->body < 75) || (pev->body >= 150 && pev->body < 175) )
+		m_voicePitch = 95;	// luther
+	if ( (pev->body >= 75 && pev->body <= 100) || (pev->body >= 175 && pev->body < 200) )
+		m_voicePitch = 100;	// slick
 }
 
 int CScientist :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType)
@@ -897,8 +899,11 @@ Schedule_t *CScientist :: GetSchedule ( void )
 		pSound = PBestSound();
 
 		ASSERT( pSound != NULL );
-		if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) )
+		if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) && gpGlobals->time - m_coverTime > 3.0f )
+		{
+			m_coverTime = gpGlobals->time;
 			return GetScheduleOfType( SCHED_TAKE_COVER_FROM_BEST_SOUND );
+		}
 	}
 
 	switch( m_MonsterState )
@@ -988,6 +993,18 @@ Schedule_t *CScientist :: GetSchedule ( void )
 	case MONSTERSTATE_COMBAT:
 		if ( HasConditions( bits_COND_NEW_ENEMY ) )
 			return slFear;					// Point and scream!
+
+		if ( gpGlobals->time - m_coverTime < 3.0f )
+		{
+			if ( gpGlobals->time - m_fearTime > 3.0f )
+			{
+				m_fearTime = gpGlobals->time;
+				return GetScheduleOfType( SCHED_STARTLE );
+			}
+			return GetScheduleOfType( SCHED_ALERT_STAND );
+		}
+
+		m_coverTime = gpGlobals->time;
 		if ( HasConditions( bits_COND_SEE_ENEMY ) )
 			return slScientistCover;		// Take Cover
 		
@@ -995,7 +1012,6 @@ Schedule_t *CScientist :: GetSchedule ( void )
 			return slTakeCoverFromBestSound;	// Cower and panic from the scary sound!
 
 		return slScientistCover;			// Run & Cower
-		break;
 	}
 	
 	return CTalkMonster::GetSchedule();
@@ -1127,8 +1143,8 @@ LINK_ENTITY_TO_CLASS( monster_scientist_dead, CDeadScientist );
 //
 void CDeadScientist :: Spawn( )
 {
-	PRECACHE_MODEL("models/scientist.mdl");
-	SET_MODEL(ENT(pev), "models/scientist.mdl");
+	PRECACHE_MODEL("models/scientist.dol");
+	SET_MODEL(ENT(pev), "models/scientist.dol");
 	
 	pev->effects		= 0;
 	pev->sequence		= 0;
@@ -1139,10 +1155,12 @@ void CDeadScientist :: Spawn( )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		pev->body = RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1);// pick a head, any head
+		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
+	else
+		SetBodygroup( 1, pev->body );
 	// Luther is black, make his hands black
-	if ( pev->body == HEAD_LUTHER )
+	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
 		pev->skin = 1;
 	else
 		pev->skin = 0;
@@ -1168,7 +1186,7 @@ public:
 	void Spawn( void );
 	void  Precache( void );
 
-	void EXPORT SittingThink( void );
+	void SittingThink( void );
 	int	Classify ( void );
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -1184,6 +1202,11 @@ public:
 };
 
 LINK_ENTITY_TO_CLASS( monster_sitting_scientist, CSittingScientist );
+
+void RegisterScientistMethods()
+{
+	RegisterMethodPointer("252", &CSittingScientist::SittingThink);
+}
 TYPEDESCRIPTION	CSittingScientist::m_SaveData[] = 
 {
 	// Don't need to save/restore m_baseSequence (recalced)
@@ -1209,8 +1232,8 @@ SITTING_ANIM_sitting3
 //
 void CSittingScientist :: Spawn( )
 {
-	PRECACHE_MODEL("models/scientist.mdl");
-	SET_MODEL(ENT(pev), "models/scientist.mdl");
+	PRECACHE_MODEL("models/scientist.dol");
+	SET_MODEL(ENT(pev), "models/scientist.dol");
 	Precache();
 	InitBoneControllers();
 
@@ -1230,17 +1253,21 @@ void CSittingScientist :: Spawn( )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		pev->body = RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1);// pick a head, any head
+		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
+	else
+		SetBodygroup( 1, pev->body );
 	// Luther is black, make his hands black
-	if ( pev->body == HEAD_LUTHER )
+	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
 		pev->skin = 1;
+	else
+		pev->skin = 0;
 	
 	m_baseSequence = LookupSequence( "sitlookleft" );
 	pev->sequence = m_baseSequence + RANDOM_LONG(0,4);
 	ResetSequenceInfo( );
 	
-	SetThink (SittingThink);
+	SetThink (&CSittingScientist::SittingThink);
 	pev->nextthink = gpGlobals->time + 0.1;
 
 	DROP_TO_FLOOR ( ENT(pev) );
@@ -1374,7 +1401,7 @@ void CSittingScientist :: SittingThink( void )
 // prepare sitting scientist to answer a question
 void CSittingScientist :: SetAnswerQuestion( CTalkMonster *pSpeaker )
 {
-	m_flResponseDelay = gpGlobals->time + RANDOM_FLOAT(3, 4);
+	m_flResponseDelay = gpGlobals->time + RANDOM_FLOAT(6, 8);
 	m_hTalkTarget = (CBaseMonster *)pSpeaker;
 }
 
