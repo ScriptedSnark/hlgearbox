@@ -41,6 +41,8 @@
 #include	"soundent.h"
 #include	"effects.h"
 #include	"customentity.h"
+#include	"gamerules.h"
+#include	"MethodPointerTable.h"
 
 int g_fGruntQuestion;				// true if an idle grunt asked a question. Cleared when someone answers.
 
@@ -62,6 +64,9 @@ extern DLL_GLOBAL int		g_iSkillLevel;
 #define HGRUNT_HANDGRENADE			( 1 << 1)
 #define HGRUNT_GRENADELAUNCHER		( 1 << 2)
 #define HGRUNT_SHOTGUN				( 1 << 3)
+#define SF_GRUNT_NO_COVER			( 1 << 15 )
+#define SF_GRUNT_HOLD_POSITION		( 1 << 18 )
+#define SF_WALL_ALLOW_GRUNT_TRACE	( 1 << 2 )
 
 #define HEAD_GROUP					1
 #define HEAD_GRUNT					0
@@ -86,6 +91,8 @@ extern DLL_GLOBAL int		g_iSkillLevel;
 #define		HGRUNT_AE_GREN_DROP		( 9 )
 #define		HGRUNT_AE_CAUGHT_ENEMY	( 10) // grunt established sight with an enemy (player only) that had previously eluded the squad.
 #define		HGRUNT_AE_DROP_GUN		( 11) // grunt (probably dead) is dropping his mp5.
+#define		HGRUNT_AE_GREN_THROW_BACK	( 12 )
+#define		HGRUNT_AE_GREN_HIDE			( 13 )
 
 //=========================================================
 // monster-specific schedule types
@@ -103,6 +110,9 @@ enum
 	SCHED_GRUNT_WAIT_FACE_ENEMY,
 	SCHED_GRUNT_TAKECOVER_FAILED,// special schedule type that forces analysis of conditions and picks the best possible schedule to recover from this type of failure.
 	SCHED_GRUNT_ELOF_FAIL,
+	SCHED_GRUNT_RELOAD_IN_PLACE,
+	SCHED_GRUNT_RUN_AWAY_FROM_BEST_SOUND,
+	SCHED_GRUNT_THROW_BACK_GRENADE,
 };
 
 //=========================================================
@@ -113,6 +123,9 @@ enum
 	TASK_GRUNT_FACE_TOSS_DIR = LAST_COMMON_TASK + 1,
 	TASK_GRUNT_SPEAK_SENTENCE,
 	TASK_GRUNT_CHECK_FIRE,
+	TASK_GRUNT_FIND_SOUND_RETREAT,
+	TASK_GRUNT_GET_PATH_TO_GRENADE,
+	TASK_GRUNT_THROW_BACK_GRENADE,
 };
 
 //=========================================================
@@ -153,6 +166,7 @@ public:
 	CBaseEntity	*Kick( void );
 	Schedule_t	*GetSchedule( void );
 	Schedule_t  *GetScheduleOfType ( int Type );
+	MONSTERSTATE GetIdealState( void );
 	void TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType);
 	int TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
 
@@ -183,6 +197,8 @@ public:
 	int		m_iShotgunShell;
 
 	int		m_iSentence;
+	EHANDLE m_pGrenadePickUp;
+	float m_flCoverTime;
 
 	static const char *pGruntSentences[];
 };
@@ -203,6 +219,8 @@ TYPEDESCRIPTION	CHGrunt::m_SaveData[] =
 //  DEFINE_FIELD( CShotgun, m_iBrassShell, FIELD_INTEGER ),
 //  DEFINE_FIELD( CShotgun, m_iShotgunShell, FIELD_INTEGER ),
 	DEFINE_FIELD( CHGrunt, m_iSentence, FIELD_INTEGER ),
+	DEFINE_FIELD( CHGrunt, m_pGrenadePickUp, FIELD_EHANDLE ),
+	DEFINE_FIELD( CHGrunt, m_flCoverTime, FIELD_FLOAT ),
 };
 
 IMPLEMENT_SAVERESTORE( CHGrunt, CSquadMonster );
@@ -457,6 +475,13 @@ BOOL CHGrunt :: CheckRangeAttack1 ( float flDot, float flDist )
 
 		// verify that a bullet fired from the gun will hit the enemy before the world.
 		UTIL_TraceLine( vecSrc, m_hEnemy->BodyTarget(vecSrc), ignore_monsters, ignore_glass, ENT(pev), &tr);
+		if ( RANDOM_LONG(0,4) && !FNullEnt( tr.pHit ) )
+		{
+			CBaseEntity *pHit = CBaseEntity::Instance( tr.pHit );
+			if ( pHit && (pHit->pev->spawnflags & SF_WALL_ALLOW_GRUNT_TRACE) &&
+				 !strncmp( STRING(pHit->pev->classname), "func_wall", 9 ) )
+				UTIL_TraceLine( tr.vecEndPos, m_hEnemy->BodyTarget(vecSrc), ignore_monsters, ignore_glass, pHit->edict(), &tr );
+		}
 
 		if ( tr.flFraction == 1.0 )
 		{
@@ -567,7 +592,7 @@ BOOL CHGrunt :: CheckRangeAttack2 ( float flDot, float flDist )
 			// don't throw
 			m_fThrowGrenade = FALSE;
 			// don't check again for a while.
-			m_flNextGrenadeCheck = gpGlobals->time + 1; // one full second.
+			m_flNextGrenadeCheck = gpGlobals->time + 6;
 		}
 	}
 	else
@@ -588,7 +613,7 @@ BOOL CHGrunt :: CheckRangeAttack2 ( float flDot, float flDist )
 			// don't throw
 			m_fThrowGrenade = FALSE;
 			// don't check again for a while.
-			m_flNextGrenadeCheck = gpGlobals->time + 1; // one full second.
+			m_flNextGrenadeCheck = gpGlobals->time + 6;
 		}
 	}
 
@@ -881,7 +906,14 @@ void CHGrunt :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 		case HGRUNT_AE_GREN_TOSS:
 		{
+			CGrenade *pGrenade = (CGrenade *)(CBaseEntity *)m_pGrenadePickUp;
 			UTIL_MakeVectors( pev->angles );
+			if ( pGrenade )
+			{
+				pGrenade->Rethrow( pev, GetGunPosition(), gpGlobals->v_forward * 500 + Vector( 0, 0, 150 ), pev->dmgtime - gpGlobals->time );
+				m_pGrenadePickUp = NULL;
+				break;
+			}
 			// CGrenade::ShootTimed( pev, pev->origin + gpGlobals->v_forward * 34 + Vector (0, 0, 32), m_vecTossVelocity, 3.5 );
 			CGrenade::ShootTimed( pev, GetGunPosition(), m_vecTossVelocity, 3.5 );
 
@@ -964,8 +996,24 @@ void CHGrunt :: HandleAnimEvent( MonsterEvent_t *pEvent )
 				SENTENCEG_PlayRndSz(ENT(pev), "HG_ALERT", HGRUNT_SENTENCE_VOLUME, GRUNT_ATTN, 0, m_voicePitch);
 				 JustSpoke();
 			}
-
 		}
+			// Fall through
+		case HGRUNT_AE_GREN_THROW_BACK:
+		{
+			CGrenade *pGrenade = (CGrenade *)(CBaseEntity *)m_pGrenadePickUp;
+			if ( pGrenade )
+			{
+				UTIL_MakeVectors( pev->angles );
+				pGrenade->Rethrow( pev, pev->velocity + gpGlobals->v_forward * 500 + Vector( 0, 0, 150 ), pev->dmgtime - gpGlobals->time );
+				m_pGrenadePickUp = NULL;
+			}
+			break;
+		}
+
+		case HGRUNT_AE_GREN_HIDE:
+			if ( m_pGrenadePickUp != NULL )
+				m_pGrenadePickUp->pev->effects |= EF_NODRAW;
+			break;
 
 		default:
 			CSquadMonster::HandleAnimEvent( pEvent );
@@ -980,7 +1028,7 @@ void CHGrunt :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/hgrunt.mdl");
+	SET_MODEL(ENT(pev), "models/hgrunt.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -1045,7 +1093,7 @@ void CHGrunt :: Spawn()
 //=========================================================
 void CHGrunt :: Precache()
 {
-	PRECACHE_MODEL("models/hgrunt.mdl");
+	PRECACHE_MODEL("models/hgrunt.dol");
 
 	PRECACHE_SOUND( "hgrunt/gr_mgun1.wav" );
 	PRECACHE_SOUND( "hgrunt/gr_mgun2.wav" );
@@ -1074,8 +1122,8 @@ void CHGrunt :: Precache()
 	else
 		m_voicePitch = 100;
 
-	m_iBrassShell = PRECACHE_MODEL ("models/shell.mdl");// brass shell
-	m_iShotgunShell = PRECACHE_MODEL ("models/shotgunshell.mdl");
+	m_iBrassShell = PRECACHE_MODEL ("models/shell.dol");// brass shell
+	m_iShotgunShell = PRECACHE_MODEL ("models/shotgunshell.dol");
 }	
 
 //=========================================================
@@ -1099,6 +1147,75 @@ void CHGrunt :: StartTask ( Task_t *pTask )
 		SpeakSentence();
 		TaskComplete();
 		break;
+
+	case TASK_GRUNT_FIND_SOUND_RETREAT:
+	{
+		CSound *pSound = PBestSound();
+		if ( !pSound )
+		{
+			TaskFail();
+			break;
+		}
+
+		Vector vecAway = (pev->origin - pSound->m_vecOrigin).Normalize();
+		Vector vecStart = pev->origin + Vector( 0, 0, 18 );
+		TraceResult tr;
+		UTIL_TraceLineEx( vecStart, vecStart + vecAway * 256, dont_ignore_monsters, edict(), &tr );
+		if ( tr.flFraction == 1 && MoveToLocation( ACT_RUN, 2, pev->origin + vecAway * 256 ) )
+		{
+			TaskComplete();
+			break;
+		}
+
+		UTIL_MakeVectors( UTIL_VecToAngles(vecAway) );
+		UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_right * 192, dont_ignore_monsters, edict(), &tr );
+		if ( tr.flFraction == 1 && MoveToLocation( ACT_RUN, 2, pev->origin + gpGlobals->v_right * 256 ) )
+		{
+			TaskComplete();
+			break;
+		}
+
+		UTIL_TraceLineEx( vecStart, vecStart + gpGlobals->v_right * -192, dont_ignore_monsters, edict(), &tr );
+		if ( tr.flFraction == 1 && MoveToLocation( ACT_RUN, 2, pev->origin + gpGlobals->v_right * -256 ) )
+			TaskComplete();
+		else
+			TaskFail();
+		break;
+	}
+
+	case TASK_GRUNT_GET_PATH_TO_GRENADE:
+	{
+		CGrenade *pGrenade = NULL;
+		float flDistance = 0.0f;
+		while ( (pGrenade = (CGrenade *)UTIL_FindEntityByClassname( pGrenade, "grenade" )) != NULL )
+		{
+			if ( pGrenade->m_fClaimed )
+				continue;
+			flDistance = (pGrenade->pev->origin - pev->origin).Length();
+			if ( flDistance < 192.0f )
+				break;
+		}
+		if ( pGrenade && (flDistance < 48.0f || MoveToLocation( ACT_RUN, 2.0f, pGrenade->pev->origin )) )
+		{
+			m_pGrenadePickUp = pGrenade;
+			pGrenade->m_fClaimed = TRUE;
+			pev->dmgtime = pGrenade->pev->dmgtime;
+			TaskComplete();
+		}
+		else
+			TaskFail();
+		break;
+	}
+
+	case TASK_GRUNT_THROW_BACK_GRENADE:
+	{
+		CBaseEntity *pGrenade = m_pGrenadePickUp;
+		if ( pGrenade && (pGrenade->pev->origin - pev->origin).Length() < 48.0f )
+			m_IdealActivity = ACT_SPECIAL_ATTACK2;
+		else
+			TaskFail();
+		break;
+	}
 	
 	case TASK_WALK_PATH:
 	case TASK_RUN_PATH:
@@ -1136,6 +1253,11 @@ void CHGrunt :: RunTask ( Task_t *pTask )
 {
 	switch ( pTask->iTask )
 	{
+	case TASK_GRUNT_THROW_BACK_GRENADE:
+		if ( m_fSequenceFinished )
+			TaskComplete();
+		break;
+
 	case TASK_GRUNT_FACE_TOSS_DIR:
 		{
 			// project a point along the toss vector and turn to face that point.
@@ -1568,7 +1690,7 @@ Schedule_t	slGruntTossGrenadeCover[] =
 //=========================================================
 Task_t	tlGruntTakeCoverFromBestSound[] =
 {
-	{ TASK_SET_FAIL_SCHEDULE,			(float)SCHED_COWER			},// duck and cover if cannot move from explosion
+	{ TASK_SET_FAIL_SCHEDULE,			(float)SCHED_GRUNT_RUN_AWAY_FROM_BEST_SOUND },
 	{ TASK_STOP_MOVING,					(float)0					},
 	{ TASK_FIND_COVER_FROM_BEST_SOUND,	(float)0					},
 	{ TASK_RUN_PATH,					(float)0					},
@@ -1586,6 +1708,38 @@ Schedule_t	slGruntTakeCoverFromBestSound[] =
 		0,
 		"GruntTakeCoverFromBestSound"
 	},
+};
+
+Task_t tlGruntRunAwayFromBestSound[] =
+{
+	{ TASK_SET_FAIL_SCHEDULE, (float)SCHED_GRUNT_THROW_BACK_GRENADE },
+	{ TASK_STOP_MOVING, 0 },
+	{ TASK_GRUNT_FIND_SOUND_RETREAT, 0 },
+	{ TASK_RUN_PATH, 0 },
+	{ TASK_WAIT_FOR_MOVEMENT, 0 },
+	{ TASK_REMEMBER, (float)bits_MEMORY_INCOVER },
+	{ TASK_TURN_LEFT, 179 },
+};
+
+Schedule_t slGruntRunAwayFromBestSound[] =
+{
+	{ tlGruntRunAwayFromBestSound, ARRAYSIZE( tlGruntRunAwayFromBestSound ), 0, 0, "GruntRunAwayFromBestSound" },
+};
+
+Task_t tlGruntThrowBack[] =
+{
+	{ TASK_SET_FAIL_SCHEDULE, (float)SCHED_COWER },
+	{ TASK_STOP_MOVING, 0 },
+	{ TASK_GRUNT_GET_PATH_TO_GRENADE, 0 },
+	{ TASK_RUN_PATH, 0 },
+	{ TASK_WAIT_FOR_MOVEMENT, 0 },
+	{ TASK_GRUNT_THROW_BACK_GRENADE, 0 },
+	{ TASK_TURN_LEFT, 179 },
+};
+
+Schedule_t slGruntThrowBack[] =
+{
+	{ tlGruntThrowBack, ARRAYSIZE( tlGruntThrowBack ), 0, 0, "GruntThrowBack" },
 };
 
 //=========================================================
@@ -1614,6 +1768,19 @@ Schedule_t slGruntHideReload[] =
 		bits_SOUND_DANGER,
 		"GruntHideReload"
 	}
+};
+
+Task_t tlGruntReloadInPlace[] =
+{
+	{ TASK_STOP_MOVING, 0 },
+	{ TASK_SET_FAIL_SCHEDULE, (float)SCHED_RELOAD },
+	{ TASK_FACE_ENEMY, 0 },
+	{ TASK_PLAY_SEQUENCE, (float)ACT_RELOAD },
+};
+
+Schedule_t slGruntReloadInPlace[] =
+{
+	{ tlGruntReloadInPlace, ARRAYSIZE( tlGruntReloadInPlace ), 0, bits_SOUND_DANGER, "GruntHideReload" },
 };
 
 //=========================================================
@@ -1856,6 +2023,9 @@ DEFINE_CUSTOM_SCHEDULES( CHGrunt )
 	slGruntRepel,
 	slGruntRepelAttack,
 	slGruntRepelLand,
+	slGruntRunAwayFromBestSound,
+	slGruntReloadInPlace,
+	slGruntThrowBack,
 };
 
 IMPLEMENT_CUSTOM_SCHEDULES( CHGrunt, CSquadMonster );
@@ -1866,7 +2036,6 @@ IMPLEMENT_CUSTOM_SCHEDULES( CHGrunt, CSquadMonster );
 void CHGrunt :: SetActivity ( Activity NewActivity )
 {
 	int	iSequence = ACTIVITY_NOT_AVAILABLE;
-	void *pmodel = GET_MODEL_PTR( ENT(pev) );
 
 	switch ( NewActivity)
 	{
@@ -1911,6 +2080,17 @@ void CHGrunt :: SetActivity ( Activity NewActivity )
 		{
 			// get launch anim
 			iSequence = LookupSequence( "launchgrenade" );
+		}
+		break;
+	case ACT_SPECIAL_ATTACK2:
+		{
+			CBaseEntity *pGrenade = m_pGrenadePickUp;
+			if ( !pGrenade )
+				iSequence = LookupActivity( ACT_IDLE_ANGRY );
+			else if ( pGrenade->pev->dmgtime - gpGlobals->time < 1 )
+				iSequence = LookupSequence( "kick_grenade" );
+			else
+				iSequence = LookupSequence( "throwback_grenade" );
 		}
 		break;
 	case ACT_RUN:
@@ -2021,7 +2201,8 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 					SENTENCEG_PlayRndSz( ENT(pev), "HG_GREN", HGRUNT_SENTENCE_VOLUME, GRUNT_ATTN, 0, m_voicePitch);
 					JustSpoke();
 				}
-				return GetScheduleOfType( SCHED_TAKE_COVER_FROM_BEST_SOUND );
+				return GetScheduleOfType( pev->spawnflags & SF_GRUNT_NO_COVER ?
+					SCHED_GRUNT_RUN_AWAY_FROM_BEST_SOUND : SCHED_TAKE_COVER_FROM_BEST_SOUND );
 			}
 			/*
 			if (!HasConditions( bits_COND_SEE_ENEMY ) && ( pSound->m_iType & (bits_SOUND_PLAYER | bits_SOUND_COMBAT) ))
@@ -2035,6 +2216,14 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 	{
 	case MONSTERSTATE_COMBAT:
 		{
+			CBaseEntity *pEventTarget = m_hAIEventTarget;
+			if ( pEventTarget )
+			{
+				if ( pEventTarget->pev->deadflag != DEAD_DEAD )
+					return GetScheduleOfType( SCHED_IDLE_STAND );
+				m_hAIEventTarget = NULL;
+			}
+
 // dead enemy
 			if ( HasConditions( bits_COND_ENEMY_DEAD ) )
 			{
@@ -2049,11 +2238,16 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 				{
 					MySquadLeader()->m_fEnemyEluded = FALSE;
 
-					if ( !IsLeader() )
+					BOOL fLeader = IsLeader();
+					if ( !fLeader && RANDOM_LONG(0,4) == 0 && gpGlobals->time - m_flCoverTime > 3.0f )
 					{
+						if ( pev->spawnflags & SF_GRUNT_NO_COVER )
+							return GetScheduleOfType ( SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE );
+
+						m_flCoverTime = gpGlobals->time;
 						return GetScheduleOfType ( SCHED_TAKE_COVER_FROM_ENEMY );
 					}
-					else 
+					if ( fLeader )
 					{
 						//!!!KELLY - the leader of a squad of grunts has just seen the player or a 
 						// monster and has made it the squad's enemy. You
@@ -2077,16 +2271,11 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 
 							JustSpoke();
 						}
-						
-						if ( HasConditions ( bits_COND_CAN_RANGE_ATTACK1 ) )
-						{
-							return GetScheduleOfType ( SCHED_GRUNT_SUPPRESS );
-						}
-						else
-						{
-							return GetScheduleOfType ( SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE );
-						}
 					}
+					if ( HasConditions ( bits_COND_CAN_RANGE_ATTACK1 ) )
+						return GetScheduleOfType ( SCHED_GRUNT_SUPPRESS );
+
+					return GetScheduleOfType ( SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE );
 				}
 			}
 // no ammo
@@ -2095,7 +2284,8 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 				//!!!KELLY - this individual just realized he's out of bullet ammo. 
 				// He's going to try to find cover to run to and reload, but rarely, if 
 				// none is available, he'll drop and reload in the open here. 
-				return GetScheduleOfType ( SCHED_GRUNT_COVER_AND_RELOAD );
+				return GetScheduleOfType( pev->spawnflags & SF_GRUNT_NO_COVER ?
+					SCHED_GRUNT_RELOAD_IN_PLACE : SCHED_GRUNT_COVER_AND_RELOAD );
 			}
 			
 // damaged just a little
@@ -2106,7 +2296,7 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 				// 10% chance of flinch.
 				int iPercent = RANDOM_LONG(0,99);
 
-				if ( iPercent <= 90 && m_hEnemy != NULL )
+				if ( iPercent <= 90 && m_hEnemy != NULL && gpGlobals->time - m_flCoverTime > 3.0f )
 				{
 					// only try to take cover if we actually have an enemy!
 
@@ -2117,6 +2307,10 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 						m_iSentence = HGRUNT_SENT_COVER;
 						//JustSpoke();
 					}
+					if ( pev->spawnflags & SF_GRUNT_NO_COVER )
+						return GetScheduleOfType( SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE );
+
+					m_flCoverTime = gpGlobals->time;
 					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
 				}
 				else
@@ -2163,8 +2357,13 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 				}
 				else
 				{
-					// hide!
-					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
+					if ( !(pev->spawnflags & SF_GRUNT_NO_COVER) && gpGlobals->time - m_flCoverTime > 3.0f )
+					{
+						// hide!
+						return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
+					}
+
+					return GetScheduleOfType( SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE );
 				}
 			}
 // can't see enemy
@@ -2244,7 +2443,7 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 			}
 			else
 			{
-				if ( RANDOM_LONG(0,1) )
+				if ( g_pGameRules->IsCoOp() || RANDOM_LONG(0,1) )
 				{
 					return &slGruntTakeCover[ 0 ];
 				}
@@ -2258,6 +2457,10 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 		{
 			return &slGruntTakeCoverFromBestSound[ 0 ];
 		}
+	case SCHED_GRUNT_RUN_AWAY_FROM_BEST_SOUND:
+		return slGruntRunAwayFromBestSound;
+	case SCHED_GRUNT_THROW_BACK_GRENADE:
+		return slGruntThrowBack;
 	case SCHED_GRUNT_TAKECOVER_FAILED:
 		{
 			if ( HasConditions( bits_COND_CAN_RANGE_ATTACK1 ) && OccupySlot( bits_SLOTS_HGRUNT_ENGAGE ) )
@@ -2271,11 +2474,16 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 	case SCHED_GRUNT_ELOF_FAIL:
 		{
 			// human grunt is unable to move to a position that allows him to attack the enemy.
-			return GetScheduleOfType ( SCHED_TAKE_COVER_FROM_ENEMY );
+			if ( !(pev->spawnflags & SF_GRUNT_NO_COVER) && gpGlobals->time - m_flCoverTime > 3.0f )
+				return GetScheduleOfType ( SCHED_TAKE_COVER_FROM_ENEMY );
+
+			return slGruntWaitInCover;
 		}
 		break;
 	case SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE:
 		{
+			if ( pev->spawnflags & SF_GRUNT_HOLD_POSITION )
+				return slGruntWaitInCover;
 			return &slGruntEstablishLineOfFire[ 0 ];
 		}
 		break;
@@ -2310,6 +2518,8 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 		{
 			return &slGruntHideReload[ 0 ];
 		}
+	case SCHED_GRUNT_RELOAD_IN_PLACE:
+		return slGruntReloadInPlace;
 	case SCHED_GRUNT_FOUND_ENEMY:
 		{
 			return &slGruntFoundEnemy[ 0 ];
@@ -2371,6 +2581,35 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 	}
 }
 
+MONSTERSTATE CHGrunt :: GetIdealState( void )
+{
+	if ( m_MonsterState == MONSTERSTATE_IDLE && (IScheduleFlags() & bits_COND_HEAR_SOUND) )
+	{
+		CSound *pSound = PBestSound();
+		if ( pSound )
+		{
+			MakeIdealYaw( pSound->m_vecOrigin );
+			TraceResult tr;
+			UTIL_TraceLineEx( pev->origin + pev->view_ofs, pSound->m_vecOrigin, dont_ignore_monsters, edict(), &tr );
+			CBaseEntity *pHit = FNullEnt( tr.pHit ) ? NULL : CBaseEntity::Instance( tr.pHit );
+			if ( pHit && (pHit->pev->spawnflags & SF_WALL_ALLOW_GRUNT_TRACE) &&
+				 !strncmp( STRING(pHit->pev->classname), "func_wall", 9 ) )
+			{
+				UTIL_TraceLineEx( tr.vecEndPos, pSound->m_vecOrigin, dont_ignore_monsters, pHit->edict(), &tr );
+				pHit = FNullEnt( tr.pHit ) ? NULL : CBaseEntity::Instance( tr.pHit );
+			}
+			if ( pHit && pHit->MyMonsterPointer() &&
+				(!pHit->IsPlayer() || !(pev->spawnflags & SF_MONSTER_IGNORE_PLAYERS)) )
+			{
+				m_hEnemy = pHit;
+				m_IdealMonsterState = MONSTERSTATE_COMBAT;
+				return m_IdealMonsterState;
+			}
+		}
+	}
+	return CSquadMonster::GetIdealState();
+}
+
 
 //=========================================================
 // CHGruntRepel - when triggered, spawns a monster_human_grunt
@@ -2382,7 +2621,7 @@ class CHGruntRepel : public CBaseMonster
 public:
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT RepelUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void RepelUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	int m_iSpriteTexture;	// Don't save, precache
 };
 
@@ -2393,19 +2632,19 @@ void CHGruntRepel::Spawn( void )
 	Precache( );
 	pev->solid = SOLID_NOT;
 
-	SetUse( RepelUse );
+	SetUse( &CHGruntRepel::RepelUse );
 }
 
 void CHGruntRepel::Precache( void )
 {
 	UTIL_PrecacheOther( "monster_human_grunt" );
-	m_iSpriteTexture = PRECACHE_MODEL( "sprites/rope.spr" );
+	m_iSpriteTexture = PRECACHE_MODEL( "sprites/rope.spz" );
 }
 
 void CHGruntRepel::RepelUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	TraceResult tr;
-	UTIL_TraceLine( pev->origin, pev->origin + Vector( 0, 0, -4096.0), dont_ignore_monsters, ENT(pev), &tr);
+	UTIL_TraceLineEx( pev->origin, pev->origin + Vector( 0, 0, -4096.0), dont_ignore_monsters, ENT(pev), &tr);
 	/*
 	if ( tr.pHit && Instance( tr.pHit )->pev->solid != SOLID_BSP) 
 		return NULL;
@@ -2419,11 +2658,11 @@ void CHGruntRepel::RepelUse ( CBaseEntity *pActivator, CBaseEntity *pCaller, USE
 	// UNDONE: position?
 	pGrunt->m_vecLastPosition = tr.vecEndPos;
 
-	CBeam *pBeam = CBeam::BeamCreate( "sprites/rope.spr", 10 );
+	CBeam *pBeam = CBeam::BeamCreate( "sprites/rope.spz", 10 );
 	pBeam->PointEntInit( pev->origin + Vector(0,0,112), pGrunt->entindex() );
 	pBeam->SetFlags( BEAM_FSOLID );
 	pBeam->SetColor( 255, 255, 255 );
-	pBeam->SetThink( SUB_Remove );
+	pBeam->SetThink( &CBeam::SUB_Remove );
 	pBeam->pev->nextthink = gpGlobals->time + -4096.0 * tr.flFraction / pGrunt->pev->velocity.z + 0.5;
 
 	UTIL_Remove( this );
@@ -2466,8 +2705,8 @@ LINK_ENTITY_TO_CLASS( monster_hgrunt_dead, CDeadHGrunt );
 //=========================================================
 void CDeadHGrunt :: Spawn( void )
 {
-	PRECACHE_MODEL("models/hgrunt.mdl");
-	SET_MODEL(ENT(pev), "models/hgrunt.mdl");
+	PRECACHE_MODEL("models/hgrunt.dol");
+	SET_MODEL(ENT(pev), "models/hgrunt.dol");
 
 	pev->effects		= 0;
 	pev->yaw_speed		= 8;
@@ -2514,4 +2753,9 @@ void CDeadHGrunt :: Spawn( void )
 	}
 
 	MonsterInitDead();
+}
+
+void RegisterHumanGruntMethods()
+{
+	RegisterMethodPointer("150", &CHGruntRepel::RepelUse);
 }
