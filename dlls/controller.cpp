@@ -26,6 +26,8 @@
 #include	"schedule.h"
 #include	"weapons.h"
 #include	"squadmonster.h"
+#include	"gamerules.h"
+#include	"MethodPointerTable.h"
 
 //=========================================================
 // Monster's Anim Events Go Here
@@ -127,6 +129,17 @@ const char *CController::pIdleSounds[] =
 	"controller/con_idle2.wav",
 	"controller/con_idle3.wav",
 	"controller/con_idle4.wav",
+	"controller/con_idle5.wav",
+};
+
+const char *pControllerCoOpAttackSounds[] =
+{
+	"controller/con_attack1.wav",
+	"controller/con_attack3.wav",
+};
+
+const char *pControllerCoOpIdleSounds[] =
+{
 	"controller/con_idle5.wav",
 };
 
@@ -241,17 +254,34 @@ void CController :: PainSound( void )
 
 void CController :: AlertSound( void )
 {
-	EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pAlertSounds ); 
+	if ( !g_pGameRules->IsCoOp() )
+	{
+		EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pAlertSounds );
+	}
 }
 
 void CController :: IdleSound( void )
 {
-	EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pIdleSounds ); 
+	if ( g_pGameRules->IsCoOp() )
+	{
+		EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pControllerCoOpIdleSounds );
+	}
+	else
+	{
+		EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pIdleSounds );
+	}
 }
 
 void CController :: AttackSound( void )
 {
-	EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pAttackSounds ); 
+	if ( g_pGameRules->IsCoOp() )
+	{
+		EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pControllerCoOpAttackSounds );
+	}
+	else
+	{
+		EMIT_SOUND_ARRAY_DYN( CHAN_VOICE, pAttackSounds );
+	}
 }
 
 void CController :: DeathSound( void )
@@ -273,19 +303,22 @@ void CController :: HandleAnimEvent( MonsterEvent_t *pEvent )
 			
 			GetAttachment( 0, vecStart, angleGun );
 			
-			MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-				WRITE_BYTE( TE_ELIGHT );
-				WRITE_SHORT( entindex( ) + 0x1000 );		// entity, attachment
-				WRITE_COORD( vecStart.x );		// origin
-				WRITE_COORD( vecStart.y );
-				WRITE_COORD( vecStart.z );
-				WRITE_COORD( 1 );	// radius
-				WRITE_BYTE( 255 );	// R
-				WRITE_BYTE( 192 );	// G
-				WRITE_BYTE( 64 );	// B
-				WRITE_BYTE( 20 );	// life * 10
-				WRITE_COORD( -32 ); // decay
-			MESSAGE_END();
+			if ( !g_pGameRules->IsCoOp() )
+			{
+				MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+					WRITE_BYTE( TE_ELIGHT );
+					WRITE_SHORT( entindex( ) + 0x1000 );		// entity, attachment
+					WRITE_COORD( vecStart.x );		// origin
+					WRITE_COORD( vecStart.y );
+					WRITE_COORD( vecStart.z );
+					WRITE_COORD( 1 );	// radius
+					WRITE_BYTE( 255 );	// R
+					WRITE_BYTE( 192 );	// G
+					WRITE_BYTE( 64 );	// B
+					WRITE_BYTE( 20 );	// life * 10
+					WRITE_COORD( -32 ); // decay
+				MESSAGE_END();
+			}
 
 			m_iBall[0] = 192;
 			m_iBallTime[0] = gpGlobals->time + atoi( pEvent->options ) / 15.0;
@@ -301,19 +334,22 @@ void CController :: HandleAnimEvent( MonsterEvent_t *pEvent )
 			
 			GetAttachment( 0, vecStart, angleGun );
 
-			MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-				WRITE_BYTE( TE_ELIGHT );
-				WRITE_SHORT( entindex( ) + 0x1000 );		// entity, attachment
-				WRITE_COORD( 0 );		// origin
-				WRITE_COORD( 0 );
-				WRITE_COORD( 0 );
-				WRITE_COORD( 32 );	// radius
-				WRITE_BYTE( 255 );	// R
-				WRITE_BYTE( 192 );	// G
-				WRITE_BYTE( 64 );	// B
-				WRITE_BYTE( 10 );	// life * 10
-				WRITE_COORD( 32 ); // decay
-			MESSAGE_END();
+			if ( !g_pGameRules->IsCoOp() )
+			{
+				MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+					WRITE_BYTE( TE_ELIGHT );
+					WRITE_SHORT( entindex( ) + 0x1000 );		// entity, attachment
+					WRITE_COORD( 0 );		// origin
+					WRITE_COORD( 0 );
+					WRITE_COORD( 0 );
+					WRITE_COORD( 32 );	// radius
+					WRITE_BYTE( 255 );	// R
+					WRITE_BYTE( 192 );	// G
+					WRITE_BYTE( 64 );	// B
+					WRITE_BYTE( 10 );	// life * 10
+					WRITE_COORD( 32 ); // decay
+				MESSAGE_END();
+			}
 
 			CBaseMonster *pBall = (CBaseMonster*)Create( "controller_head_ball", vecStart, pev->angles, edict() );
 
@@ -361,7 +397,7 @@ void CController :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/controller.mdl");
+	SET_MODEL(ENT(pev), "models/controller.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, 0 ), Vector( 32, 32, 64 ));
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -381,15 +417,32 @@ void CController :: Spawn()
 //=========================================================
 void CController :: Precache()
 {
-	PRECACHE_MODEL("models/controller.mdl");
+	PRECACHE_MODEL("models/controller.dol");
 
-	PRECACHE_SOUND_ARRAY( pAttackSounds );
-	PRECACHE_SOUND_ARRAY( pIdleSounds );
-	PRECACHE_SOUND_ARRAY( pAlertSounds );
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pControllerCoOpAttackSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pAttackSounds );
+	}
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pControllerCoOpIdleSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pIdleSounds );
+	}
+	if ( !g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pAlertSounds );
+	}
 	PRECACHE_SOUND_ARRAY( pPainSounds );
 	PRECACHE_SOUND_ARRAY( pDeathSounds );
 
-	PRECACHE_MODEL( "sprites/xspark4.spr");
+	PRECACHE_MODEL( "sprites/xspark4.spz");
 
 	UTIL_PrecacheOther( "controller_energy_ball" );
 	UTIL_PrecacheOther( "controller_head_ball" );
@@ -632,7 +685,7 @@ void CController :: RunTask ( Task_t *pTask )
 	{
 		Vector vecHand, vecAngle;
 		
-		GetAttachment( 2, vecHand, vecAngle );
+		GetAttachment( 1, vecHand, vecAngle );
 	
 		while (m_flShootTime < m_flShootEnd && m_flShootTime < gpGlobals->time)
 		{
@@ -848,9 +901,9 @@ void CController :: RunAI( void )
 	{
 		if (m_pBall[i] == NULL)
 		{
-			m_pBall[i] = CSprite::SpriteCreate( "sprites/xspark4.spr", pev->origin, TRUE );
+			m_pBall[i] = CSprite::SpriteCreate( "sprites/xspark4.spz", pev->origin, TRUE );
 			m_pBall[i]->SetTransparency( kRenderGlow, 255, 255, 255, 255, kRenderFxNoDissipation );
-			m_pBall[i]->SetAttachment( edict(), (i + 3) );
+			m_pBall[i]->SetAttachment( edict(), i + 2 );
 			m_pBall[i]->SetScale( 1.0 );
 		}
 
@@ -860,26 +913,29 @@ void CController :: RunAI( void )
 		else
 			t = 1.0;
 
-		m_iBallCurrent[i] += (m_iBall[i] - m_iBallCurrent[i]) * t;
+		m_iBallCurrent[i] += (int)((m_iBall[i] - m_iBallCurrent[i]) * t);
 
 		m_pBall[i]->SetBrightness( m_iBallCurrent[i] );
 
-		GetAttachment( i + 2, vecStart, angleGun );
+		GetAttachment( i + 1, vecStart, angleGun );
 		UTIL_SetOrigin( m_pBall[i]->pev, vecStart );
 		
-		MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-			WRITE_BYTE( TE_ELIGHT );
-			WRITE_SHORT( entindex( ) + 0x1000 * (i + 3) );		// entity, attachment
-			WRITE_COORD( vecStart.x );		// origin
-			WRITE_COORD( vecStart.y );
-			WRITE_COORD( vecStart.z );
-			WRITE_COORD( m_iBallCurrent[i] / 8 );	// radius
-			WRITE_BYTE( 255 );	// R
-			WRITE_BYTE( 192 );	// G
-			WRITE_BYTE( 64 );	// B
-			WRITE_BYTE( 5 );	// life * 10
-			WRITE_COORD( 0 ); // decay
-		MESSAGE_END();
+		if ( !g_pGameRules->IsCoOp() )
+		{
+			MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+				WRITE_BYTE( TE_ELIGHT );
+				WRITE_SHORT( entindex( ) + 0x1000 * (i + 2) );		// entity, attachment
+				WRITE_COORD( vecStart.x );		// origin
+				WRITE_COORD( vecStart.y );
+				WRITE_COORD( vecStart.z );
+				WRITE_COORD( m_iBallCurrent[i] / 8 );	// radius
+				WRITE_BYTE( 255 );	// R
+				WRITE_BYTE( 192 );	// G
+				WRITE_BYTE( 64 );	// B
+				WRITE_BYTE( 5 );	// life * 10
+				WRITE_COORD( 0 ); // decay
+			MESSAGE_END();
+		}
 	}
 }
 
@@ -1136,15 +1192,16 @@ void CController::MoveExecute( CBaseEntity *pTargetEnt, const Vector &vecDir, fl
 //=========================================================
 class CControllerHeadBall : public CBaseMonster
 {
+	friend void RegisterControllerMethods();
+
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT HuntThink( void );
-	void EXPORT DieThink( void );
-	void EXPORT BounceTouch( CBaseEntity *pOther );
+	void HuntThink( void );
+	void DieThink( void );
+	void BounceTouch( CBaseEntity *pOther );
 	void MovetoTarget( Vector vecTarget );
 	void Crawl( void );
 	int m_iTrail;
-	int m_flNextAttack;
 	Vector m_vecIdeal;
 	EHANDLE m_hOwner;
 };
@@ -1159,7 +1216,7 @@ void CControllerHeadBall :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "sprites/xspark4.spr");
+	SET_MODEL(ENT(pev), "sprites/xspark4.spz");
 	pev->rendermode = kRenderTransAdd;
 	pev->rendercolor.x = 255;
 	pev->rendercolor.y = 255;
@@ -1170,8 +1227,8 @@ void CControllerHeadBall :: Spawn( void )
 	UTIL_SetSize(pev, Vector( 0, 0, 0), Vector(0, 0, 0));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetThink( HuntThink );
-	SetTouch( BounceTouch );
+	SetThink( &CControllerHeadBall::HuntThink );
+	SetTouch( &CControllerHeadBall::BounceTouch );
 
 	m_vecIdeal = Vector( 0, 0, 0 );
 
@@ -1184,7 +1241,7 @@ void CControllerHeadBall :: Spawn( void )
 
 void CControllerHeadBall :: Precache( void )
 {
-	PRECACHE_MODEL("sprites/xspark1.spr");
+	PRECACHE_MODEL("sprites/xspark1.spz");
 	PRECACHE_SOUND("debris/zap4.wav");
 	PRECACHE_SOUND("weapons/electro4.wav");
 }
@@ -1196,19 +1253,22 @@ void CControllerHeadBall :: HuntThink( void  )
 
 	pev->renderamt -= 5;
 
-	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-		WRITE_BYTE( TE_ELIGHT );
-		WRITE_SHORT( entindex( ) );		// entity, attachment
-		WRITE_COORD( pev->origin.x );		// origin
-		WRITE_COORD( pev->origin.y );
-		WRITE_COORD( pev->origin.z );
-		WRITE_COORD( pev->renderamt / 16 );	// radius
-		WRITE_BYTE( 255 );	// R
-		WRITE_BYTE( 255 );	// G
-		WRITE_BYTE( 255 );	// B
-		WRITE_BYTE( 2 );	// life * 10
-		WRITE_COORD( 0 ); // decay
-	MESSAGE_END();
+	if ( !g_pGameRules->IsCoOp() )
+	{
+		MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+			WRITE_BYTE( TE_ELIGHT );
+			WRITE_SHORT( entindex( ) );		// entity, attachment
+			WRITE_COORD( pev->origin.x );		// origin
+			WRITE_COORD( pev->origin.y );
+			WRITE_COORD( pev->origin.z );
+			WRITE_COORD( pev->renderamt / 16 );	// radius
+			WRITE_BYTE( 255 );	// R
+			WRITE_BYTE( 255 );	// G
+			WRITE_BYTE( 255 );	// B
+			WRITE_BYTE( 2 );	// life * 10
+			WRITE_COORD( 0 ); // decay
+		MESSAGE_END();
+	}
 
 	// check world boundaries
 	if (gpGlobals->time - pev->dmgtime > 5 || pev->renderamt < 64 || m_hEnemy == NULL || m_hOwner == NULL || pev->origin.x < -4096 || pev->origin.x > 4096 || pev->origin.y < -4096 || pev->origin.y > 4096 || pev->origin.z < -4096 || pev->origin.z > 4096)
@@ -1224,7 +1284,7 @@ void CControllerHeadBall :: HuntThink( void  )
 	{
 		TraceResult tr;
 
-		UTIL_TraceLine( pev->origin, m_hEnemy->Center(), dont_ignore_monsters, ENT(pev), &tr );
+		UTIL_TraceLineEx( pev->origin, m_hEnemy->Center(), dont_ignore_monsters, ENT(pev), &tr );
 
 		CBaseEntity *pEntity = CBaseEntity::Instance(tr.pHit);
 		if (pEntity != NULL && pEntity->pev->takedamage)
@@ -1255,9 +1315,7 @@ void CControllerHeadBall :: HuntThink( void  )
 
 		UTIL_EmitAmbientSound( ENT(pev), tr.vecEndPos, "weapons/electro4.wav", 0.5, ATTN_NORM, 0, RANDOM_LONG( 140, 160 ) );
 
-		m_flNextAttack = gpGlobals->time + 3.0;
-
-		SetThink( DieThink );
+		SetThink( &CControllerHeadBall::DieThink );
 		pev->nextthink = gpGlobals->time + 0.3;
 	}
 
@@ -1336,14 +1394,25 @@ void CControllerHeadBall::BounceTouch( CBaseEntity *pOther )
 
 class CControllerZapBall : public CBaseMonster
 {
+	friend void RegisterControllerMethods();
+
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT AnimateThink( void );
-	void EXPORT ExplodeTouch( CBaseEntity *pOther );
+	void AnimateThink( void );
+	void ExplodeTouch( CBaseEntity *pOther );
 
 	EHANDLE m_hOwner;
 };
 LINK_ENTITY_TO_CLASS( controller_energy_ball, CControllerZapBall );
+
+void RegisterControllerMethods()
+{
+	RegisterMethodPointer("062", &CControllerHeadBall::DieThink);
+	RegisterMethodPointer("063", &CControllerHeadBall::HuntThink);
+	RegisterMethodPointer("064", &CControllerZapBall::AnimateThink);
+	RegisterMethodPointer("065", &CControllerHeadBall::BounceTouch);
+	RegisterMethodPointer("066", &CControllerZapBall::ExplodeTouch);
+}
 
 
 void CControllerZapBall :: Spawn( void )
@@ -1353,7 +1422,7 @@ void CControllerZapBall :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "sprites/xspark4.spr");
+	SET_MODEL(ENT(pev), "sprites/xspark4.spz");
 	pev->rendermode = kRenderTransAdd;
 	pev->rendercolor.x = 255;
 	pev->rendercolor.y = 255;
@@ -1364,8 +1433,8 @@ void CControllerZapBall :: Spawn( void )
 	UTIL_SetSize(pev, Vector( 0, 0, 0), Vector(0, 0, 0));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetThink( AnimateThink );
-	SetTouch( ExplodeTouch );
+	SetThink( &CControllerZapBall::AnimateThink );
+	SetTouch( &CControllerZapBall::ExplodeTouch );
 
 	m_hOwner = Instance( pev->owner );
 	pev->dmgtime = gpGlobals->time; // keep track of when ball spawned
@@ -1375,7 +1444,7 @@ void CControllerZapBall :: Spawn( void )
 
 void CControllerZapBall :: Precache( void )
 {
-	PRECACHE_MODEL("sprites/xspark4.spr");
+	PRECACHE_MODEL("sprites/xspark4.spz");
 	// PRECACHE_SOUND("debris/zap4.wav");
 	// PRECACHE_SOUND("weapons/electro4.wav");
 }
