@@ -26,6 +26,7 @@
 #include	"squadmonster.h"
 #include	"weapons.h"
 #include	"soundent.h"
+#include	"game.h"
 
 extern DLL_GLOBAL int  g_iSkillLevel;
 
@@ -102,6 +103,7 @@ public:
 	int		m_iFrustration;
 
 	int		m_iShell;
+	float m_flCoverTime;
 };
 LINK_ENTITY_TO_CLASS( monster_human_assassin, CHAssassin );
 
@@ -120,6 +122,7 @@ TYPEDESCRIPTION	CHAssassin::m_SaveData[] =
 
 	DEFINE_FIELD( CHAssassin, m_iTargetRanderamt, FIELD_INTEGER ),
 	DEFINE_FIELD( CHAssassin, m_iFrustration, FIELD_INTEGER ),
+	DEFINE_FIELD( CHAssassin, m_flCoverTime, FIELD_FLOAT ),
 };
 
 IMPLEMENT_SAVERESTORE( CHAssassin, CBaseMonster );
@@ -280,7 +283,7 @@ void CHAssassin :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/hassassin.mdl");
+	SET_MODEL(ENT(pev), "models/hassassin.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -307,14 +310,14 @@ void CHAssassin :: Spawn()
 //=========================================================
 void CHAssassin :: Precache()
 {
-	PRECACHE_MODEL("models/hassassin.mdl");
+	PRECACHE_MODEL("models/hassassin.dol");
 
 	PRECACHE_SOUND("weapons/pl_gun1.wav");
 	PRECACHE_SOUND("weapons/pl_gun2.wav");
 
 	PRECACHE_SOUND("debris/beamstart1.wav");
 
-	m_iShell = PRECACHE_MODEL ("models/shell.mdl");// brass shell
+	m_iShell = PRECACHE_MODEL ("models/shell.dol");// brass shell
 }	
 	
 
@@ -630,14 +633,14 @@ BOOL CHAssassin :: CheckMeleeAttack1 ( float flDot, float flDist )
 
 		Vector vecDest = pev->origin + Vector( RANDOM_FLOAT( -64, 64), RANDOM_FLOAT( -64, 64 ), 160 );
 
-		UTIL_TraceHull( pev->origin + Vector( 0, 0, 36 ), vecDest + Vector( 0, 0, 36 ), dont_ignore_monsters, human_hull, ENT(pev), &tr);
+		UTIL_TraceLineEx( pev->origin + Vector( 0, 0, 36 ), vecDest + Vector( 0, 0, 36 ), dont_ignore_monsters, ENT(pev), &tr );
 
 		if ( tr.fStartSolid || tr.flFraction < 1.0)
 		{
 			return FALSE;
 		}
 
-		float flGravity = CVAR_GET_FLOAT( "sv_gravity" );
+		float flGravity = g_psv_gravity->value;
 
 		float time = sqrt( 160 / (0.5 * flGravity));
 		float speed = flGravity * time / 160;
@@ -661,7 +664,7 @@ BOOL CHAssassin :: CheckRangeAttack1 ( float flDot, float flDist )
 		Vector vecSrc = GetGunPosition();
 
 		// verify that a bullet fired from the gun will hit the enemy before the world.
-		UTIL_TraceLine( vecSrc, m_hEnemy->BodyTarget(vecSrc), dont_ignore_monsters, ENT(pev), &tr);
+		UTIL_TraceLineEx( vecSrc, m_hEnemy->BodyTarget(vecSrc), dont_ignore_monsters, ENT(pev), &tr );
 
 		if ( tr.flFraction == 1 || tr.pHit == m_hEnemy->edict() )
 		{
@@ -700,6 +703,7 @@ BOOL CHAssassin :: CheckRangeAttack2 ( float flDot, float flDist )
 
 			return TRUE;
 		}
+		m_flNextGrenadeCheck = gpGlobals->time + 6;
 	}
 
 	return FALSE;
@@ -843,8 +847,9 @@ Schedule_t *CHAssassin :: GetSchedule ( void )
 				pSound = PBestSound();
 
 				ASSERT( pSound != NULL );
-				if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) )
+				if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) && gpGlobals->time - m_flCoverTime > 3.0f )
 				{
+					m_flCoverTime = gpGlobals->time;
 					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_BEST_SOUND );
 				}
 				if ( pSound && (pSound->m_iType & bits_SOUND_COMBAT) )
@@ -891,8 +896,9 @@ Schedule_t *CHAssassin :: GetSchedule ( void )
 				pSound = PBestSound();
 
 				ASSERT( pSound != NULL );
-				if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) )
+				if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) && gpGlobals->time - m_flCoverTime > 3.0f )
 				{
+					m_flCoverTime = gpGlobals->time;
 					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_BEST_SOUND );
 				}
 			}
@@ -943,9 +949,10 @@ Schedule_t *CHAssassin :: GetSchedule ( void )
 			}
 
 		// new enemy
-			if ( HasConditions ( bits_COND_NEW_ENEMY ) )
+			if ( HasConditions ( bits_COND_NEW_ENEMY ) && gpGlobals->time - m_flCoverTime > 3.0f )
 			{
 				// ALERT( at_console, "take cover\n");
+				m_flCoverTime = gpGlobals->time;
 				return GetScheduleOfType ( SCHED_TAKE_COVER_FROM_ENEMY );
 			}
 
