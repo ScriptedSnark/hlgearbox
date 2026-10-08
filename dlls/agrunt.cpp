@@ -25,6 +25,7 @@
 #include	"weapons.h"
 #include	"soundent.h"
 #include	"hornet.h"
+#include	"gamerules.h"
 
 //=========================================================
 // monster-specific schedule types
@@ -156,6 +157,12 @@ const char *CAGrunt::pAttackSounds[] =
 	"agrunt/ag_attack3.wav",
 };
 
+const char *pAgruntCoopAttackSounds[] =
+{
+	"agrunt/ag_attack2.wav",
+	"agrunt/ag_attack3.wav",
+};
+
 const char *CAGrunt::pDieSounds[] =
 {
 	"agrunt/ag_die1.wav",
@@ -172,9 +179,24 @@ const char *CAGrunt::pPainSounds[] =
 	"agrunt/ag_pain5.wav",
 };
 
+const char *pAgruntCoopPainSounds[] =
+{
+	"agrunt/ag_pain1.wav",
+	"agrunt/ag_pain2.wav",
+	"agrunt/ag_pain3.wav",
+	"agrunt/ag_pain4.wav",
+};
+
 const char *CAGrunt::pIdleSounds[] =
 {
 	"agrunt/ag_idle1.wav",
+	"agrunt/ag_idle2.wav",
+	"agrunt/ag_idle3.wav",
+	"agrunt/ag_idle4.wav",
+};
+
+const char *pAgruntCoopIdleSounds[] =
+{
 	"agrunt/ag_idle2.wav",
 	"agrunt/ag_idle3.wav",
 	"agrunt/ag_idle4.wav",
@@ -185,6 +207,11 @@ const char *CAGrunt::pAlertSounds[] =
 	"agrunt/ag_alert1.wav",
 	"agrunt/ag_alert3.wav",
 	"agrunt/ag_alert4.wav",
+	"agrunt/ag_alert5.wav",
+};
+
+const char *pAgruntCoopAlertSounds[] =
+{
 	"agrunt/ag_alert5.wav",
 };
 
@@ -310,13 +337,19 @@ void CAGrunt :: PrescheduleThink ( void )
 
 			do
 			{
-				num = RANDOM_LONG(0,ARRAYSIZE(pIdleSounds)-1);
+				if ( g_pGameRules->IsCoOp() )
+					num = RANDOM_LONG(0,ARRAYSIZE(pAgruntCoopIdleSounds)-1);
+				else
+					num = RANDOM_LONG(0,ARRAYSIZE(pIdleSounds)-1);
 			} while( num == m_iLastWord );
 
 			m_iLastWord = num;
 
 			// play a new sound
-			EMIT_SOUND ( ENT(pev), CHAN_VOICE, pIdleSounds[ num ], 1.0, ATTN_NORM );
+			if ( g_pGameRules->IsCoOp() )
+				EMIT_SOUND ( ENT(pev), CHAN_VOICE, pAgruntCoopIdleSounds[ num ], 1.0, ATTN_NORM );
+			else
+				EMIT_SOUND ( ENT(pev), CHAN_VOICE, pIdleSounds[ num ], 1.0, ATTN_NORM );
 
 			// is this word our last?
 			if ( RANDOM_LONG( 1, 10 ) <= 1 )
@@ -349,7 +382,10 @@ void CAGrunt :: AlertSound ( void )
 {
 	StopTalking();
 
-	EMIT_SOUND ( ENT(pev), CHAN_VOICE, pAlertSounds[RANDOM_LONG(0,ARRAYSIZE(pAlertSounds)-1)], 1.0, ATTN_NORM );
+	if ( g_pGameRules->IsCoOp() )
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pAgruntCoopAlertSounds), 1.0, ATTN_NORM );
+	else
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pAlertSounds), 1.0, ATTN_NORM );
 }
 
 //=========================================================
@@ -359,7 +395,10 @@ void CAGrunt :: AttackSound ( void )
 {
 	StopTalking();
 
-	EMIT_SOUND ( ENT(pev), CHAN_VOICE, pAttackSounds[RANDOM_LONG(0,ARRAYSIZE(pAttackSounds)-1)], 1.0, ATTN_NORM );
+	if ( g_pGameRules->IsCoOp() )
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pAgruntCoopAttackSounds), 1.0, ATTN_NORM );
+	else
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pAttackSounds), 1.0, ATTN_NORM );
 }
 
 //=========================================================
@@ -376,7 +415,10 @@ void CAGrunt :: PainSound ( void )
 
 	StopTalking();
 
-	EMIT_SOUND ( ENT(pev), CHAN_VOICE, pPainSounds[RANDOM_LONG(0,ARRAYSIZE(pPainSounds)-1)], 1.0, ATTN_NORM );
+	if ( g_pGameRules->IsCoOp() )
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pAgruntCoopPainSounds), 1.0, ATTN_NORM );
+	else
+		EMIT_SOUND ( ENT(pev), CHAN_VOICE, RANDOM_SOUND_ARRAY(pPainSounds), 1.0, ATTN_NORM );
 }
 
 //=========================================================
@@ -442,7 +484,7 @@ void CAGrunt :: HandleAnimEvent( MonsterEvent_t *pEvent )
 				vecDirToEnemy = gpGlobals->v_forward;
 			}
 
-			pev->effects = EF_MUZZLEFLASH;
+			pev->effects |= EF_MUZZLEFLASH;
 
 			// make angles +-180
 			if (angDir.x > 180)
@@ -567,7 +609,7 @@ void CAGrunt :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/agrunt.mdl");
+	SET_MODEL(ENT(pev), "models/agrunt.dol");
 	UTIL_SetSize(pev, Vector(-32, -32, 0), Vector(32, 32, 64));
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -595,7 +637,7 @@ void CAGrunt :: Precache()
 {
 	int i;
 
-	PRECACHE_MODEL("models/agrunt.mdl");
+	PRECACHE_MODEL("models/agrunt.dol");
 
 	for ( i = 0; i < ARRAYSIZE( pAttackHitSounds ); i++ )
 		PRECACHE_SOUND((char *)pAttackHitSounds[i]);
@@ -603,25 +645,49 @@ void CAGrunt :: Precache()
 	for ( i = 0; i < ARRAYSIZE( pAttackMissSounds ); i++ )
 		PRECACHE_SOUND((char *)pAttackMissSounds[i]);
 
-	for ( i = 0; i < ARRAYSIZE( pIdleSounds ); i++ )
-		PRECACHE_SOUND((char *)pIdleSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pAgruntCoopIdleSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pIdleSounds );
+	}
 
 	for ( i = 0; i < ARRAYSIZE( pDieSounds ); i++ )
 		PRECACHE_SOUND((char *)pDieSounds[i]);
 
-	for ( i = 0; i < ARRAYSIZE( pPainSounds ); i++ )
-		PRECACHE_SOUND((char *)pPainSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pAgruntCoopPainSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pPainSounds );
+	}
 
-	for ( i = 0; i < ARRAYSIZE( pAttackSounds ); i++ )
-		PRECACHE_SOUND((char *)pAttackSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pAgruntCoopAttackSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pAttackSounds );
+	}
 
-	for ( i = 0; i < ARRAYSIZE( pAlertSounds ); i++ )
-		PRECACHE_SOUND((char *)pAlertSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pAgruntCoopAlertSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pAlertSounds );
+	}
 
 
 	PRECACHE_SOUND( "hassault/hw_shoot1.wav" );
 
-	iAgruntMuzzleFlash = PRECACHE_MODEL( "sprites/muz4.spr" );
+	iAgruntMuzzleFlash = PRECACHE_MODEL( "sprites/muz4.spz" );
 
 	UTIL_PrecacheOther( "hornet" );
 }	
@@ -924,14 +990,13 @@ BOOL CAGrunt :: CheckRangeAttack1 ( float flDot, float flDist )
 	if ( HasConditions( bits_COND_SEE_ENEMY ) && flDist >= AGRUNT_MELEE_DIST && flDist <= 1024 && flDot >= 0.5 && NoFriendlyFire() )
 	{
 		TraceResult	tr;
-		Vector	vecArmPos, vecArmDir;
 
 		// verify that a shot fired from the gun will hit the enemy before the world.
 		// !!!LATER - we may wish to do something different for projectile weapons as opposed to instant-hit
 		UTIL_MakeVectors( pev->angles );
-		GetAttachment( 0, vecArmPos, vecArmDir );
+		Vector vecSrc = pev->origin + pev->view_ofs;
 //		UTIL_TraceLine( vecArmPos, vecArmPos + gpGlobals->v_forward * 256, ignore_monsters, ENT(pev), &tr);
-		UTIL_TraceLine( vecArmPos, m_hEnemy->BodyTarget(vecArmPos), dont_ignore_monsters, ENT(pev), &tr);
+		UTIL_TraceLineEx( vecSrc, m_hEnemy->BodyTarget(vecSrc), dont_ignore_monsters, ENT(pev), &tr);
 
 		if ( tr.flFraction == 1.0 || tr.pHit == m_hEnemy->edict() )
 		{
