@@ -25,6 +25,7 @@
 #include	"effects.h"
 #include	"weapons.h"
 #include	"soundent.h"
+#include	"host.h"
 
 extern DLL_GLOBAL int		g_iSkillLevel;
 
@@ -87,6 +88,7 @@ public:
 	int	m_voicePitch;
 
 	EHANDLE m_hDead;
+	float m_flCoverTime;
 
 	static const char *pAttackHitSounds[];
 	static const char *pAttackMissSounds[];
@@ -108,6 +110,7 @@ TYPEDESCRIPTION	CISlave::m_SaveData[] =
 	DEFINE_FIELD( CISlave, m_voicePitch, FIELD_INTEGER ),
 
 	DEFINE_FIELD( CISlave, m_hDead, FIELD_EHANDLE ),
+	DEFINE_FIELD( CISlave, m_flCoverTime, FIELD_FLOAT ),
 
 };
 
@@ -361,7 +364,7 @@ void CISlave :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 			UTIL_MakeAimVectors( pev->angles );
 
-			if (m_iBeams == 0)
+			if ( host_numclients == 1 && m_iBeams == 0 )
 			{
 				Vector vecSrc = pev->origin + gpGlobals->v_forward * 2;
 				MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSrc );
@@ -408,7 +411,6 @@ void CISlave :: HandleAnimEvent( MonsterEvent_t *pEvent )
 				if ( !trace.fStartSolid )
 				{
 					CBaseEntity *pNew = Create( "monster_alien_slave", m_hDead->pev->origin, m_hDead->pev->angles );
-					CBaseMonster *pNewMonster = pNew->MyMonsterPointer( );
 					pNew->pev->spawnflags |= 1;
 					WackBeam( -1, pNew );
 					WackBeam( 1, pNew );
@@ -526,7 +528,7 @@ void CISlave :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/islave.mdl");
+	SET_MODEL(ENT(pev), "models/islave.dol");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -551,8 +553,8 @@ void CISlave :: Precache()
 {
 	int i;
 
-	PRECACHE_MODEL("models/islave.mdl");
-	PRECACHE_MODEL("sprites/lgtning.spr");
+	PRECACHE_MODEL("models/islave.dol");
+	PRECACHE_MODEL("sprites/lgtning.spz");
 	PRECACHE_SOUND("debris/zap1.wav");
 	PRECACHE_SOUND("debris/zap4.wav");
 	PRECACHE_SOUND("weapons/electro4.wav");
@@ -659,8 +661,11 @@ Schedule_t *CISlave :: GetSchedule( void )
 
 		ASSERT( pSound != NULL );
 
-		if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) )
+		if ( pSound && (pSound->m_iType & bits_SOUND_DANGER) && gpGlobals->time - m_flCoverTime > 3.0f )
+		{
+			m_flCoverTime = gpGlobals->time;
 			return GetScheduleOfType( SCHED_TAKE_COVER_FROM_BEST_SOUND );
+		}
 		if ( pSound->m_iType & bits_SOUND_COMBAT )
 			m_afMemory |= bits_MEMORY_PROVOKED;
 	}
@@ -680,13 +685,11 @@ Schedule_t *CISlave :: GetSchedule( void )
 			if (!HasConditions( bits_COND_CAN_MELEE_ATTACK1 ))
 			{
 				m_failSchedule = SCHED_CHASE_ENEMY;
-				if (HasConditions( bits_COND_LIGHT_DAMAGE | bits_COND_HEAVY_DAMAGE))
+				if ( (HasConditions( bits_COND_LIGHT_DAMAGE | bits_COND_HEAVY_DAMAGE ) ||
+					  (HasConditions( bits_COND_SEE_ENEMY ) && HasConditions( bits_COND_ENEMY_FACING_ME ))) &&
+					 gpGlobals->time - m_flCoverTime > 3.0f )
 				{
-					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
-				}
-				if ( HasConditions ( bits_COND_SEE_ENEMY ) && HasConditions ( bits_COND_ENEMY_FACING_ME ) )
-				{
-					// ALERT( at_console, "exposed\n");
+					m_flCoverTime = gpGlobals->time;
 					return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
 				}
 			}
@@ -725,7 +728,7 @@ void CISlave :: ArmBeam( int side )
 	TraceResult tr;
 	float flDist = 1.0;
 	
-	if (m_iBeams >= ISLAVE_MAX_BEAMS)
+	if ( m_iBeams >= (host_numclients == 1 ? ISLAVE_MAX_BEAMS : 4) )
 		return;
 
 	UTIL_MakeAimVectors( pev->angles );
@@ -735,7 +738,7 @@ void CISlave :: ArmBeam( int side )
 	{
 		Vector vecAim = gpGlobals->v_right * side * RANDOM_FLOAT( 0, 1 ) + gpGlobals->v_up * RANDOM_FLOAT( -1, 1 );
 		TraceResult tr1;
-		UTIL_TraceLine ( vecSrc, vecSrc + vecAim * 512, dont_ignore_monsters, ENT( pev ), &tr1);
+		UTIL_TraceLineEx( vecSrc, vecSrc + vecAim * 512, dont_ignore_monsters, ENT(pev), &tr1 );
 		if (flDist > tr1.flFraction)
 		{
 			tr = tr1;
@@ -749,7 +752,7 @@ void CISlave :: ArmBeam( int side )
 
 	DecalGunshot( &tr, BULLET_PLAYER_CROWBAR );
 
-	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spr", 30 );
+	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spz", 30 );
 	if (!m_pBeam[m_iBeams])
 		return;
 
@@ -796,11 +799,12 @@ void CISlave :: WackBeam( int side, CBaseEntity *pEntity )
 	if (pEntity == NULL)
 		return;
 
-	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spr", 30 );
+	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spz", 30 );
 	if (!m_pBeam[m_iBeams])
 		return;
 
-	m_pBeam[m_iBeams]->PointEntInit( pEntity->Center(), entindex( ) );
+	vecDest = pEntity->Center();
+	m_pBeam[m_iBeams]->PointEntInit( vecDest, entindex( ) );
 	m_pBeam[m_iBeams]->SetEndAttachment( side < 0 ? 2 : 1 );
 	m_pBeam[m_iBeams]->SetColor( 180, 255, 96 );
 	m_pBeam[m_iBeams]->SetBrightness( 255 );
@@ -826,7 +830,7 @@ void CISlave :: ZapBeam( int side )
 	vecAim = vecAim + side * gpGlobals->v_right * RANDOM_FLOAT( 0, deflection ) + gpGlobals->v_up * RANDOM_FLOAT( -deflection, deflection );
 	UTIL_TraceLine ( vecSrc, vecSrc + vecAim * 1024, dont_ignore_monsters, ENT( pev ), &tr);
 
-	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spr", 50 );
+	m_pBeam[m_iBeams] = CBeam::BeamCreate( "sprites/lgtning.spz", 50 );
 	if (!m_pBeam[m_iBeams])
 		return;
 
