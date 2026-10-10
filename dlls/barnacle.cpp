@@ -21,6 +21,9 @@
 #include	"cbase.h"
 #include	"monsters.h"
 #include	"schedule.h"
+#include	"weapons.h"
+#include	"player.h"
+#include	"MethodPointerTable.h"
 
 #define	BARNACLE_BODY_HEIGHT	44 // how 'tall' the barnacle's model is.
 #define BARNACLE_PULL_SPEED		8
@@ -39,8 +42,8 @@ public:
 	CBaseEntity *TongueTouchEnt ( float *pflLength );
 	int  Classify ( void );
 	void HandleAnimEvent( MonsterEvent_t *pEvent );
-	void EXPORT BarnacleThink ( void );
-	void EXPORT WaitTillDead ( void );
+	void BarnacleThink ( void );
+	void WaitTillDead ( void );
 	void Killed( entvars_t *pevAttacker, int iGib );
 	int TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
 	virtual int		Save( CSave &save );
@@ -104,7 +107,7 @@ void CBarnacle :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/barnacle.mdl");
+	SET_MODEL(ENT(pev), "models/barnacle.dol");
 	UTIL_SetSize( pev, Vector(-16, -16, -32), Vector(16, 16, 0) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -124,7 +127,7 @@ void CBarnacle :: Spawn()
 
 	SetActivity ( ACT_IDLE );
 
-	SetThink ( BarnacleThink );
+	SetThink ( &CBarnacle::BarnacleThink );
 	pev->nextthink = gpGlobals->time + 0.5;
 
 	UTIL_SetOrigin ( pev, pev->origin );
@@ -349,7 +352,7 @@ void CBarnacle :: Killed( entvars_t *pevAttacker, int iGib )
 	StudioFrameAdvance( 0.1 );
 
 	pev->nextthink = gpGlobals->time + 0.1;
-	SetThink ( WaitTillDead );
+	SetThink ( &CBarnacle::WaitTillDead );
 }
 
 //=========================================================
@@ -374,7 +377,7 @@ void CBarnacle :: WaitTillDead ( void )
 //=========================================================
 void CBarnacle :: Precache()
 {
-	PRECACHE_MODEL("models/barnacle.mdl");
+	PRECACHE_MODEL("models/barnacle.dol");
 
 	PRECACHE_SOUND("barnacle/bcl_alert2.wav");//happy, lifting food up
 	PRECACHE_SOUND("barnacle/bcl_bite3.wav");//just got food to mouth
@@ -416,13 +419,26 @@ CBaseEntity *CBarnacle :: TongueTouchEnt ( float *pflLength )
 	{
 		for ( int i = 0; i < count; i++ )
 		{
+			CBaseEntity *pEntity = pList[i];
 			// only clients and monsters
-			if ( pList[i] != this && IRelationship( pList[i] ) > R_NO && pList[ i ]->pev->deadflag == DEAD_NO )	// this ent is one of our enemies. Barnacle tries to eat it.
+			if ( pEntity != this && IRelationship( pEntity ) > R_NO && pEntity->pev->deadflag == DEAD_NO )
 			{
-				return pList[i];
+				if ( pEntity->IsPlayer() )
+				{
+					CBasePlayerItem *pActiveItem = static_cast<CBasePlayer *>( pEntity )->m_pActiveItem;
+					if ( pActiveItem && pActiveItem->m_iId == WEAPON_ISLAVE )
+						continue;
+				}
+				return pEntity;
 			}
 		}
 	}
 
 	return NULL;
+}
+
+void RegisterBarnacleMethods()
+{
+	RegisterMethodPointer("024", &CBarnacle::BarnacleThink);
+	RegisterMethodPointer("025", &CBarnacle::WaitTillDead);
 }
