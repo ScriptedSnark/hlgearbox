@@ -21,6 +21,8 @@
 #include	"cbase.h"
 #include	"monsters.h"
 #include	"schedule.h"
+#include	"game.h"
+#include	"MethodPointerTable.h"
 
 
 //=========================================================
@@ -78,7 +80,7 @@ public:
 	void RunTask ( Task_t *pTask );
 	void StartTask ( Task_t *pTask );
 	void SetYawSpeed ( void );
-	void EXPORT LeapTouch ( CBaseEntity *pOther );
+	void LeapTouch ( CBaseEntity *pOther );
 	Vector Center( void );
 	Vector BodyTarget( const Vector &posSrc );
 	void PainSound( void );
@@ -225,7 +227,7 @@ void CHeadCrab :: HandleAnimEvent( MonsterEvent_t *pEvent )
 			Vector vecJumpDir;
 			if (m_hEnemy != NULL)
 			{
-				float gravity = CVAR_GET_FLOAT( "sv_gravity" );
+				float gravity = g_psv_gravity->value;
 				if (gravity <= 1)
 					gravity = 1;
 
@@ -279,7 +281,7 @@ void CHeadCrab :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/headcrab.mdl");
+	SET_MODEL(ENT(pev), "models/headcrab.dol");
 	UTIL_SetSize(pev, Vector(-12, -12, 0), Vector(12, 12, 24));
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -307,7 +309,7 @@ void CHeadCrab :: Precache()
 	PRECACHE_SOUND_ARRAY(pDeathSounds);
 	PRECACHE_SOUND_ARRAY(pBiteSounds);
 
-	PRECACHE_MODEL("models/headcrab.mdl");
+	PRECACHE_MODEL("models/headcrab.dol");
 }	
 
 
@@ -385,7 +387,7 @@ void CHeadCrab :: StartTask ( Task_t *pTask )
 		{
 			EMIT_SOUND_DYN( edict(), CHAN_WEAPON, pAttackSounds[0], GetSoundVolue(), ATTN_IDLE, 0, GetVoicePitch() );
 			m_IdealActivity = ACT_RANGE_ATTACK1;
-			SetTouch ( LeapTouch );
+			SetTouch ( &CHeadCrab::LeapTouch );
 			break;
 		}
 	default:
@@ -486,30 +488,43 @@ class CBabyCrab : public CHeadCrab
 public:
 	void Spawn( void );
 	void Precache( void );
+	int Restore( CRestore &restore );
+	int ObjectCaps( void ) { return m_iObjectCaps; }
 	void SetYawSpeed ( void );
 	float GetDamageAmount( void ) { return gSkillData.headcrabDmgBite * 0.3; }
 	BOOL CheckRangeAttack1 ( float flDot, float flDist );
 	Schedule_t* GetScheduleOfType ( int Type );
 	virtual int GetVoicePitch( void ) { return PITCH_NORM + RANDOM_LONG(40,50); }
 	virtual float GetSoundVolue( void ) { return 0.8; }
+
+	int m_iObjectCaps;
 };
 LINK_ENTITY_TO_CLASS( monster_babycrab, CBabyCrab );
 
 void CBabyCrab :: Spawn( void )
 {
 	CHeadCrab::Spawn();
-	SET_MODEL(ENT(pev), "models/baby_headcrab.mdl");
+	SET_MODEL(ENT(pev), "models/baby_headcrab.dol");
+	pev->classname = MAKE_STRING( "monster_babycrab" );
 	pev->rendermode = kRenderTransTexture;
 	pev->renderamt = 192;
 	UTIL_SetSize(pev, Vector(-12, -12, 0), Vector(12, 12, 24));
 	
 	pev->health	= gSkillData.headcrabHealth * 0.25;	// less health than full grown
+	m_iObjectCaps = FStrEq( STRING(gpGlobals->mapname), "c4a2b" ) ? 0 : FCAP_ACROSS_TRANSITION;
 }
 
 void CBabyCrab :: Precache( void )
 {
-	PRECACHE_MODEL( "models/baby_headcrab.mdl" );
+	PRECACHE_MODEL( "models/baby_headcrab.dol" );
 	CHeadCrab::Precache();
+}
+
+
+int CBabyCrab :: Restore( CRestore &restore )
+{
+	m_iObjectCaps = FStrEq( STRING(gpGlobals->mapname), "c4a2b" ) ? 0 : FCAP_ACROSS_TRANSITION;
+	return CHeadCrab::Restore( restore );
 }
 
 
@@ -552,4 +567,9 @@ Schedule_t* CBabyCrab :: GetScheduleOfType ( int Type )
 	}
 
 	return CHeadCrab::GetScheduleOfType( Type );
+}
+
+void RegisterHeadCrabMethods()
+{
+	RegisterMethodPointer("142", &CHeadCrab::LeapTouch);
 }
