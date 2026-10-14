@@ -29,6 +29,7 @@
 #include	"animation.h"
 #include	"effects.h"
 #include	"weapons.h"
+#include	"MethodPointerTable.h"
 
 #define SEARCH_RETRY	16
 
@@ -69,8 +70,8 @@ public:
 	void Killed( entvars_t *pevAttacker, int iGib );
 	void BecomeDead( void );
 
-	void EXPORT CombatUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT BiteTouch( CBaseEntity *pOther );
+	void CombatUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void BiteTouch( CBaseEntity *pOther );
 
 	void  StartTask( Task_t *pTask );
 	void  RunTask( Task_t *pTask );
@@ -124,6 +125,12 @@ public:
 };
 
 LINK_ENTITY_TO_CLASS( monster_ichthyosaur, CIchthyosaur );
+
+void RegisterIchthyosaurMethods()
+{
+	RegisterMethodPointer("163", &CIchthyosaur::BiteTouch);
+	RegisterMethodPointer("164", &CIchthyosaur::CombatUse);
+}
 
 TYPEDESCRIPTION	CIchthyosaur::m_SaveData[] = 
 {
@@ -181,7 +188,7 @@ const char *CIchthyosaur::pDieSounds[] =
 };
 
 #define EMIT_ICKY_SOUND( chan, array ) \
-	EMIT_SOUND_DYN ( ENT(pev), chan , array [ RANDOM_LONG(0,ARRAYSIZE( array )-1) ], 1.0, 0.6, 0, RANDOM_LONG(95,105) ); 
+	EMIT_SOUND_DYN ( ENT(pev), chan , array [ RANDOM_LONG(0,ARRAYSIZE( array )-1) ], 1.0, 0.6, 0, RANDOM_LONG(95,105) );
 
 
 void CIchthyosaur :: IdleSound( void )	
@@ -476,7 +483,7 @@ void CIchthyosaur :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/icky.mdl");
+	SET_MODEL(ENT(pev), "models/icky.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, -32 ), Vector( 32, 32, 32 ) );
 
 	pev->solid			= SOLID_BBOX;
@@ -494,8 +501,8 @@ void CIchthyosaur :: Spawn()
 
 	MonsterInit();
 
-	SetTouch( BiteTouch );
-	SetUse( CombatUse );
+	SetTouch( &CIchthyosaur::BiteTouch );
+	SetUse( &CIchthyosaur::CombatUse );
 
 	m_idealDist = 384;
 	m_flMinSpeed = 80;
@@ -513,7 +520,7 @@ void CIchthyosaur :: Spawn()
 //=========================================================
 void CIchthyosaur :: Precache()
 {
-	PRECACHE_MODEL("models/icky.mdl");
+	PRECACHE_MODEL("models/icky.dol");
 
 	PRECACHE_SOUND_ARRAY( pIdleSounds );
 	PRECACHE_SOUND_ARRAY( pAlertSounds );
@@ -919,7 +926,7 @@ void CIchthyosaur::Swim( )
 		if (m_IdealActivity == ACT_WALK)
 			SetActivity( ACT_RUN );
 		if (m_IdealActivity == ACT_RUN)
-			pev->framerate = m_flightSpeed / 150.0;
+			pev->framerate = m_flightSpeed / 180.0;
 		// ALERT( at_console, "run  %.2f\n", pev->framerate );
 	}
 
