@@ -25,6 +25,8 @@
 #include	"nodes.h"
 #include	"squadmonster.h"
 #include	"soundent.h"
+#include	"game.h"
+#include	"gamerules.h"
 
 extern CGraph WorldGraph;
 
@@ -96,7 +98,7 @@ public:
 	BOOL FValidateHintType ( short sHint );
 	BOOL FCanActiveIdle ( void );
 	Schedule_t *GetScheduleOfType ( int Type );
-	Schedule_t *CHoundeye :: GetSchedule( void );
+	Schedule_t *GetSchedule( void );
 
 	int	Save( CSave &save ); 
 	int Restore( CRestore &restore );
@@ -108,6 +110,7 @@ public:
 	BOOL m_fAsleep;// some houndeyes sleep in idle mode if this is set, the houndeye is lying down
 	BOOL m_fDontBlink;// don't try to open/close eye if this bit is set!
 	Vector	m_vecPackCenter; // the center of the pack. The leader maintains this by averaging the origins of all pack members.
+	float m_coverTime;
 };
 LINK_ENTITY_TO_CLASS( monster_houndeye, CHoundeye );
 
@@ -117,6 +120,7 @@ TYPEDESCRIPTION	CHoundeye::m_SaveData[] =
 	DEFINE_FIELD( CHoundeye, m_fAsleep, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CHoundeye, m_fDontBlink, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CHoundeye, m_vecPackCenter, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CHoundeye, m_coverTime, FIELD_TIME ),
 };
 
 IMPLEMENT_SAVERESTORE( CHoundeye, CSquadMonster );
@@ -286,7 +290,7 @@ void CHoundeye :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 		case HOUND_AE_HOPBACK:
 			{
-				float flGravity = CVAR_GET_FLOAT( "sv_gravity" );
+				float flGravity = g_psv_gravity->value;
 
 				pev->flags &= ~FL_ONGROUND;
 
@@ -329,7 +333,7 @@ void CHoundeye :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/houndeye.mdl");
+	SET_MODEL(ENT(pev), "models/houndeye.dol");
 	UTIL_SetSize(pev, Vector ( -16, -16, 0 ), Vector ( 16, 16, 36 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -352,10 +356,11 @@ void CHoundeye :: Spawn()
 //=========================================================
 void CHoundeye :: Precache()
 {
-	PRECACHE_MODEL("models/houndeye.mdl");
+	PRECACHE_MODEL("models/houndeye.dol");
 
 	PRECACHE_SOUND("houndeye/he_alert1.wav");
-	PRECACHE_SOUND("houndeye/he_alert2.wav");
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_SOUND("houndeye/he_alert2.wav");
 	PRECACHE_SOUND("houndeye/he_alert3.wav");
 
 	PRECACHE_SOUND("houndeye/he_die1.wav");
@@ -364,7 +369,8 @@ void CHoundeye :: Precache()
 
 	PRECACHE_SOUND("houndeye/he_idle1.wav");
 	PRECACHE_SOUND("houndeye/he_idle2.wav");
-	PRECACHE_SOUND("houndeye/he_idle3.wav");
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_SOUND("houndeye/he_idle3.wav");
 
 	PRECACHE_SOUND("houndeye/he_hunt1.wav");
 	PRECACHE_SOUND("houndeye/he_hunt2.wav");
@@ -379,10 +385,11 @@ void CHoundeye :: Precache()
 	PRECACHE_SOUND("houndeye/he_attack3.wav");
 
 	PRECACHE_SOUND("houndeye/he_blast1.wav");
-	PRECACHE_SOUND("houndeye/he_blast2.wav");
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_SOUND("houndeye/he_blast2.wav");
 	PRECACHE_SOUND("houndeye/he_blast3.wav");
 
-	m_iSpriteTexture = PRECACHE_MODEL( "sprites/shockwave.spr" );
+	m_iSpriteTexture = PRECACHE_MODEL( "sprites/shockwave.spz" );
 }	
 
 //=========================================================
@@ -399,7 +406,7 @@ void CHoundeye :: IdleSound ( void )
 		EMIT_SOUND( ENT(pev), CHAN_VOICE, "houndeye/he_idle2.wav", 1, ATTN_NORM );	
 		break;
 	case 2:
-		EMIT_SOUND( ENT(pev), CHAN_VOICE, "houndeye/he_idle3.wav", 1, ATTN_NORM );	
+		EMIT_SOUND( ENT(pev), CHAN_VOICE, g_pGameRules->IsCoOp() ? "houndeye/he_idle2.wav" : "houndeye/he_idle3.wav", 1, ATTN_NORM );
 		break;
 	}
 }
@@ -456,7 +463,7 @@ void CHoundeye :: AlertSound ( void )
 		EMIT_SOUND( ENT(pev), CHAN_VOICE, "houndeye/he_alert1.wav", 1, ATTN_NORM );	
 		break;
 	case 1:	
-		EMIT_SOUND( ENT(pev), CHAN_VOICE, "houndeye/he_alert2.wav", 1, ATTN_NORM );	
+		EMIT_SOUND( ENT(pev), CHAN_VOICE, g_pGameRules->IsCoOp() ? "houndeye/he_alert3.wav" : "houndeye/he_alert2.wav", 1, ATTN_NORM );
 		break;
 	case 2:	
 		EMIT_SOUND( ENT(pev), CHAN_VOICE, "houndeye/he_alert3.wav", 1, ATTN_NORM );	
@@ -563,7 +570,9 @@ void CHoundeye :: SonicAttack ( void )
 	switch ( RANDOM_LONG( 0, 2 ) )
 	{
 	case 0:	EMIT_SOUND(ENT(pev), CHAN_WEAPON, "houndeye/he_blast1.wav", 1, ATTN_NORM);	break;
-	case 1:	EMIT_SOUND(ENT(pev), CHAN_WEAPON, "houndeye/he_blast2.wav", 1, ATTN_NORM);	break;
+	case 1:
+		EMIT_SOUND( ENT(pev), CHAN_WEAPON, g_pGameRules->IsCoOp() ? "houndeye/he_blast3.wav" : "houndeye/he_blast2.wav", 1, ATTN_NORM );
+		break;
 	case 2:	EMIT_SOUND(ENT(pev), CHAN_WEAPON, "houndeye/he_blast3.wav", 1, ATTN_NORM);	break;
 	}
 
@@ -1224,6 +1233,15 @@ Schedule_t* CHoundeye :: GetScheduleOfType ( int Type )
 	case SCHED_HOUND_HOP_RETREAT:
 		{
 			return &slHoundHopRetreat[ 0 ];
+		}
+	case SCHED_TAKE_COVER_FROM_ENEMY:
+		{
+			if ( gpGlobals->time - m_coverTime > 3.0f )
+				m_coverTime = gpGlobals->time;
+			else if ( HasConditions( bits_COND_CAN_RANGE_ATTACK1 ) )
+				return OccupySlot( bits_SLOTS_HOUND_ATTACK ) ? &slHoundRangeAttack[ 0 ] : &slHoundAgitated[ 0 ];
+
+			return CSquadMonster :: GetScheduleOfType( Type );
 		}
 	case SCHED_FAIL:
 		{
