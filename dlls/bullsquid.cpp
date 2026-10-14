@@ -25,6 +25,8 @@
 #include	"effects.h"
 #include	"decals.h"
 #include	"soundent.h"
+#include	"game.h"
+#include	"MethodPointerTable.h"
 
 #define		SQUID_SPRINT_DIST	256 // how close the squid has to get before starting to sprint and refusing to swerve
 
@@ -42,6 +44,8 @@ enum
 	SCHED_SQUID_EAT,
 	SCHED_SQUID_SNIFF_AND_EAT,
 	SCHED_SQUID_WALLOW,
+	SCHED_SQUID_SNIFF,
+	SCHED_SQUID_WAIT_FOR_SPIT,
 };
 
 //=========================================================
@@ -62,7 +66,7 @@ public:
 
 	static void Shoot( entvars_t *pevOwner, Vector vecStart, Vector vecVelocity );
 	void Touch( CBaseEntity *pOther );
-	void EXPORT Animate( void );
+	void Animate( void );
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -89,7 +93,7 @@ void CSquidSpit:: Spawn( void )
 	pev->rendermode = kRenderTransAlpha;
 	pev->renderamt = 255;
 
-	SET_MODEL(ENT(pev), "sprites/bigspit.spr");
+	SET_MODEL(ENT(pev), "sprites/bigspit.spz");
 	pev->frame = 0;
 	pev->scale = 0.5;
 
@@ -120,7 +124,7 @@ void CSquidSpit::Shoot( entvars_t *pevOwner, Vector vecStart, Vector vecVelocity
 	pSpit->pev->velocity = vecVelocity;
 	pSpit->pev->owner = ENT(pevOwner);
 
-	pSpit->SetThink ( Animate );
+	pSpit->SetThink ( &CSquidSpit::Animate );
 	pSpit->pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -130,7 +134,7 @@ void CSquidSpit :: Touch ( CBaseEntity *pOther )
 	int		iPitch;
 
 	// splat sound
-	iPitch = RANDOM_FLOAT( 90, 110 );
+	iPitch = RANDOM_LONG( 90, 110 );
 
 	EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, "bullchicken/bc_acid1.wav", 1, ATTN_NORM, 0, iPitch );	
 
@@ -148,7 +152,7 @@ void CSquidSpit :: Touch ( CBaseEntity *pOther )
 	{
 
 		// make a splat on the wall
-		UTIL_TraceLine( pev->origin, pev->origin + pev->velocity * 10, dont_ignore_monsters, ENT( pev ), &tr );
+		UTIL_TraceLineEx( pev->origin, pev->origin + pev->velocity * 10, dont_ignore_monsters, ENT( pev ), &tr );
 		UTIL_DecalTrace(&tr, DECAL_SPIT1 + RANDOM_LONG(0,1));
 
 		// make some flecks
@@ -168,10 +172,10 @@ void CSquidSpit :: Touch ( CBaseEntity *pOther )
 	}
 	else
 	{
-		pOther->TakeDamage ( pev, pev, gSkillData.bullsquidDmgSpit, DMG_GENERIC );
+		pOther->TakeDamage ( pev, pev, gSkillData.bullsquidDmgSpit, DMG_NERVEGAS | DMG_ACID | DMG_SLOWBURN );
 	}
 
-	SetThink ( SUB_Remove );
+	SetThink ( &CSquidSpit::SUB_Remove );
 	pev->nextthink = gpGlobals->time;
 }
 
@@ -223,6 +227,7 @@ public:
 
 	float m_flLastHurtTime;// we keep track of this, because if something hurts a squid, it will forget about its love of headcrabs for a while.
 	float m_flNextSpitTime;// last time the bullsquid used the spit attack.
+	float m_flAttackTime;
 };
 LINK_ENTITY_TO_CLASS( monster_bullchicken, CBullsquid );
 
@@ -231,6 +236,7 @@ TYPEDESCRIPTION	CBullsquid::m_SaveData[] =
 	DEFINE_FIELD( CBullsquid, m_fCanThreatDisplay, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBullsquid, m_flLastHurtTime, FIELD_TIME ),
 	DEFINE_FIELD( CBullsquid, m_flNextSpitTime, FIELD_TIME ),
+	DEFINE_FIELD( CBullsquid, m_flAttackTime, FIELD_TIME ),
 };
 
 IMPLEMENT_SAVERESTORE( CBullsquid, CBaseMonster );
@@ -372,7 +378,7 @@ BOOL CBullsquid :: CheckMeleeAttack1 ( float flDot, float flDist )
 //=========================================================
 BOOL CBullsquid :: CheckMeleeAttack2 ( float flDot, float flDist )
 {
-	if ( flDist <= 85 && flDot >= 0.7 && !HasConditions( bits_COND_CAN_MELEE_ATTACK1 ) )		// The player & bullsquid can be as much as their bboxes 
+	if ( flDist <= 85 && flDot >= 0.7 && !HasConditions( bits_COND_CAN_MELEE_ATTACK1 ) )		// The player & bullsquid can be as much as their bboxes
 	{										// apart (48 * sqrt(3)) and he can still attack (85 is a little more than 48*sqrt(3))
 		return TRUE;
 	}
@@ -604,7 +610,7 @@ void CBullsquid :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 		case BSQUID_AE_HOP:
 		{
-			float flGravity = CVAR_GET_FLOAT( "sv_gravity" );
+			float flGravity = g_psv_gravity->value;
 
 			// throw the squid up into the air on this frame.
 			if ( FBitSet ( pev->flags, FL_ONGROUND ) )
@@ -629,7 +635,7 @@ void CBullsquid :: HandleAnimEvent( MonsterEvent_t *pEvent )
 				if ( pHurt )
 				{
 					// croonchy bite sound
-					iPitch = RANDOM_FLOAT( 90, 110 );
+					iPitch = RANDOM_LONG( 90, 110 );
 					switch ( RANDOM_LONG( 0, 1 ) )
 					{
 					case 0:
@@ -669,7 +675,7 @@ void CBullsquid :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/bullsquid.mdl");
+	SET_MODEL(ENT(pev), "models/bullsquid.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, 0 ), Vector( 32, 32, 64 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -691,11 +697,11 @@ void CBullsquid :: Spawn()
 //=========================================================
 void CBullsquid :: Precache()
 {
-	PRECACHE_MODEL("models/bullsquid.mdl");
+	PRECACHE_MODEL("models/bullsquid.dol");
 	
-	PRECACHE_MODEL("sprites/bigspit.spr");// spit projectile.
+	PRECACHE_MODEL("sprites/bigspit.spz");// spit projectile.
 	
-	iSquidSpitSprite = PRECACHE_MODEL("sprites/tinyspit.spr");// client side spittle.
+	iSquidSpitSprite = PRECACHE_MODEL("sprites/tinyspit.spz");// client side spittle.
 
 	PRECACHE_SOUND("zombie/claw_miss2.wav");// because we use the basemonster SWIPE animation event
 
@@ -843,7 +849,6 @@ Schedule_t slSquidChaseEnemy[] =
 		bits_COND_NEW_ENEMY			|
 		bits_COND_ENEMY_DEAD		|
 		bits_COND_SMELL_FOOD		|
-		bits_COND_CAN_RANGE_ATTACK1	|
 		bits_COND_CAN_MELEE_ATTACK1	|
 		bits_COND_CAN_MELEE_ATTACK2	|
 		bits_COND_TASK_FAILED		|
@@ -1002,6 +1007,50 @@ Schedule_t slSquidWallow[] =
 	}
 };
 
+Task_t tlSquidSniff[] =
+{
+	{ TASK_STOP_MOVING, 0 },
+	{ TASK_PLAY_SEQUENCE, (float)ACT_DETECT_SCENT },
+	{ TASK_TURN_LEFT, 30 },
+	{ TASK_PLAY_SEQUENCE, (float)ACT_DETECT_SCENT },
+	{ TASK_TURN_RIGHT, 60 },
+	{ TASK_PLAY_SEQUENCE, (float)ACT_DETECT_SCENT },
+	{ TASK_TURN_RIGHT, 30 },
+	{ TASK_WAIT, 1 },
+};
+
+Schedule_t slSquidSniff[] =
+{
+	{
+		tlSquidSniff,
+		ARRAYSIZE( tlSquidSniff ),
+		bits_COND_LIGHT_DAMAGE | bits_COND_HEAVY_DAMAGE | bits_COND_NEW_ENEMY,
+		bits_SOUND_GARBAGE,
+		"SquidSniff"
+	},
+};
+
+Task_t tlSquidWaitForSpit[] =
+{
+	{ TASK_STOP_MOVING, 0 },
+	{ TASK_SET_ACTIVITY, (float)ACT_IDLE },
+	{ TASK_WAIT, 1 },
+};
+
+Schedule_t slSquidWaitForSpit[] =
+{
+	{
+		tlSquidWaitForSpit,
+		ARRAYSIZE( tlSquidWaitForSpit ),
+		bits_COND_SEE_FEAR | bits_COND_SMELL_FOOD | bits_COND_LIGHT_DAMAGE | bits_COND_HEAVY_DAMAGE |
+		bits_COND_CAN_RANGE_ATTACK1 | bits_COND_CAN_MELEE_ATTACK1 | bits_COND_CAN_MELEE_ATTACK2 |
+		bits_COND_PROVOKED | bits_COND_NEW_ENEMY | bits_COND_HEAR_SOUND | bits_COND_SMELL,
+		bits_SOUND_COMBAT | bits_SOUND_WORLD | bits_SOUND_PLAYER | bits_SOUND_CARCASS |
+		bits_SOUND_MEAT | bits_SOUND_DANGER | bits_SOUND_GARBAGE,
+		"IdleStand"
+	},
+};
+
 DEFINE_CUSTOM_SCHEDULES( CBullsquid ) 
 {
 	slSquidRangeAttack1,
@@ -1010,7 +1059,9 @@ DEFINE_CUSTOM_SCHEDULES( CBullsquid )
 	slSquidSeeCrab,
 	slSquidEat,
 	slSquidSniffAndEat,
-	slSquidWallow
+	slSquidWallow,
+	slSquidSniff,
+	slSquidWaitForSpit,
 };
 
 IMPLEMENT_CUSTOM_SCHEDULES( CBullsquid, CBaseMonster );
@@ -1110,10 +1161,17 @@ Schedule_t *CBullsquid :: GetSchedule( void )
 			{
 				return GetScheduleOfType ( SCHED_MELEE_ATTACK2 );
 			}
-			
-			return GetScheduleOfType ( SCHED_CHASE_ENEMY );
 
-			break;
+			if ( gpGlobals->time < m_flNextSpitTime )
+				return GetScheduleOfType( SCHED_SQUID_WAIT_FOR_SPIT );
+
+			if ( gpGlobals->time - m_flAttackTime > 5.0f )
+			{
+				m_flAttackTime = gpGlobals->time;
+				return GetScheduleOfType( SCHED_CHASE_ENEMY );
+			}
+
+			return GetScheduleOfType( SCHED_SQUID_SNIFF );
 		}
 	}
 
@@ -1145,6 +1203,10 @@ Schedule_t* CBullsquid :: GetScheduleOfType ( int Type )
 	case SCHED_SQUID_WALLOW:
 		return &slSquidWallow[ 0 ];
 		break;
+	case SCHED_SQUID_SNIFF:
+		return slSquidSniff;
+	case SCHED_SQUID_WAIT_FOR_SPIT:
+		return slSquidWaitForSpit;
 	case SCHED_CHASE_ENEMY:
 		return &slSquidChaseEnemy[ 0 ];
 		break;
@@ -1272,3 +1334,7 @@ MONSTERSTATE CBullsquid :: GetIdealState ( void )
 	return m_IdealMonsterState;
 }
 
+void RegisterBullsquidMethods()
+{
+	RegisterMethodPointer("038", &CSquidSpit::Animate);
+}
