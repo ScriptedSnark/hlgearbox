@@ -38,6 +38,7 @@
 #include	"float.h"
 #include	"extdll.h"
 #include	"util.h"
+#include	"MethodPointerTable.h"
 #include	"cbase.h"
 #include	"monsters.h"
 
@@ -75,8 +76,8 @@ public:
 	void Spawn( void );
 	void Precache( void );
 
-	void EXPORT SwimThink( void );
-	void EXPORT DeadThink( void );
+	void SwimThink( void );
+	void DeadThink( void );
 	void Touch( CBaseEntity *pOther )
 	{
 		if ( pOther->IsPlayer() )
@@ -145,6 +146,12 @@ private:
 
 LINK_ENTITY_TO_CLASS( monster_leech, CLeech );
 
+void RegisterLeechMethods()
+{
+	RegisterMethodPointer("168", &CLeech::DeadThink);
+	RegisterMethodPointer("169", &CLeech::SwimThink);
+}
+
 TYPEDESCRIPTION	CLeech::m_SaveData[] = 
 {
 	DEFINE_FIELD( CLeech, m_flTurning, FIELD_FLOAT ),
@@ -181,7 +188,7 @@ const char *CLeech::pAlertSounds[] =
 void CLeech::Spawn( void )
 {
 	Precache();
-	SET_MODEL(ENT(pev), "models/leech.mdl");
+	SET_MODEL(ENT(pev), "models/leech.dol");
 	// Just for fun
 	//	SET_MODEL(ENT(pev), "models/icky.mdl");
 	
@@ -196,7 +203,7 @@ void CLeech::Spawn( void )
 	m_flFieldOfView		= -0.5;	// 180 degree FOV
 	m_flDistLook		= 750;
 	MonsterInit();
-	SetThink( SwimThink );
+	SetThink( &CLeech::SwimThink );
 	SetUse( NULL );
 	SetTouch( NULL );
 	pev->view_ofs = g_vecZero;
@@ -295,7 +302,7 @@ void CLeech::Precache( void )
 	int i;
 
 	//PRECACHE_MODEL("models/icky.mdl");
-	PRECACHE_MODEL("models/leech.mdl");
+	PRECACHE_MODEL("models/leech.dol");
 
 	for ( i = 0; i < ARRAYSIZE( pAttackSounds ); i++ )
 		PRECACHE_SOUND((char *)pAttackSounds[i]);
@@ -437,7 +444,7 @@ void CLeech::DeadThink( void )
 		}
 	}
 	StudioFrameAdvance();
-	pev->nextthink = gpGlobals->time + 0.1;
+	pev->nextthink = gpGlobals->time + LEECH_FRAMETIME;
 
 	// Apply damage velocity, but keep out of the walls
 	if ( pev->velocity.x != 0 || pev->velocity.y != 0 )
@@ -533,9 +540,9 @@ void CLeech::UpdateMotion( void )
 
 #if DEBUG_BEAMS
 	if ( !m_pb )
-		m_pb = CBeam::BeamCreate( "sprites/laserbeam.spr", 5 );
+		m_pb = CBeam::BeamCreate( "sprites/laserbeam.spz", 5 );
 	if ( !m_pt )
-		m_pt = CBeam::BeamCreate( "sprites/laserbeam.spr", 5 );
+		m_pt = CBeam::BeamCreate( "sprites/laserbeam.spz", 5 );
 	m_pb->PointsInit( pev->origin, pev->origin + gpGlobals->v_forward * LEECH_CHECK_DIST );
 	m_pt->PointsInit( pev->origin, pev->origin - gpGlobals->v_right * (pev->avelocity.y*0.25) );
 	if ( m_fPathBlocked )
@@ -570,7 +577,7 @@ void CLeech::SwimThink( void )
 		return;
 	}
 	else
-		pev->nextthink = gpGlobals->time + 0.1;
+		pev->nextthink = gpGlobals->time + LEECH_FRAMETIME;
 
 	targetSpeed = LEECH_SWIM_SPEED;
 
@@ -717,7 +724,7 @@ void CLeech::Killed(entvars_t *pevAttacker, int iGib)
 	
 	pev->movetype = MOVETYPE_TOSS;
 	pev->takedamage = DAMAGE_NO;
-	SetThink( DeadThink );
+	SetThink( &CLeech::DeadThink );
 }
 
 
