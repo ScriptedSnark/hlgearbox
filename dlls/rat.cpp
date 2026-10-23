@@ -71,7 +71,7 @@ void CRat :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/bigrat.mdl");
+	SET_MODEL(ENT(pev), "models/bigrat.dol");
 	UTIL_SetSize( pev, Vector( 0, 0, 0 ), Vector( 0, 0, 0 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -83,6 +83,7 @@ void CRat :: Spawn()
 	m_MonsterState		= MONSTERSTATE_NONE;
 
 	MonsterInit();
+	pev->takedamage = DAMAGE_YES;
 }
 
 //=========================================================
@@ -90,7 +91,7 @@ void CRat :: Spawn()
 //=========================================================
 void CRat :: Precache()
 {
-	PRECACHE_MODEL("models/bigrat.mdl");
+	PRECACHE_MODEL("models/bigrat.dol");
 }	
 
 //=========================================================
