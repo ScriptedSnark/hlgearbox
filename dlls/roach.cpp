@@ -40,10 +40,10 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	void SetYawSpeed( void );
-	void EXPORT MonsterThink ( void );
+	void MonsterThink ( void );
 	void Move ( float flInterval );
 	void PickNewDest ( int iCondition );
-	void EXPORT Touch ( CBaseEntity *pOther );
+	void Touch ( CBaseEntity *pOther );
 	void Killed( entvars_t *pevAttacker, int iGib );
 
 	float	m_flLastLightLevel;
@@ -120,7 +120,7 @@ void CRoach :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/roach.mdl");
+	SET_MODEL(ENT(pev), "models/roach.dol");
 	UTIL_SetSize( pev, Vector( -1, -1, 0 ), Vector( 1, 1, 1 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -147,7 +147,7 @@ void CRoach :: Spawn()
 //=========================================================
 void CRoach :: Precache()
 {
-	PRECACHE_MODEL("models/roach.mdl");
+	PRECACHE_MODEL("models/roach.dol");
 
 	PRECACHE_SOUND("roach/rch_die.wav");
 	PRECACHE_SOUND("roach/rch_walk.wav");
@@ -262,7 +262,7 @@ void CRoach :: MonsterThink( void  )
 					pSound = CSoundEnt::SoundPointerForIndex( m_iAudibleList );
 
 					// roach smells food and is just standing around. Go to food unless food isn't on same z-plane.
-					if ( pSound && abs( pSound->m_vecOrigin.z - pev->origin.z ) <= 3 )
+					if ( pSound && abs( (int)(pSound->m_vecOrigin.z - pev->origin.z) ) <= 3 )
 					{
 						PickNewDest( ROACH_SMELL_FOOD );
 						SetActivity ( ACT_WALK );
