@@ -19,6 +19,7 @@
 #include	"cbase.h"
 #include	"monsters.h"
 #include	"squadmonster.h"
+#include	"MethodPointerTable.h"
 
 #define		AFLOCK_MAX_RECRUIT_RADIUS	1024
 #define		AFLOCK_FLY_SPEED			125
@@ -65,13 +66,13 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	void SpawnCommonCode( void );
-	void EXPORT IdleThink( void );
+	void IdleThink( void );
 	void BoidAdvanceFrame( void );
-	void EXPORT FormFlock( void );
-	void EXPORT Start( void );
-	void EXPORT FlockLeaderThink( void );
-	void EXPORT FlockFollowerThink( void );
-	void EXPORT FallHack( void );
+	void FormFlock( void );
+	void Start( void );
+	void FlockLeaderThink( void );
+	void FlockFollowerThink( void );
+	void FallHack( void );
 	void MakeSound( void );
 	void AlertFlock( void );
 	void SpreadFlock( void );
@@ -108,6 +109,15 @@ public:
 };
 LINK_ENTITY_TO_CLASS( monster_flyer, CFlockingFlyer );
 LINK_ENTITY_TO_CLASS( monster_flyer_flock, CFlockingFlyerFlock );
+
+void RegisterFlockingFlyerMethods()
+{
+	RegisterMethodPointer("001", &CFlockingFlyer::FallHack);
+	RegisterMethodPointer("002", &CFlockingFlyer::FlockLeaderThink);
+	RegisterMethodPointer("003", &CFlockingFlyer::FlockFollowerThink);
+	RegisterMethodPointer("004", &CFlockingFlyer::IdleThink);
+	RegisterMethodPointer("005", &CFlockingFlyer::Start);
+}
 
 TYPEDESCRIPTION	CFlockingFlyer::m_SaveData[] = 
 {
@@ -158,7 +168,7 @@ void CFlockingFlyerFlock :: Spawn( )
 void CFlockingFlyerFlock :: Precache( )
 {
 	//PRECACHE_MODEL("models/aflock.mdl");		
-	PRECACHE_MODEL("models/boid.mdl");		
+	PRECACHE_MODEL("models/boid.dol");
 
 	PrecacheFlockSounds();
 }
@@ -211,7 +221,7 @@ void CFlockingFlyerFlock :: SpawnFlock( void )
 		
 		pBoid->pev->frame = 0;
 		pBoid->pev->nextthink = gpGlobals->time + 0.2;
-		pBoid->SetThink( CFlockingFlyer :: IdleThink );
+		pBoid->SetThink( &CFlockingFlyer :: IdleThink );
 
 		if ( pBoid != pLeader ) 
 		{
@@ -229,7 +239,7 @@ void CFlockingFlyer :: Spawn( )
 	
 	pev->frame = 0;
 	pev->nextthink = gpGlobals->time + 0.1;
-	SetThink( IdleThink );
+	SetThink( &CFlockingFlyer::IdleThink );
 }
 
 //=========================================================
@@ -237,7 +247,7 @@ void CFlockingFlyer :: Spawn( )
 void CFlockingFlyer :: Precache( )
 {
 	//PRECACHE_MODEL("models/aflock.mdl");
-	PRECACHE_MODEL("models/boid.mdl");
+	PRECACHE_MODEL("models/boid.dol");
 	CFlockingFlyerFlock::PrecacheFlockSounds();
 }
 
@@ -292,7 +302,7 @@ void CFlockingFlyer :: Killed( entvars_t *pevAttacker, int iGib )
 	UTIL_SetSize( pev, Vector(0,0,0), Vector(0,0,0) );
 	pev->movetype = MOVETYPE_TOSS;
 
-	SetThink ( FallHack );
+	SetThink ( &CFlockingFlyer::FallHack );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -328,7 +338,7 @@ void CFlockingFlyer :: SpawnCommonCode( )
 	m_flFieldOfView	= 0.2;
 
 	//SET_MODEL(ENT(pev), "models/aflock.mdl");
-	SET_MODEL(ENT(pev), "models/boid.mdl");
+	SET_MODEL(ENT(pev), "models/boid.dol");
 
 //	UTIL_SetSize(pev, Vector(0,0,0), Vector(0,0,0));
 	UTIL_SetSize(pev, Vector(-5,-5,0), Vector(5,5,2));
@@ -366,7 +376,7 @@ void CFlockingFlyer :: IdleThink( void )
 	// see if there's a client in the same pvs as the monster
 	if ( !FNullEnt( FIND_CLIENT_IN_PVS( edict() ) ) )
 	{
-		SetThink( Start );
+		SetThink( &CFlockingFlyer::Start );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 }
@@ -380,11 +390,11 @@ void CFlockingFlyer :: Start( void )
 
 	if ( IsLeader() )
 	{
-		SetThink( FlockLeaderThink );
+		SetThink( &CFlockingFlyer::FlockLeaderThink );
 	}
 	else
 	{
-		SetThink( FlockFollowerThink );
+		SetThink( &CFlockingFlyer::FlockFollowerThink );
 	}
 
 /*
@@ -438,7 +448,7 @@ void CFlockingFlyer :: FormFlock( void )
 		}
 	}
 
-	SetThink( IdleThink );// now that flock is formed, go to idle and wait for a player to come along.
+	SetThink( &CFlockingFlyer::IdleThink );// now that flock is formed, go to idle and wait for a player to come along.
 	pev->nextthink = gpGlobals->time;
 }
  
@@ -673,7 +683,7 @@ void CFlockingFlyer :: FlockFollowerThink( void )
 	if ( IsLeader() || !InSquad() )
 	{
 		// the leader has been killed and this flyer suddenly finds himself the leader. 
-		SetThink ( FlockLeaderThink );
+		SetThink ( &CFlockingFlyer::FlockLeaderThink );
 		return;
 	}
 
