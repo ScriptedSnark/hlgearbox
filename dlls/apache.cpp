@@ -21,6 +21,7 @@
 #include "weapons.h"
 #include "nodes.h"
 #include "effects.h"
+#include "MethodPointerTable.h"
 
 extern DLL_GLOBAL int		g_iSkillLevel;
 
@@ -29,6 +30,8 @@ extern DLL_GLOBAL int		g_iSkillLevel;
 
 class CApache : public CBaseMonster
 {
+	friend void RegisterApacheMethods();
+
 	int		Save( CSave &save );
 	int		Restore( CRestore &restore );
 	static	TYPEDESCRIPTION m_SaveData[];
@@ -46,12 +49,12 @@ class CApache : public CBaseMonster
 		pev->absmax = pev->origin + Vector(300, 300, 8);
 	}
 
-	void EXPORT HuntThink( void );
-	void EXPORT FlyTouch( CBaseEntity *pOther );
-	void EXPORT CrashTouch( CBaseEntity *pOther );
-	void EXPORT DyingThink( void );
-	void EXPORT StartupUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-	void EXPORT NullThink( void );
+	void HuntThink( void );
+	void FlyTouch( CBaseEntity *pOther );
+	void CrashTouch( CBaseEntity *pOther );
+	void DyingThink( void );
+	void StartupUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void NullThink( void );
 
 	void ShowDamage( void );
 	void Flight( void );
@@ -121,7 +124,7 @@ void CApache :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/apache.mdl");
+	SET_MODEL(ENT(pev), "models/apache.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, -64 ), Vector( 32, 32, 0 ) );
 	UTIL_SetOrigin( pev, pev->origin );
 
@@ -139,12 +142,12 @@ void CApache :: Spawn( void )
 
 	if (pev->spawnflags & SF_WAITFORTRIGGER)
 	{
-		SetUse( StartupUse );
+		SetUse( &CApache::StartupUse );
 	}
 	else
 	{
-		SetThink( HuntThink );
-		SetTouch( FlyTouch );
+		SetThink( &CApache::HuntThink );
+		SetTouch( &CApache::FlyTouch );
 		pev->nextthink = gpGlobals->time + 1.0;
 	}
 
@@ -154,7 +157,7 @@ void CApache :: Spawn( void )
 
 void CApache::Precache( void )
 {
-	PRECACHE_MODEL("models/apache.mdl");
+	PRECACHE_MODEL("models/apache.dol");
 
 	PRECACHE_SOUND("apache/ap_rotor1.wav");
 	PRECACHE_SOUND("apache/ap_rotor2.wav");
@@ -163,14 +166,14 @@ void CApache::Precache( void )
 
 	PRECACHE_SOUND("weapons/mortarhit.wav");
 
-	m_iSpriteTexture = PRECACHE_MODEL( "sprites/white.spr" );
+	m_iSpriteTexture = PRECACHE_MODEL( "sprites/white.spz" );
 
 	PRECACHE_SOUND("turret/tu_fire1.wav");
 
-	PRECACHE_MODEL("sprites/lgtning.spr");
+	PRECACHE_MODEL("sprites/lgtning.spz");
 
-	m_iExplode	= PRECACHE_MODEL( "sprites/fexplo.spr" );
-	m_iBodyGibs = PRECACHE_MODEL( "models/metalplategibs_green.mdl" );
+	m_iExplode	= PRECACHE_MODEL( "sprites/fexplo.spz" );
+	m_iBodyGibs = PRECACHE_MODEL( "models/metalplategibs_green.dol" );
 
 	UTIL_PrecacheOther( "hvr_rocket" );
 }
@@ -186,8 +189,8 @@ void CApache::NullThink( void )
 
 void CApache::StartupUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	SetThink( HuntThink );
-	SetTouch( FlyTouch );
+	SetThink( &CApache::HuntThink );
+	SetTouch( &CApache::FlyTouch );
 	pev->nextthink = gpGlobals->time + 0.1;
 	SetUse( NULL );
 }
@@ -200,8 +203,8 @@ void CApache :: Killed( entvars_t *pevAttacker, int iGib )
 	STOP_SOUND( ENT(pev), CHAN_STATIC, "apache/ap_rotor2.wav" );
 
 	UTIL_SetSize( pev, Vector( -32, -32, -64), Vector( 32, 32, 0) );
-	SetThink( DyingThink );
-	SetTouch( CrashTouch );
+	SetThink( &CApache::DyingThink );
+	SetTouch( &CApache::CrashTouch );
 	pev->nextthink = gpGlobals->time + 0.1;
 	pev->health = 0;
 	pev->takedamage = DAMAGE_NO;
@@ -214,6 +217,8 @@ void CApache :: Killed( entvars_t *pevAttacker, int iGib )
 	{
 		m_flNextRocket = gpGlobals->time + 15.0;
 	}
+	if ( m_iTriggerCondition == AITRIGGER_DEATH )
+		FireTargets( STRING(m_iszTriggerTarget), this, this, USE_TOGGLE, 0 );
 }
 
 void CApache :: DyingThink( void )
@@ -402,7 +407,7 @@ void CApache :: DyingThink( void )
 			WRITE_BYTE( BREAK_METAL );
 		MESSAGE_END();
 
-		SetThink( SUB_Remove );
+		SetThink( &CApache::SUB_Remove );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
 }
@@ -839,7 +844,7 @@ BOOL CApache :: FireGun( )
 
 		if (!m_pBeam)
 		{
-			m_pBeam = CBeam::BeamCreate( "sprites/lgtning.spr", 80 );
+			m_pBeam = CBeam::BeamCreate( "sprites/lgtning.spz", 80 );
 			m_pBeam->PointEntInit( pev->origin, entindex( ) );
 			m_pBeam->SetEndAttachment( 1 );
 			m_pBeam->SetColor( 255, 180, 96 );
@@ -939,10 +944,12 @@ void CApache::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 
 class CApacheHVR : public CGrenade
 {
+	friend void RegisterApacheMethods();
+
 	void Spawn( void );
 	void Precache( void );
-	void EXPORT IgniteThink( void );
-	void EXPORT AccelerateThink( void );
+	void IgniteThink( void );
+	void AccelerateThink( void );
 
 	int		Save( CSave &save );
 	int		Restore( CRestore &restore );
@@ -968,12 +975,12 @@ void CApacheHVR :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/HVR.mdl");
+	SET_MODEL(ENT(pev), "models/HVR.dol");
 	UTIL_SetSize(pev, Vector( 0, 0, 0), Vector(0, 0, 0));
 	UTIL_SetOrigin( pev, pev->origin );
 
-	SetThink( IgniteThink );
-	SetTouch( ExplodeTouch );
+	SetThink( &CApacheHVR::IgniteThink );
+	SetTouch( &CApacheHVR::ExplodeTouch );
 
 	UTIL_MakeAimVectors( pev->angles );
 	m_vecForward = gpGlobals->v_forward;
@@ -987,8 +994,8 @@ void CApacheHVR :: Spawn( void )
 
 void CApacheHVR :: Precache( void )
 {
-	PRECACHE_MODEL("models/HVR.mdl");
-	m_iTrail = PRECACHE_MODEL("sprites/smoke.spr");
+	PRECACHE_MODEL("models/HVR.dol");
+	m_iTrail = PRECACHE_MODEL("sprites/smoke.spz");
 	PRECACHE_SOUND ("weapons/rocket1.wav");
 }
 
@@ -998,8 +1005,6 @@ void CApacheHVR :: IgniteThink( void  )
 	// pev->movetype = MOVETYPE_TOSS;
 
 	// pev->movetype = MOVETYPE_FLY;
-	pev->effects |= EF_LIGHT;
-
 	// make rocket sound
 	EMIT_SOUND( ENT(pev), CHAN_VOICE, "weapons/rocket1.wav", 1, 0.5 );
 
@@ -1019,7 +1024,7 @@ void CApacheHVR :: IgniteThink( void  )
 	MESSAGE_END();  // move PHS/PVS data sending into here (SEND_ALL, SEND_PVS, SEND_PHS)
 
 	// set to accelerate
-	SetThink( AccelerateThink );
+	SetThink( &CApacheHVR::AccelerateThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -1048,3 +1053,16 @@ void CApacheHVR :: AccelerateThink( void  )
 
 
 #endif
+
+void RegisterApacheMethods()
+{
+#ifndef OEM_BUILD
+	RegisterMethodPointer("015", &CApache::DyingThink);
+	RegisterMethodPointer("016", &CApache::HuntThink);
+	RegisterMethodPointer("018", &CApacheHVR::AccelerateThink);
+	RegisterMethodPointer("019", &CApacheHVR::IgniteThink);
+	RegisterMethodPointer("020", &CApache::CrashTouch);
+	RegisterMethodPointer("021", &CApache::FlyTouch);
+	RegisterMethodPointer("023", &CApache::StartupUse);
+#endif
+}
