@@ -21,6 +21,7 @@
 #include "soundent.h"
 #include "effects.h"
 #include "customentity.h"
+#include "MethodPointerTable.h"
 
 typedef struct 
 {
@@ -53,16 +54,16 @@ public:
 
 	void UpdateGoal( void );
 	BOOL HasDead( void );
-	void EXPORT FlyThink( void );
-	void EXPORT DeployThink( void );
+	void FlyThink( void );
+	void DeployThink( void );
 	void Flight( void );
-	void EXPORT HitTouch( CBaseEntity *pOther );
-	void EXPORT FindAllThink( void );
-	void EXPORT HoverThink( void );
+	void HitTouch( CBaseEntity *pOther );
+	void FindAllThink( void );
+	void HoverThink( void );
 	CBaseMonster *MakeGrunt( Vector vecSrc );
-	void EXPORT CrashTouch( CBaseEntity *pOther );
-	void EXPORT DyingThink( void );
-	void EXPORT CommandUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void CrashTouch( CBaseEntity *pOther );
+	void DyingThink( void );
+	void CommandUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 
 	// int  TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType );
 	void TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType);
@@ -107,6 +108,17 @@ public:
 
 LINK_ENTITY_TO_CLASS( monster_osprey, COsprey );
 
+void RegisterOspreyMethods()
+{
+	RegisterMethodPointer("212", &COsprey::DeployThink);
+	RegisterMethodPointer("213", &COsprey::FlyThink);
+	RegisterMethodPointer("214", &COsprey::DyingThink);
+	RegisterMethodPointer("215", &COsprey::FindAllThink);
+	RegisterMethodPointer("216", &COsprey::HoverThink);
+	RegisterMethodPointer("217", &COsprey::CrashTouch);
+	RegisterMethodPointer("218", &COsprey::CommandUse);
+}
+
 TYPEDESCRIPTION	COsprey::m_SaveData[] = 
 {
 	DEFINE_FIELD( COsprey, m_pGoalEnt, FIELD_CLASSPTR ),
@@ -149,12 +161,12 @@ void COsprey :: Spawn( void )
 	pev->movetype = MOVETYPE_FLY;
 	pev->solid = SOLID_BBOX;
 
-	SET_MODEL(ENT(pev), "models/osprey.mdl");
+	SET_MODEL(ENT(pev), "models/osprey.dol");
 	UTIL_SetSize(pev, Vector( -400, -400, -100), Vector(400, 400, 32));
 	UTIL_SetOrigin( pev, pev->origin );
 
 	pev->flags |= FL_MONSTER;
-	pev->takedamage		= DAMAGE_YES;
+	pev->takedamage		= DAMAGE_AIM;
 	m_flRightHealth		= 200;
 	m_flLeftHealth		= 200;
 	pev->health			= 400;
@@ -167,8 +179,8 @@ void COsprey :: Spawn( void )
 
 	InitBoneControllers();
 
-	SetThink( FindAllThink );
-	SetUse( CommandUse );
+	SetThink( &COsprey::FindAllThink );
+	SetUse( &COsprey::CommandUse );
 
 	if (!(pev->spawnflags & SF_WAITFORTRIGGER))
 	{
@@ -185,18 +197,18 @@ void COsprey::Precache( void )
 {
 	UTIL_PrecacheOther( "monster_human_grunt" );
 
-	PRECACHE_MODEL("models/osprey.mdl");
-	PRECACHE_MODEL("models/HVR.mdl");
+	PRECACHE_MODEL("models/osprey.dol");
+	PRECACHE_MODEL("models/HVR.dol");
 
 	PRECACHE_SOUND("apache/ap_rotor4.wav");
 	PRECACHE_SOUND("weapons/mortarhit.wav");
 
-	m_iSpriteTexture = PRECACHE_MODEL( "sprites/rope.spr" );
+	m_iSpriteTexture = PRECACHE_MODEL( "sprites/rope.spz" );
 
-	m_iExplode	= PRECACHE_MODEL( "sprites/fexplo.spr" );
-	m_iTailGibs = PRECACHE_MODEL( "models/osprey_tailgibs.mdl" );
-	m_iBodyGibs = PRECACHE_MODEL( "models/osprey_bodygibs.mdl" );
-	m_iEngineGibs = PRECACHE_MODEL( "models/osprey_enginegibs.mdl" );
+	m_iExplode	= PRECACHE_MODEL( "sprites/fexplo.spz" );
+	m_iTailGibs = PRECACHE_MODEL( "models/osprey_tailgibs.dol" );
+	m_iBodyGibs = PRECACHE_MODEL( "models/osprey_bodygibs.dol" );
+	m_iEngineGibs = PRECACHE_MODEL( "models/osprey_enginegibs.dol" );
 }
 
 void COsprey::CommandUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
@@ -225,7 +237,7 @@ void COsprey :: FindAllThink( void )
 		UTIL_Remove( this );
 		return;
 	}
-	SetThink( FlyThink );
+	SetThink( &COsprey::FlyThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 	m_startTime = gpGlobals->time;
 }
@@ -257,7 +269,7 @@ void COsprey :: DeployThink( void )
 	vecSrc = pev->origin + vecForward * -64 + vecRight * -100 + vecUp * -96;
 	m_hRepel[3] = MakeGrunt( vecSrc );
 
-	SetThink( HoverThink );
+	SetThink( &COsprey::HoverThink );
 	pev->nextthink = gpGlobals->time + 0.1;
 }
 
@@ -286,7 +298,7 @@ CBaseMonster *COsprey :: MakeGrunt( Vector vecSrc )
 	CBaseMonster *pGrunt;
 
 	TraceResult tr;
-	UTIL_TraceLine( vecSrc, vecSrc + Vector( 0, 0, -4096.0), dont_ignore_monsters, ENT(pev), &tr);
+	UTIL_TraceLineEx( vecSrc, vecSrc + Vector( 0, 0, -4096.0), dont_ignore_monsters, ENT(pev), &tr);
 	if ( tr.pHit && Instance( tr.pHit )->pev->solid != SOLID_BSP) 
 		return NULL;
 
@@ -304,11 +316,11 @@ CBaseMonster *COsprey :: MakeGrunt( Vector vecSrc )
 			pGrunt->pev->velocity = Vector( 0, 0, RANDOM_FLOAT( -196, -128 ) );
 			pGrunt->SetActivity( ACT_GLIDE );
 
-			CBeam *pBeam = CBeam::BeamCreate( "sprites/rope.spr", 10 );
+			CBeam *pBeam = CBeam::BeamCreate( "sprites/rope.spz", 10 );
 			pBeam->PointEntInit( vecSrc + Vector(0,0,112), pGrunt->entindex() );
 			pBeam->SetFlags( BEAM_FSOLID );
 			pBeam->SetColor( 255, 255, 255 );
-			pBeam->SetThink( SUB_Remove );
+			pBeam->SetThink( &CBeam::SUB_Remove );
 			pBeam->pev->nextthink = gpGlobals->time + -4096.0 * tr.flFraction / pGrunt->pev->velocity.z + 0.5;
 
 			// ALERT( at_console, "%d at %.0f %.0f %.0f\n", i, m_vecOrigin[i].x, m_vecOrigin[i].y, m_vecOrigin[i].z );  
@@ -336,7 +348,7 @@ void COsprey :: HoverThink( void )
 	if (i == 4)
 	{
 		m_startTime = gpGlobals->time;
-		SetThink( FlyThink );
+		SetThink( &COsprey::FlyThink );
 	}
 
 	pev->nextthink = gpGlobals->time + 0.1;
@@ -396,7 +408,7 @@ void COsprey::FlyThink( void )
 	{
 		if (m_pGoalEnt->pev->speed == 0)
 		{
-			SetThink( DeployThink );
+			SetThink( &COsprey::DeployThink );
 		}
 		do {
 			m_pGoalEnt = CBaseEntity::Instance( FIND_ENTITY_BY_TARGETNAME ( NULL, STRING( m_pGoalEnt->pev->target ) ) );
@@ -460,7 +472,7 @@ void COsprey::Flight( )
 		// UNDONE: this needs to send different sounds to every player for multiplayer.	
 		if (pPlayer)
 		{
-			float pitch = DotProduct( m_velocity - pPlayer->pev->velocity, (pPlayer->pev->origin - pev->origin).Normalize() );
+			int pitch = DotProduct( m_velocity - pPlayer->pev->velocity, (pPlayer->pev->origin - pev->origin).Normalize() );
 
 			pitch = (int)(100 + pitch / 75.0);
 
@@ -518,13 +530,18 @@ void COsprey :: Killed( entvars_t *pevAttacker, int iGib )
 	STOP_SOUND( ENT(pev), CHAN_STATIC, "apache/ap_rotor4.wav" );
 
 	UTIL_SetSize( pev, Vector( -32, -32, -64), Vector( 32, 32, 0) );
-	SetThink( DyingThink );
-	SetTouch( CrashTouch );
+	SetThink( &COsprey::DyingThink );
+	SetTouch( &COsprey::CrashTouch );
 	pev->nextthink = gpGlobals->time + 0.1;
 	pev->health = 0;
 	pev->takedamage = DAMAGE_NO;
 
 	m_startTime = gpGlobals->time + 4.0;
+	if ( m_iTriggerCondition == AITRIGGER_DEATH )
+	{
+		FireTargets( STRING(m_iszTriggerTarget), this, this, USE_TOGGLE, 0 );
+		m_iTriggerCondition = AITRIGGER_NONE;
+	}
 }
 
 void COsprey::CrashTouch( CBaseEntity *pOther )
@@ -775,7 +792,7 @@ void COsprey::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 			return;
 		else
 			m_flRightHealth -= flDamage;
-		m_iDoLeftSmokePuff = 3 + (flDamage / 5.0);
+		m_iDoLeftSmokePuff = (int)(flDamage / 5.0) + 3;
 	}
 
 	if (ptr->iHitgroup == 2)
@@ -784,7 +801,7 @@ void COsprey::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 			return;
 		else
 			m_flLeftHealth -= flDamage;
-		m_iDoRightSmokePuff = 3 + (flDamage / 5.0);
+		m_iDoRightSmokePuff = (int)(flDamage / 5.0) + 3;
 	}
 
 	// hit hard, hits cockpit, hits engines
