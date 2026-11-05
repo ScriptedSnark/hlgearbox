@@ -30,6 +30,8 @@
 #include "monsters.h"
 #include "weapons.h"
 #include "effects.h"
+#include "gamerules.h"
+#include "MethodPointerTable.h"
 
 extern Vector VecBModelOrigin( entvars_t* pevBModel );
 
@@ -40,6 +42,8 @@ extern Vector VecBModelOrigin( entvars_t* pevBModel );
 #define TURRET_MAXWAIT	15		// seconds turret will stay active w/o a target
 #define TURRET_MAXSPIN	5		// seconds turret barrel will spin w/o a target
 #define TURRET_MACHINE_VOLUME	0.5
+
+#define SF_SENTRY_NO_SHELLS	0x0400
 
 typedef enum
 {
@@ -57,7 +61,7 @@ public:
 	void Spawn(void);
 	virtual void Precache(void);
 	void KeyValue( KeyValueData *pkvd );
-	void EXPORT TurretUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	void TurretUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	
 	virtual void TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType);
 	virtual int	 TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
@@ -68,13 +72,13 @@ public:
 
 	// Think functions
 
-	void EXPORT ActiveThink(void);
-	void EXPORT SearchThink(void);
-	void EXPORT AutoSearchThink(void);
-	void EXPORT TurretDeath(void);
+	void ActiveThink(void);
+	void SearchThink(void);
+	void AutoSearchThink(void);
+	void TurretDeath(void);
 
-	virtual void EXPORT SpinDownCall(void) { m_iSpin = 0; }
-	virtual void EXPORT SpinUpCall(void) { m_iSpin = 1; }
+	virtual void SpinDownCall(void) { m_iSpin = 0; }
+	virtual void SpinUpCall(void) { m_iSpin = 1; }
 
 	// void SpinDown(void);
 	// float EXPORT SpinDownCall( void ) { return SpinDown(); }
@@ -82,10 +86,10 @@ public:
 	// virtual float SpinDown(void) { return 0;}
 	// virtual float Retire(void) { return 0;}
 
-	void EXPORT Deploy(void);
-	void EXPORT Retire(void);
+	void Deploy(void);
+	void Retire(void);
 	
-	void EXPORT Initialize(void);
+	void Initialize(void);
 
 	virtual void Ping(void);
 	virtual void EyeOn(void);
@@ -257,7 +261,7 @@ void CBaseTurret::Spawn()
 	pev->takedamage		= DAMAGE_AIM;
 
 	SetBits (pev->flags, FL_MONSTER);
-	SetUse( TurretUse );
+	SetUse( &CBaseTurret::TurretUse );
 
 	if (( pev->spawnflags & SF_MONSTER_TURRET_AUTOACTIVATE ) 
 		 && !( pev->spawnflags & SF_MONSTER_TURRET_STARTINACTIVE ))
@@ -280,21 +284,21 @@ void CBaseTurret::Precache( )
 	PRECACHE_SOUND ("turret/tu_active2.wav");
 	PRECACHE_SOUND ("turret/tu_die.wav");
 	PRECACHE_SOUND ("turret/tu_die2.wav");
-	PRECACHE_SOUND ("turret/tu_die3.wav");
+	if ( !g_pGameRules->IsCoOp() )
+		PRECACHE_SOUND ("turret/tu_die3.wav");
 	// PRECACHE_SOUND ("turret/tu_retract.wav"); // just use deploy sound to save memory
 	PRECACHE_SOUND ("turret/tu_deploy.wav");
 	PRECACHE_SOUND ("turret/tu_spinup.wav");
 	PRECACHE_SOUND ("turret/tu_spindown.wav");
-	PRECACHE_SOUND ("turret/tu_search.wav");
 	PRECACHE_SOUND ("turret/tu_alert.wav");
 }
 
-#define TURRET_GLOW_SPRITE "sprites/flare3.spr"
+#define TURRET_GLOW_SPRITE "sprites/flare3.spz"
 
 void CTurret::Spawn()
 { 
 	Precache( );
-	SET_MODEL(ENT(pev), "models/turret.mdl");
+	SET_MODEL(ENT(pev), "models/turret.dol");
 	pev->health			= gSkillData.turretHealth;
 	m_HackedGunPos		= Vector( 0, 0, 12.75 );
 	m_flMaxSpin =		TURRET_MAXSPIN;
@@ -307,7 +311,7 @@ void CTurret::Spawn()
 	m_iMinPitch	= -15;
 	UTIL_SetSize(pev, Vector(-32, -32, -m_iRetractHeight), Vector(32, 32, m_iRetractHeight));
 	
-	SetThink(Initialize);	
+	SetThink(&CTurret::Initialize);
 
 	m_pEyeGlow = CSprite::SpriteCreate( TURRET_GLOW_SPRITE, pev->origin, FALSE );
 	m_pEyeGlow->SetTransparency( kRenderGlow, 255, 0, 0, 0, kRenderFxNoDissipation );
@@ -320,14 +324,14 @@ void CTurret::Spawn()
 void CTurret::Precache()
 {
 	CBaseTurret::Precache( );
-	PRECACHE_MODEL ("models/turret.mdl");	
+	PRECACHE_MODEL ("models/turret.dol");
 	PRECACHE_MODEL (TURRET_GLOW_SPRITE);
 }
 
 void CMiniTurret::Spawn()
 { 
 	Precache( );
-	SET_MODEL(ENT(pev), "models/miniturret.mdl");
+	SET_MODEL(ENT(pev), "models/miniturret.dol");
 	pev->health			= gSkillData.miniturretHealth;
 	m_HackedGunPos		= Vector( 0, 0, 12.75 );
 	m_flMaxSpin = 0;
@@ -339,7 +343,7 @@ void CMiniTurret::Spawn()
 	m_iMinPitch	= -15;
 	UTIL_SetSize(pev, Vector(-16, -16, -m_iRetractHeight), Vector(16, 16, m_iRetractHeight));
 
-	SetThink(Initialize);	
+	SetThink(&CMiniTurret::Initialize);
 	pev->nextthink = gpGlobals->time + 0.3; 
 }
 
@@ -347,7 +351,7 @@ void CMiniTurret::Spawn()
 void CMiniTurret::Precache()
 {
 	CBaseTurret::Precache( );
-	PRECACHE_MODEL ("models/miniturret.mdl");	
+	PRECACHE_MODEL ("models/miniturret.dol");
 	PRECACHE_SOUND("weapons/hks1.wav");
 	PRECACHE_SOUND("weapons/hks2.wav");
 	PRECACHE_SOUND("weapons/hks3.wav");
@@ -381,11 +385,11 @@ void CBaseTurret::Initialize(void)
 	if (m_iAutoStart)
 	{
 		m_flLastSight = gpGlobals->time + m_flMaxWait;
-		SetThink(AutoSearchThink);		
+		SetThink(&CBaseTurret::AutoSearchThink);
 		pev->nextthink = gpGlobals->time + .1;
 	}
 	else
-		SetThink(SUB_DoNothing);
+		SetThink(&CBaseTurret::SUB_DoNothing);
 }
 
 void CBaseTurret::TurretUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
@@ -399,7 +403,7 @@ void CBaseTurret::TurretUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_
 		pev->nextthink = gpGlobals->time + 0.1;
 		m_iAutoStart = FALSE;// switching off a turret disables autostart
 		//!!!! this should spin down first!!BUGBUG
-		SetThink(Retire);
+		SetThink(&CBaseTurret::Retire);
 	}
 	else 
 	{
@@ -411,7 +415,7 @@ void CBaseTurret::TurretUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_
 			m_iAutoStart = TRUE;
 		}
 		
-		SetThink(Deploy);
+		SetThink(&CBaseTurret::Deploy);
 	}
 }
 
@@ -472,7 +476,7 @@ void CBaseTurret::ActiveThink(void)
 	{
 		m_hEnemy = NULL;
 		m_flLastSight = gpGlobals->time + m_flMaxWait;
-		SetThink(SearchThink);
+		SetThink(&CBaseTurret::SearchThink);
 		return;
 	}
 	
@@ -489,7 +493,7 @@ void CBaseTurret::ActiveThink(void)
 			{	
 				m_hEnemy = NULL;
 				m_flLastSight = gpGlobals->time + m_flMaxWait;
-				SetThink(SearchThink);
+				SetThink(&CBaseTurret::SearchThink);
 				return;
 			}
 		}
@@ -518,7 +522,7 @@ void CBaseTurret::ActiveThink(void)
 			{
 				m_hEnemy = NULL;
 				m_flLastSight = gpGlobals->time + m_flMaxWait;
-				SetThink(SearchThink);
+				SetThink(&CBaseTurret::SearchThink);
 				return;
 			}
 		}
@@ -670,7 +674,7 @@ void CBaseTurret::Deploy(void)
 
 		SetTurretAnim(TURRET_ANIM_SPIN);
 		pev->framerate = 0;
-		SetThink(SearchThink);
+		SetThink(&CBaseTurret::SearchThink);
 	}
 
 	m_flLastSight = gpGlobals->time + m_flMaxWait;
@@ -710,11 +714,11 @@ void CBaseTurret::Retire(void)
 			UTIL_SetSize(pev, pev->mins, pev->maxs);
 			if (m_iAutoStart)
 			{
-				SetThink(AutoSearchThink);		
+				SetThink(&CBaseTurret::AutoSearchThink);
 				pev->nextthink = gpGlobals->time + .1;
 			}
 			else
-				SetThink(SUB_DoNothing);
+				SetThink(&CBaseTurret::SUB_DoNothing);
 		}
 	}
 	else
@@ -746,7 +750,7 @@ void CTurret::SpinUpCall(void)
 		{
 			pev->nextthink = gpGlobals->time + 0.1; // retarget delay
 			EMIT_SOUND(ENT(pev), CHAN_STATIC, "turret/tu_active2.wav", TURRET_MACHINE_VOLUME, ATTN_NORM);
-			SetThink(ActiveThink);
+			SetThink(&CTurret::ActiveThink);
 			m_iStartSpin = 0;
 			m_iSpin = 1;
 		} 
@@ -758,7 +762,7 @@ void CTurret::SpinUpCall(void)
 
 	if (m_iSpin)
 	{
-		SetThink(ActiveThink);
+		SetThink(&CTurret::ActiveThink);
 	}
 }
 
@@ -856,7 +860,7 @@ void CBaseTurret::SearchThink(void)
 	{
 		m_flLastSight = 0;
 		m_flSpinUpTime = 0;
-		SetThink(ActiveThink);
+		SetThink(&CBaseTurret::ActiveThink);
 	}
 	else
 	{
@@ -866,7 +870,7 @@ void CBaseTurret::SearchThink(void)
 			//Before we retrace, make sure that we are spun down.
 			m_flLastSight = 0;
 			m_flSpinUpTime = 0;
-			SetThink(Retire);
+			SetThink(&CBaseTurret::Retire);
 		}
 		// should we stop the spin?
 		else if ((m_flSpinUpTime) && (gpGlobals->time > m_flSpinUpTime))
@@ -911,7 +915,7 @@ void CBaseTurret::AutoSearchThink(void)
 
 	if (m_hEnemy != NULL)
 	{
-		SetThink(Deploy);
+		SetThink(&CBaseTurret::Deploy);
 		EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_alert.wav", TURRET_MACHINE_VOLUME, ATTN_NORM);
 	}
 }
@@ -932,7 +936,7 @@ void CBaseTurret ::	TurretDeath( void )
 
 		if ( flRndSound <= 0.33 )
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die.wav", 1.0, ATTN_NORM);
-		else if ( flRndSound <= 0.66 )
+		else if ( flRndSound <= 0.66 || g_pGameRules->IsCoOp() )
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die2.wav", 1.0, ATTN_NORM);
 		else 
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die3.wav", 1.0, ATTN_NORM);
@@ -980,6 +984,12 @@ void CBaseTurret ::	TurretDeath( void )
 	{
 		pev->framerate = 0;
 		SetThink( NULL );
+
+		if ( m_iTriggerCondition == AITRIGGER_DEATH )
+		{
+			FireTargets( STRING(m_iszTriggerTarget), this, this, USE_TOGGLE, 0 );
+			m_iTriggerCondition = AITRIGGER_NONE;
+		}
 	}
 }
 
@@ -1025,7 +1035,7 @@ int CBaseTurret::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, flo
 		ClearBits (pev->flags, FL_MONSTER); // why are they set in the first place???
 
 		SetUse(NULL);
-		SetThink(TurretDeath);
+		SetThink(&CBaseTurret::TurretDeath);
 		SUB_UseTargets( this, USE_ON, 0 ); // wake up others
 		pev->nextthink = gpGlobals->time + 0.1;
 
@@ -1037,7 +1047,7 @@ int CBaseTurret::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, flo
 		if (m_iOn && (1 || RANDOM_LONG(0, 0x7FFF) > 800))
 		{
 			m_fBeserk = 1;
-			SetThink(SearchThink);
+			SetThink(&CBaseTurret::SearchThink);
 		}
 	}
 
@@ -1150,9 +1160,10 @@ public:
 	// other functions
 	void Shoot(Vector &vecSrc, Vector &vecDirToEnemy);
 	int TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType);
-	void EXPORT SentryTouch( CBaseEntity *pOther );
-	void EXPORT SentryDeath( void );
+	void SentryTouch( CBaseEntity *pOther );
+	void SentryDeath( void );
 
+	int m_iShell;
 };
 
 LINK_ENTITY_TO_CLASS( monster_sentry, CSentry );
@@ -1160,13 +1171,14 @@ LINK_ENTITY_TO_CLASS( monster_sentry, CSentry );
 void CSentry::Precache()
 {
 	CBaseTurret::Precache( );
-	PRECACHE_MODEL ("models/sentry.mdl");	
+	PRECACHE_MODEL ("models/sentry.dol");
+	m_iShell = PRECACHE_MODEL( "models/shell.dol" );
 }
 
 void CSentry::Spawn()
 { 
 	Precache( );
-	SET_MODEL(ENT(pev), "models/sentry.mdl");
+	SET_MODEL(ENT(pev), "models/sentry.dol");
 	pev->health			= gSkillData.sentryHealth;
 	m_HackedGunPos		= Vector( 0, 0, 48 );
 	pev->view_ofs.z		= 48;
@@ -1179,9 +1191,17 @@ void CSentry::Spawn()
 	m_iMinPitch	= -60;
 	UTIL_SetSize(pev, Vector(-16, -16, -m_iRetractHeight), Vector(16, 16, m_iRetractHeight));
 
-	SetTouch(SentryTouch);
-	SetThink(Initialize);	
-	pev->nextthink = gpGlobals->time + 0.3; 
+	SetTouch(&CSentry::SentryTouch);
+	SetThink(&CSentry::Initialize);
+	pev->nextthink = gpGlobals->time + 0.3;
+
+	Vector vecEyeOrigin, vecEyeAngles;
+	GetAttachment( 1, vecEyeOrigin, vecEyeAngles );
+	m_pEyeGlow = CSprite::SpriteCreate( TURRET_GLOW_SPRITE, vecEyeOrigin, FALSE );
+	m_pEyeGlow->SetTransparency( kRenderGlow, 255, 0, 0, 0, kRenderFxNoDissipation );
+	m_pEyeGlow->SetScale( 0.5 );
+	m_pEyeGlow->SetAttachment( edict(), 2 );
+	m_eyeBrightness = 0;
 }
 
 void CSentry::Shoot(Vector &vecSrc, Vector &vecDirToEnemy)
@@ -1195,6 +1215,16 @@ void CSentry::Shoot(Vector &vecSrc, Vector &vecDirToEnemy)
 	case 2: EMIT_SOUND(ENT(pev), CHAN_WEAPON, "weapons/hks3.wav", 1, ATTN_NORM); break;
 	}
 	pev->effects = pev->effects | EF_MUZZLEFLASH;
+
+	if ( !FBitSet( pev->spawnflags, SF_SENTRY_NO_SHELLS ) )
+	{
+		Vector vecShellVelocity = gpGlobals->v_right * RANDOM_FLOAT( -50, -70 ) + gpGlobals->v_up * RANDOM_FLOAT( 100, 150 ) + gpGlobals->v_forward * -25;
+		Vector vecShellOrigin, vecShellAngles;
+		GetAttachment( 3, vecShellOrigin, vecShellAngles );
+		EjectBrass( vecShellOrigin, vecShellVelocity, m_vecCurAngles.y, m_iShell, TE_BOUNCE_SHELL );
+	}
+
+	m_eyeBrightness = 255;
 }
 
 int CSentry::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType)
@@ -1204,7 +1234,7 @@ int CSentry::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float f
 
 	if (!m_iOn)
 	{
-		SetThink( Deploy );
+		SetThink( &CSentry::Deploy );
 		SetUse( NULL );
 		pev->nextthink = gpGlobals->time + 0.1;
 	}
@@ -1212,6 +1242,9 @@ int CSentry::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float f
 	pev->health -= flDamage;
 	if (pev->health <= 0)
 	{
+		if ( g_pGameRules )
+			g_pGameRules->MonsterKilled( this, pevAttacker, pevInflictor );
+
 		pev->health = 0;
 		pev->takedamage = DAMAGE_NO;
 		pev->dmgtime = gpGlobals->time;
@@ -1219,7 +1252,7 @@ int CSentry::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float f
 		ClearBits (pev->flags, FL_MONSTER); // why are they set in the first place???
 
 		SetUse(NULL);
-		SetThink(SentryDeath);
+		SetThink(&CSentry::SentryDeath);
 		SUB_UseTargets( this, USE_ON, 0 ); // wake up others
 		pev->nextthink = gpGlobals->time + 0.1;
 
@@ -1254,7 +1287,7 @@ void CSentry ::	SentryDeath( void )
 
 		if ( flRndSound <= 0.33 )
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die.wav", 1.0, ATTN_NORM);
-		else if ( flRndSound <= 0.66 )
+		else if ( flRndSound <= 0.66 || g_pGameRules->IsCoOp() )
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die2.wav", 1.0, ATTN_NORM);
 		else 
 			EMIT_SOUND(ENT(pev), CHAN_BODY, "turret/tu_die3.wav", 1.0, ATTN_NORM);
@@ -1300,6 +1333,44 @@ void CSentry ::	SentryDeath( void )
 	{
 		pev->framerate = 0;
 		SetThink( NULL );
+
+		if ( g_pGameRules->IsCoOp() )
+		{
+			MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
+				WRITE_BYTE( TE_EXPLOSION );
+				WRITE_COORD( pev->origin.x );
+				WRITE_COORD( pev->origin.y );
+				WRITE_COORD( pev->origin.z );
+				WRITE_SHORT( g_sModelIndexFireball );
+				WRITE_BYTE( RANDOM_LONG( 10, 15 ) );
+				WRITE_BYTE( 12 );
+				WRITE_BYTE( TE_EXPLFLAG_NONE );
+			MESSAGE_END();
+
+			UTIL_Remove( this );
+			if ( m_iTriggerCondition == AITRIGGER_DEATH )
+			{
+				FireTargets( STRING(m_iszTriggerTarget), this, this, USE_TOGGLE, 0 );
+				m_iTriggerCondition = AITRIGGER_NONE;
+			}
+		}
 	}
 }
 
+void RegisterTurretMethods()
+{
+	RegisterMethodPointer("318", &CBaseTurret::AutoSearchThink);
+	RegisterMethodPointer("319", &CBaseTurret::SearchThink);
+	RegisterMethodPointer("321", &CBaseTurret::Retire);
+	RegisterMethodPointer("322", &CBaseTurret::ActiveThink);
+	RegisterMethodPointer("323", &CBaseTurret::Deploy);
+	RegisterMethodPointer("324", &CBaseTurret::ActiveThink);
+	RegisterMethodPointer("325", &CBaseTurret::Deploy);
+	RegisterMethodPointer("326", &CBaseTurret::TurretDeath);
+	RegisterMethodPointer("327", &CSentry::SentryDeath);
+	RegisterMethodPointer("328", &CBaseTurret::Initialize);
+	RegisterMethodPointer("329", &CBaseTurret::Initialize);
+	RegisterMethodPointer("330", &CBaseTurret::Initialize);
+	RegisterMethodPointer("331", &CSentry::SentryTouch);
+	RegisterMethodPointer("332", &CBaseTurret::TurretUse);
+}
