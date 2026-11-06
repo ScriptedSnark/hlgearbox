@@ -24,6 +24,8 @@
 #include	"schedule.h"
 #include	"decals.h"
 #include	"weapons.h"
+#include	"game.h"
+#include	"MethodPointerTable.h"
 
 
 #define SF_INFOBM_RUN		0x0001
@@ -106,7 +108,7 @@ public:
 
 	static CBMortar *Shoot( edict_t *pOwner, Vector vecStart, Vector vecVelocity );
 	void Touch( CBaseEntity *pOther );
-	void EXPORT Animate( void );
+	void Animate( void );
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -155,7 +157,7 @@ IMPLEMENT_SAVERESTORE( CBMortar, CBaseEntity );
 // Attack distance constants
 #define	BIG_ATTACKDIST		170
 #define BIG_MORTARDIST		800
-#define BIG_MAXCHILDREN		20			// Max # of live headcrab children
+#define BIG_MAXCHILDREN		7			// Max # of live headcrab children
 
 
 #define bits_MEMORY_CHILDPAIR		(bits_MEMORY_CUSTOM1)
@@ -659,7 +661,7 @@ void CBigMomma :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/big_mom.mdl");
+	SET_MODEL(ENT(pev), "models/big_mom.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, 0 ), Vector( 32, 32, 64 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -678,7 +680,7 @@ void CBigMomma :: Spawn()
 //=========================================================
 void CBigMomma :: Precache()
 {
-	PRECACHE_MODEL("models/big_mom.mdl");
+	PRECACHE_MODEL("models/big_mom.dol");
 
 	PRECACHE_SOUND_ARRAY( pChildDieSounds );
 	PRECACHE_SOUND_ARRAY( pSackSounds );
@@ -693,9 +695,9 @@ void CBigMomma :: Precache()
 	UTIL_PrecacheOther( BIG_CHILDCLASS );
 
 	// TEMP: Squid
-	PRECACHE_MODEL("sprites/mommaspit.spr");// spit projectile.
-	gSpitSprite = PRECACHE_MODEL("sprites/mommaspout.spr");// client side spittle.
-	gSpitDebrisSprite = PRECACHE_MODEL("sprites/mommablob.spr" );
+	PRECACHE_MODEL("sprites/mommaspit.spz");// spit projectile.
+	gSpitSprite = PRECACHE_MODEL("sprites/mommaspout.spz");// client side spittle.
+	gSpitDebrisSprite = PRECACHE_MODEL("sprites/mommablob.spz" );
 
 	PRECACHE_SOUND( "bullchicken/bc_acid1.wav" );
 	PRECACHE_SOUND( "bullchicken/bc_spithit1.wav" );
@@ -1090,14 +1092,14 @@ Vector VecCheckSplatToss( entvars_t *pev, const Vector &vecSpot1, Vector vecSpot
 	Vector			vecScale;
 	Vector			vecGrenadeVel;
 	Vector			vecTemp;
-	float			flGravity = CVAR_GET_FLOAT( "sv_gravity" );
+	float			flGravity = g_psv_gravity->value;
 
 	// calculate the midpoint and apex of the 'triangle'
 	vecMidPoint = vecSpot1 + (vecSpot2 - vecSpot1) * 0.5;
 	UTIL_TraceLine(vecMidPoint, vecMidPoint + Vector(0,0,maxHeight), ignore_monsters, ENT(pev), &tr);
 	vecApex = tr.vecEndPos;
 
-	UTIL_TraceLine(vecSpot1, vecApex, dont_ignore_monsters, ENT(pev), &tr);
+	UTIL_TraceLineEx(vecSpot1, vecApex, dont_ignore_monsters, ENT(pev), &tr);
 	if (tr.flFraction != 1.0)
 	{
 		// fail!
@@ -1161,7 +1163,7 @@ void CBMortar:: Spawn( void )
 	pev->rendermode = kRenderTransAlpha;
 	pev->renderamt = 255;
 
-	SET_MODEL(ENT(pev), "sprites/mommaspit.spr");
+	SET_MODEL(ENT(pev), "sprites/mommaspit.spz");
 	pev->frame = 0;
 	pev->scale = 0.5;
 
@@ -1198,7 +1200,7 @@ CBMortar *CBMortar::Shoot( edict_t *pOwner, Vector vecStart, Vector vecVelocity 
 	pSpit->pev->velocity = vecVelocity;
 	pSpit->pev->owner = pOwner;
 	pSpit->pev->scale = 2.5;
-	pSpit->SetThink ( Animate );
+	pSpit->SetThink ( &CBMortar::Animate );
 	pSpit->pev->nextthink = gpGlobals->time + 0.1;
 
 	return pSpit;
@@ -1211,7 +1213,7 @@ void CBMortar::Touch( CBaseEntity *pOther )
 	int		iPitch;
 
 	// splat sound
-	iPitch = RANDOM_FLOAT( 90, 110 );
+	iPitch = RANDOM_LONG( 90, 110 );
 
 	EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, "bullchicken/bc_acid1.wav", 1, ATTN_NORM, 0, iPitch );	
 
@@ -1229,7 +1231,7 @@ void CBMortar::Touch( CBaseEntity *pOther )
 	{
 
 		// make a splat on the wall
-		UTIL_TraceLine( pev->origin, pev->origin + pev->velocity * 10, dont_ignore_monsters, ENT( pev ), &tr );
+		UTIL_TraceLineEx( pev->origin, pev->origin + pev->velocity * 10, dont_ignore_monsters, ENT( pev ), &tr );
 		UTIL_DecalTrace(&tr, DECAL_MOMMASPLAT);
 	}
 	else
@@ -1249,3 +1251,10 @@ void CBMortar::Touch( CBaseEntity *pOther )
 }
 
 #endif
+
+void RegisterBigMommaMethods()
+{
+#if !defined( OEM_BUILD ) && !defined( HLDEMO_BUILD )
+	RegisterMethodPointer("027", &CBMortar::Animate);
+#endif
+}
