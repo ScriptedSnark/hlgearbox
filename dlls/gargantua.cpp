@@ -30,6 +30,7 @@
 #include	"decals.h"
 #include	"explode.h"
 #include	"func_break.h"
+#include	"gamerules.h"
 
 //=========================================================
 // Gargantua Monster
@@ -43,17 +44,20 @@ const float GARG_ATTACKDIST = 80.0;
 #define GARG_AE_RIGHT_FOOT			4
 #define GARG_AE_STOMP				5
 #define GARG_AE_BREATHE				6
+#define GARG_AE_DIE					20
+
+#define SF_GARG_GIB_ON_DEATH			0x10000
 
 
 // Gargantua is immune to any damage but this
 #define GARG_DAMAGE					(DMG_ENERGYBEAM|DMG_CRUSH|DMG_MORTAR|DMG_BLAST)
-#define GARG_EYE_SPRITE_NAME		"sprites/gargeye1.spr"
-#define GARG_BEAM_SPRITE_NAME		"sprites/xbeam3.spr"
-#define GARG_BEAM_SPRITE2			"sprites/xbeam3.spr"
-#define GARG_STOMP_SPRITE_NAME		"sprites/gargeye1.spr"
+#define GARG_EYE_SPRITE_NAME		"sprites/gargeye1.spz"
+#define GARG_BEAM_SPRITE_NAME		"sprites/xbeam3.spz"
+#define GARG_BEAM_SPRITE2			"sprites/xbeam3.spz"
+#define GARG_STOMP_SPRITE_NAME		"sprites/gargeye1.spz"
 #define GARG_STOMP_BUZZ_SOUND		"weapons/mine_charge.wav"
 #define GARG_FLAME_LENGTH			330
-#define GARG_GIB_MODEL				"models/metalplategibs.mdl"
+#define GARG_GIB_MODEL				"models/metalplategibs.dol"
 
 #define ATTN_GARG					(ATTN_NORM)
 
@@ -161,7 +165,7 @@ void CStomp::Think( void )
 				pSprite->pev->velocity = Vector(RANDOM_FLOAT(-200,200),RANDOM_FLOAT(-200,200),175);
 				// pSprite->AnimateAndDie( RANDOM_FLOAT( 8.0, 12.0 ) );
 				pSprite->pev->nextthink = gpGlobals->time + 0.3;
-				pSprite->SetThink( SUB_Remove );
+				pSprite->SetThink( &CSprite::SUB_Remove );
 				pSprite->SetTransparency( kRenderTransAdd, 255, 255, 255, 255, kRenderFxFadeFast );
 			}
 		}
@@ -251,8 +255,6 @@ private:
 	static const char *pAttackMissSounds[];
 	static const char *pRicSounds[];
 	static const char *pFootSounds[];
-	static const char *pIdleSounds[];
-	static const char *pAlertSounds[];
 	static const char *pPainSounds[];
 	static const char *pAttackSounds[];
 	static const char *pStompSounds[];
@@ -333,16 +335,6 @@ const char *CGargantua::pFootSounds[] =
 };
 
 
-const char *CGargantua::pIdleSounds[] = 
-{
-	"garg/gar_idle1.wav",
-	"garg/gar_idle2.wav",
-	"garg/gar_idle3.wav",
-	"garg/gar_idle4.wav",
-	"garg/gar_idle5.wav",
-};
-
-
 const char *CGargantua::pAttackSounds[] = 
 {
 	"garg/gar_attack1.wav",
@@ -350,17 +342,21 @@ const char *CGargantua::pAttackSounds[] =
 	"garg/gar_attack3.wav",
 };
 
-const char *CGargantua::pAlertSounds[] = 
+const char *pGargCoopAttackSounds[] =
 {
-	"garg/gar_alert1.wav",
-	"garg/gar_alert2.wav",
-	"garg/gar_alert3.wav",
+	"garg/gar_attack2.wav",
+	"garg/gar_attack3.wav",
 };
 
 const char *CGargantua::pPainSounds[] = 
 {
 	"garg/gar_pain1.wav",
 	"garg/gar_pain2.wav",
+	"garg/gar_pain3.wav",
+};
+
+const char *pGargCoopPainSounds[] =
+{
 	"garg/gar_pain3.wav",
 };
 
@@ -374,6 +370,11 @@ const char *CGargantua::pBreatheSounds[] =
 	"garg/gar_breathe1.wav",
 	"garg/gar_breathe2.wav",
 	"garg/gar_breathe3.wav",
+};
+
+const char *pGargCoopBreatheSounds[] =
+{
+	"garg/gar_breathe1.wav",
 };
 //=========================================================
 // AI Schedules Specific to this monster
@@ -510,7 +511,7 @@ void CGargantua :: FlameCreate( void )
 			GetAttachment( attach+1, posGun, angleGun );
 
 			Vector vecEnd = (gpGlobals->v_forward * GARG_FLAME_LENGTH) + posGun;
-			UTIL_TraceLine( posGun, vecEnd, dont_ignore_monsters, edict(), &trace );
+			UTIL_TraceLineEx( posGun, vecEnd, dont_ignore_monsters, edict(), &trace );
 
 			m_pFlame[i]->PointEntInit( trace.vecEndPos, entindex() );
 			if ( i < 2 )
@@ -570,7 +571,7 @@ void CGargantua :: FlameUpdate( void )
 			GetAttachment( i+1, vecStart, angleGun );
 			Vector vecEnd = vecStart + (gpGlobals->v_forward * GARG_FLAME_LENGTH); //  - offset[i] * gpGlobals->v_right;
 
-			UTIL_TraceLine( vecStart, vecEnd, dont_ignore_monsters, edict(), &trace );
+			UTIL_TraceLineEx( vecStart, vecEnd, dont_ignore_monsters, edict(), &trace );
 
 			m_pFlame[i]->SetStartPos( trace.vecEndPos );
 			m_pFlame[i+2]->SetStartPos( (vecStart * 0.6) + (trace.vecEndPos * 0.4) );
@@ -751,7 +752,7 @@ void CGargantua :: Spawn()
 {
 	Precache( );
 
-	SET_MODEL(ENT(pev), "models/garg.mdl");
+	SET_MODEL(ENT(pev), "models/garg.dol");
 	UTIL_SetSize( pev, Vector( -32, -32, 0 ), Vector( 32, 32, 64 ) );
 
 	pev->solid			= SOLID_SLIDEBOX;
@@ -780,12 +781,15 @@ void CGargantua :: Precache()
 {
 	int i;
 
-	PRECACHE_MODEL("models/garg.mdl");
+	PRECACHE_MODEL("models/garg.dol");
 	PRECACHE_MODEL( GARG_EYE_SPRITE_NAME );
 	PRECACHE_MODEL( GARG_BEAM_SPRITE_NAME );
 	PRECACHE_MODEL( GARG_BEAM_SPRITE2 );
 	gStompSprite = PRECACHE_MODEL( GARG_STOMP_SPRITE_NAME );
-	gGargGibModel = PRECACHE_MODEL( GARG_GIB_MODEL );
+	if ( pev->spawnflags & SF_GARG_GIB_ON_DEATH )
+		gGargGibModel = PRECACHE_MODEL( "models/agibs.dol" );
+	else
+		gGargGibModel = PRECACHE_MODEL( GARG_GIB_MODEL );
 	PRECACHE_SOUND( GARG_STOMP_BUZZ_SOUND );
 
 	for ( i = 0; i < ARRAYSIZE( pAttackHitSounds ); i++ )
@@ -803,23 +807,35 @@ void CGargantua :: Precache()
 	for ( i = 0; i < ARRAYSIZE( pFootSounds ); i++ )
 		PRECACHE_SOUND((char *)pFootSounds[i]);
 
-	for ( i = 0; i < ARRAYSIZE( pIdleSounds ); i++ )
-		PRECACHE_SOUND((char *)pIdleSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pGargCoopPainSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pPainSounds );
+	}
 
-	for ( i = 0; i < ARRAYSIZE( pAlertSounds ); i++ )
-		PRECACHE_SOUND((char *)pAlertSounds[i]);
-
-	for ( i = 0; i < ARRAYSIZE( pPainSounds ); i++ )
-		PRECACHE_SOUND((char *)pPainSounds[i]);
-
-	for ( i = 0; i < ARRAYSIZE( pAttackSounds ); i++ )
-		PRECACHE_SOUND((char *)pAttackSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pGargCoopAttackSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pAttackSounds );
+	}
 
 	for ( i = 0; i < ARRAYSIZE( pStompSounds ); i++ )
 		PRECACHE_SOUND((char *)pStompSounds[i]);
 
-	for ( i = 0; i < ARRAYSIZE( pBreatheSounds ); i++ )
-		PRECACHE_SOUND((char *)pBreatheSounds[i]);
+	if ( g_pGameRules->IsCoOp() )
+	{
+		PRECACHE_SOUND_ARRAY( pGargCoopBreatheSounds );
+	}
+	else
+	{
+		PRECACHE_SOUND_ARRAY( pBreatheSounds );
+	}
 }	
 
 
@@ -838,7 +854,12 @@ void CGargantua::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vec
 	{
 		if ( m_painSoundTime < gpGlobals->time )
 		{
-			EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, pPainSounds[ RANDOM_LONG(0,ARRAYSIZE(pPainSounds)-1) ], 1.0, ATTN_GARG, 0, PITCH_NORM );
+			const char *pszSound;
+			if ( g_pGameRules->IsCoOp() )
+				pszSound = RANDOM_SOUND_ARRAY( pGargCoopPainSounds );
+			else
+				pszSound = RANDOM_SOUND_ARRAY( pPainSounds );
+			EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, pszSound, 1.0, ATTN_GARG, 0, PITCH_NORM );
 			m_painSoundTime = gpGlobals->time + RANDOM_FLOAT( 2.5, 4 );
 		}
 	}
@@ -996,7 +1017,9 @@ void CGargantua::HandleAnimEvent(MonsterEvent_t *pEvent)
 				EMIT_SOUND_DYN ( edict(), CHAN_WEAPON, pAttackHitSounds[ RANDOM_LONG(0,ARRAYSIZE(pAttackHitSounds)-1) ], 1.0, ATTN_NORM, 0, 50 + RANDOM_LONG(0,15) );
 			}
 			else // Play a random attack miss sound
+			{
 				EMIT_SOUND_DYN ( edict(), CHAN_WEAPON, pAttackMissSounds[ RANDOM_LONG(0,ARRAYSIZE(pAttackMissSounds)-1) ], 1.0, ATTN_NORM, 0, 50 + RANDOM_LONG(0,15) );
+			}
 
 			Vector forward;
 			UTIL_MakeVectorsPrivate( pev->angles, forward, NULL, NULL );
@@ -1005,8 +1028,10 @@ void CGargantua::HandleAnimEvent(MonsterEvent_t *pEvent)
 
 	case GARG_AE_RIGHT_FOOT:
 	case GARG_AE_LEFT_FOOT:
-		UTIL_ScreenShake( pev->origin, 4.0, 3.0, 1.0, 750 );
-		EMIT_SOUND_DYN ( edict(), CHAN_BODY, pFootSounds[ RANDOM_LONG(0,ARRAYSIZE(pFootSounds)-1) ], 1.0, ATTN_GARG, 0, PITCH_NORM + RANDOM_LONG(-10,10) );
+		{
+			UTIL_ScreenShake( pev->origin, 4.0, 3.0, 1.0, 750 );
+			EMIT_SOUND_DYN ( edict(), CHAN_BODY, pFootSounds[ RANDOM_LONG(0,ARRAYSIZE(pFootSounds)-1) ], 1.0, ATTN_GARG, 0, PITCH_NORM + RANDOM_LONG(-10,10) );
+		}
 		break;
 
 	case GARG_AE_STOMP:
@@ -1015,7 +1040,18 @@ void CGargantua::HandleAnimEvent(MonsterEvent_t *pEvent)
 		break;
 
 	case GARG_AE_BREATHE:
-		EMIT_SOUND_DYN ( edict(), CHAN_VOICE, pBreatheSounds[ RANDOM_LONG(0,ARRAYSIZE(pBreatheSounds)-1) ], 1.0, ATTN_GARG, 0, PITCH_NORM + RANDOM_LONG(-10,10) );
+		{
+			const char *pszSound;
+			if ( g_pGameRules->IsCoOp() )
+				pszSound = RANDOM_SOUND_ARRAY( pGargCoopBreatheSounds );
+			else
+				pszSound = RANDOM_SOUND_ARRAY( pBreatheSounds );
+			EMIT_SOUND_DYN ( edict(), CHAN_VOICE, pszSound, 1.0, ATTN_GARG, 0, PITCH_NORM + RANDOM_LONG(-10,10) );
+		}
+		break;
+
+	case GARG_AE_DIE:
+			TakeDamage( UTIL_PlayerByIndex( 1 )->pev, UTIL_PlayerByIndex( 1 )->pev, 1000, DMG_BLAST );
 		break;
 
 	default:
@@ -1096,11 +1132,46 @@ void CGargantua::StartTask( Task_t *pTask )
 
 	case TASK_SOUND_ATTACK:
 		if ( RANDOM_LONG(0,100) < 30 )
-			EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, pAttackSounds[ RANDOM_LONG(0,ARRAYSIZE(pAttackSounds)-1) ], 1.0, ATTN_GARG, 0, PITCH_NORM );
+		{
+			const char *pszSound;
+			if ( g_pGameRules->IsCoOp() )
+				pszSound = RANDOM_SOUND_ARRAY( pGargCoopAttackSounds );
+			else
+				pszSound = RANDOM_SOUND_ARRAY( pAttackSounds );
+			EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, pszSound, 1.0, ATTN_GARG, 0, PITCH_NORM );
+		}
 		TaskComplete();
 		break;
 	
 	case TASK_DIE:
+		if ( pev->spawnflags & SF_GARG_GIB_ON_DEATH )
+		{
+			StopAnimation();
+			pev->nextthink = gpGlobals->time + 0.15;
+			SetThink( &CGargantua::SUB_Remove );
+			CGib::SpawnRandomGibs( pev, 10, 0, TRUE );
+
+			MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
+				WRITE_BYTE( TE_BREAKMODEL );
+				WRITE_COORD( pev->origin.x );
+				WRITE_COORD( pev->origin.y );
+				WRITE_COORD( pev->origin.z );
+				WRITE_COORD( 200 );
+				WRITE_COORD( 200 );
+				WRITE_COORD( 128 );
+				WRITE_COORD( 0 );
+				WRITE_COORD( 0 );
+				WRITE_COORD( 0 );
+				WRITE_BYTE( 200 );
+				WRITE_SHORT( gGargGibModel );
+				WRITE_BYTE( 0 );
+				WRITE_BYTE( 20 );
+				WRITE_BYTE( BREAK_FLESH );
+			MESSAGE_END();
+
+			TaskComplete();
+			break;
+		}
 		m_flWaitFinished = gpGlobals->time + 1.6;
 		DeathEffect();
 		// FALL THROUGH
@@ -1126,7 +1197,7 @@ void CGargantua::RunTask( Task_t *pTask )
 			pev->rendercolor.z = 0;
 			StopAnimation();
 			pev->nextthink = gpGlobals->time + 0.15;
-			SetThink( SUB_Remove );
+			SetThink( &CGargantua::SUB_Remove );
 			int i;
 			int parts = MODEL_FRAMES( gGargGibModel );
 			for ( i = 0; i < 10; i++ )
@@ -1145,7 +1216,7 @@ void CGargantua::RunTask( Task_t *pTask )
 				pGib->pev->origin = pev->origin;
 				pGib->pev->velocity = UTIL_RandomBloodVector() * RANDOM_FLOAT( 300, 500 );
 				pGib->pev->nextthink = gpGlobals->time + 1.25;
-				pGib->SetThink( SUB_FadeOut );
+				pGib->SetThink( &CGib::SUB_FadeOut );
 			}
 			MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
 				WRITE_BYTE( TE_BREAKMODEL);
@@ -1359,7 +1430,7 @@ void SpawnExplosion( Vector center, float randomRange, float time, int magnitude
 	pExplosion->pev->spawnflags |= SF_ENVEXPLOSION_NODAMAGE;
 
 	pExplosion->Spawn();
-	pExplosion->SetThink( CBaseEntity::SUB_CallUseToggle );
+	pExplosion->SetThink( &CBaseEntity::SUB_CallUseToggle );
 	pExplosion->pev->nextthink = gpGlobals->time + time;
 }
 
