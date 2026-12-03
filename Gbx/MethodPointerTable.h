@@ -28,6 +28,7 @@ template <class C, class T>
 void RegisterMethodPointer( const char *name, T C::*method )
 {
 	uint64_t value;
+
 	memcpy( &value, &method, sizeof(value) );
 	RegisterMethodPointer( name, value );
 }

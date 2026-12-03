@@ -14,6 +14,7 @@ struct MethodPointerEntry
 		uint64_t method;
 		ENTITYINIT factory;
 	};
+
 	MethodPointerEntry *next;
 };
 
@@ -85,14 +86,17 @@ MethodPointerEntry *CMethodPointerRegistry :: NewEntry( void )
 		m_iEntryCapacity = METHOD_ENTRIES_PER_BLOCK;
 		m_iNextEntry = 0;
 	}
+
 	return &m_pEntries[m_iNextEntry++];
 }
 
 unsigned int CMethodPointerTable :: Hash( const char *name )
 {
 	unsigned int hash = 0;
+
 	while ( *name )
 		hash += (unsigned char)*name++;
+
 	return hash;
 }
 
@@ -104,8 +108,10 @@ float CMethodPointerTable :: LoadFactor( void )
 MethodPointerEntry *CMethodPointerTable :: Find( MethodPointerBucket &bucket, const char *name )
 {
 	MethodPointerEntry *entry = bucket.first;
+
 	for ( ; entry && strcasecmp( entry->name, name ); entry = entry->next )
 		;
+
 	return entry;
 }
 
@@ -114,6 +120,7 @@ MethodPointerEntry *CMethodPointerTable :: Register( const char *name )
 	unsigned int hash = Hash( name );
 	MethodPointerBucket &bucket = m_Buckets[BucketIndex( hash )];
 	MethodPointerEntry *entry = Find( bucket, name );
+
 	if ( entry )
 		return entry;
 
@@ -137,6 +144,7 @@ const char *CMethodPointerTable :: NameForMethod( uint64_t method )
 				return entry->name;
 		}
 	}
+
 	return NULL;
 }
 
@@ -158,6 +166,7 @@ const char *NameForMethodPointer( uint64_t method )
 uint64_t MethodPointerFromName( const char *name )
 {
 	MethodPointerEntry *entry = gMethodPointerTable.EntryFromName( name );
+
 	return entry ? entry->method : 0;
 }
 
@@ -169,5 +178,6 @@ CEntityFactoryLink :: CEntityFactoryLink( const char *name, ENTITYINIT factory )
 ENTITYINIT GetEntityInit( const char *name )
 {
 	MethodPointerEntry *entry = gEntityFactoryTable.EntryFromName( name );
+
 	return entry ? entry->factory : NULL;
 }
