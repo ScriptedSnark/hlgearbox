@@ -1,3 +1,4 @@
+#include "KeyStateManager.h"
 #include "../engine/keys.h"
 #include <stdlib.h>
 #include <string.h>
@@ -54,4 +55,134 @@ int Key_FindBindings( const char *binding, int maxKeys, int firstMatch, int *num
 	}
 
 	return 1;
+}
+
+enum
+{
+	KEYSTATE_UP,
+	KEYSTATE_PRESSED,
+	KEYSTATE_RELEASE_PENDING,
+	KEYSTATE_HELD
+};
+
+CKeyStateManager::CKeyStateManager()
+{
+	m_fInitialized = 0;
+}
+
+int CKeyStateManager::Initialize( int count )
+{
+	if ( m_fInitialized )
+		Shutdown();
+
+	m_iCount = count;
+	m_pKeys = (KeyState *)calloc( count, sizeof(*m_pKeys) );
+
+	if ( !m_pKeys )
+		return 0;
+
+	m_fInitialized = 1;
+	return 1;
+}
+
+void CKeyStateManager::Shutdown( void )
+{
+	free( m_pKeys );
+	m_fInitialized = 0;
+}
+
+void CKeyStateManager::SetKey( int index, int key )
+{
+	m_pKeys[index].key = key;
+}
+
+void CKeyStateManager::Press( int index )
+{
+	KeyState &key = m_pKeys[index];
+
+	if ( key.state == KEYSTATE_UP )
+		key.state = KEYSTATE_PRESSED;
+	else if ( key.state == KEYSTATE_RELEASE_PENDING )
+		key.state = KEYSTATE_HELD;
+}
+
+void CKeyStateManager::Release( int index )
+{
+	KeyState &key = m_pKeys[index];
+
+	if ( key.state >= KEYSTATE_PRESSED && key.state <= KEYSTATE_HELD )
+		key.state = KEYSTATE_RELEASE_PENDING;
+}
+
+void CKeyStateManager::Dispatch( void )
+{
+	int i;
+
+	for ( i = 0; i < m_iCount; i++ )
+	{
+		KeyState &key = m_pKeys[i];
+
+		switch ( key.state )
+		{
+		case KEYSTATE_PRESSED:
+		case KEYSTATE_HELD:
+			key.state = KEYSTATE_RELEASE_PENDING;
+			Key_Event( key.key, 1 );
+			break;
+		case KEYSTATE_RELEASE_PENDING:
+			key.state = KEYSTATE_UP;
+			Key_Event( key.key, 0 );
+			break;
+		}
+	}
+}
+
+void CKeyStateManager::DispatchTransitions( void )
+{
+	int i;
+
+	for ( i = 0; i < m_iCount; i++ )
+	{
+		KeyState &key = m_pKeys[i];
+
+		if ( key.state == KEYSTATE_PRESSED )
+		{
+			key.state = KEYSTATE_HELD;
+			Key_Event( key.key, 1 );
+		}
+		else if ( key.state == KEYSTATE_RELEASE_PENDING )
+		{
+			key.state = KEYSTATE_UP;
+			Key_Event( key.key, 0 );
+		}
+	}
+}
+
+void CKeyStateManager::ReleaseAll( void )
+{
+	int i;
+
+	for ( i = 0; i < m_iCount; i++ )
+	{
+		KeyState &key = m_pKeys[i];
+
+		if ( key.state >= KEYSTATE_PRESSED && key.state <= KEYSTATE_HELD )
+		{
+			key.state = KEYSTATE_UP;
+			Key_Event( key.key, 0 );
+		}
+	}
+}
+
+int CKeyStateManager::IsAnyPressed( void )
+{
+	int i;
+
+	for ( i = 0; i < m_iCount; i++ )
+	{
+		if ( m_pKeys[i].state >= KEYSTATE_PRESSED && m_pKeys[i].state <= KEYSTATE_HELD )
+			return 1;
+	}
+
+	return 0;
 }
