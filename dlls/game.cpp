@@ -459,8 +459,6 @@ cvar_t	sk_player_leg1	= { "sk_player_leg1","1" };
 cvar_t	sk_player_leg2	= { "sk_player_leg2","1" };
 cvar_t	sk_player_leg3	= { "sk_player_leg3","1" };
 
-#define FCVAR_SYSTEM	0x400
-
 cvar_t	decay_last_mission_p1_kills = {"decay_last_mission_p1_kills","0"};
 cvar_t	decay_last_mission_p2_kills = {"decay_last_mission_p2_kills","0"};
 cvar_t	decay_last_mission_p1_damage = {"decay_last_mission_p1_damage","0"};
