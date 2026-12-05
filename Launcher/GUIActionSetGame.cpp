@@ -1,0 +1,42 @@
+#include "GUI.h"
+#include "GUIRuntime.h"
+#include "../Gbx/HLPak.h"
+#include <string.h>
+
+class CGUISetGameAction : public CGUIAction
+{
+public:
+	CGUISetGameAction();
+	virtual ~CGUISetGameAction();
+
+	virtual void Parse( CGUIParser *pParser );
+	virtual void Execute( CGUI *pGUI );
+};
+
+CGUISetGameAction::CGUISetGameAction()
+{
+}
+
+CGUISetGameAction::~CGUISetGameAction()
+{
+}
+
+void CGUISetGameAction::Parse( CGUIParser * )
+{
+	m_pszName = strdup( "GUI_ACTION_SET_GAME" );
+	m_fInitialized = 1;
+}
+
+void CGUISetGameAction::Execute( CGUI *pGUI )
+{
+	char szParameters[200] = "$param0 $param1";
+	CGUIParser *pParser = pGUI->GetParser();
+
+	pParser->Open( szParameters, -1 );
+	GamePak_SetDirectory( pParser->GetToken() );
+}
+
+CGUIAction *GUI_CreateSetGameAction( void )
+{
+	return new CGUISetGameAction;
+}
