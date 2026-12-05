@@ -1433,3 +1433,10 @@ client_sprite_t *GetSpriteList(client_sprite_t *pList, const char *psz, int iRes
 
 	return NULL;
 }
+
+
+void HUD_ResetWeaponResources( void )
+{
+	for ( int i = 0; i < MAX_LOCAL_CLIENTS; i++ )
+		gWR[i].Init();
+}
