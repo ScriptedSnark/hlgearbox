@@ -38,3 +38,6 @@
 /projects/vs2022/HLGbx/Release
 /projects/vs2022/.vs
 /.vs
+
+# IDA database
+*.i64
