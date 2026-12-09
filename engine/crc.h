@@ -1,3 +1,4 @@
+/* crc.h */
 #ifndef CRC_H
 #define CRC_H
 
@@ -14,18 +15,22 @@ typedef struct
 extern "C" {
 #endif
 
-void CRC32_Init( CRC32_t *crc );
-CRC32_t CRC32_Final( CRC32_t crc );
-void CRC32_ProcessBuffer( CRC32_t *crc, const void *buffer, int length );
-int CRC_File( CRC32_t *crc, const char *filename );
-unsigned char COM_BlockSequenceCRCByte( const unsigned char *data, int length, int sequence );
-void MD5Init( MD5Context_t *context );
-void MD5Update( MD5Context_t *context, const unsigned char *data, unsigned int length );
-void MD5Final( unsigned char *digest, MD5Context_t *context );
-char *MD5_Print( unsigned char *digest );
+void CRC32_Init( CRC32_t* pulCRC );
+CRC32_t CRC32_Final( CRC32_t pulCRC );
+void CRC32_ProcessBuffer( CRC32_t* pulCRC, const void* p, int len );
+void CRC32_ProcessByte( CRC32_t* pulCRC, unsigned char ch );
+int CRC_File( CRC32_t* crcvalue, const char* pszFileName );
+unsigned char COM_BlockSequenceCRCByte( const unsigned char* base, int length, int sequence );
+
+void MD5Init( MD5Context_t* context );
+void MD5Update( MD5Context_t* context, const unsigned char* buf, unsigned int len );
+void MD5Final( unsigned char* digest, MD5Context_t* context );
+char* MD5_Print( unsigned char* hash );
+
+int CRC_MapFile( CRC32_t* crcvalue, const char* pszFileName );
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif // CRC_H
