@@ -1,0 +1,375 @@
+// gl_vidnt.c -- NT GL vid component
+
+#include "cmd.h"
+#include "common.h"
+#include "console.h"
+#include "cvar.h"
+#include "gl_tex.h"
+#include "render.h"
+#include "vid.h"
+#include "../Gbx/GsVideo.h"
+
+#include <GL/ps2gl.h>
+#if HLGBX_PS2SDK_OSS
+#include <ee_regs.h>
+#endif
+#include <graph.h>
+#include <gs_psm.h>
+#include <string.h>
+
+#define PS2GL_VERTEX_BUFFER_SIZE	8192
+
+viddef_t	vid;				// global video state
+
+int			g_iDisplayWidth, g_iDisplayHeight;
+
+const char* gl_vendor;
+const char* gl_renderer;
+const char* gl_version;
+const char* gl_extensions;
+
+cvar_t		vid_mode = { "vid_mode", "0" };
+cvar_t		vid_wait = { "vid_wait", "0" };
+cvar_t		gl_ztrick = { "gl_ztrick", "0" };
+cvar_t		gl_vsync = { "gl_vsync", "1", FCVAR_ARCHIVE, 1 };
+
+int			vid_initialized;
+int			gl_rendering;
+
+int			vid_drawbuffer;
+int			vid_frame_pages;
+int			vid_pending_mode = -1;
+
+pgl_area_handle_t	vid_front, vid_back, vid_depth;
+
+#if HLGBX_PS2SDK_OSS
+/*
+=================
+GL_SetFrontendTextureRGB
+=================
+*/
+int GL_SetFrontendTextureRGB( int enabled )
+{
+	return pglSetHalfRangeTextureRGB(enabled);
+}
+#endif
+
+/*
+=================
+GL_AllocBuffer
+=================
+*/
+pgl_area_handle_t GL_AllocBuffer( int width, int height, int format, int page, int pages )
+{
+	pgl_slot_handle_t slot;
+	pgl_area_handle_t area;
+
+	slot = pglAddGsMemSlot(page, pages, format);
+	pglLockGsMemSlot(slot);
+
+	area = pglCreateGsMemArea(width, height, format);
+	pglBindGsMemAreaToSlot(area, slot);
+	return area;
+}
+
+/*
+=================
+GL_InitTextureSlots
+=================
+*/
+void GL_InitTextureSlots( int page )
+{
+	int sizes[] = { 2, 1, 1, 2, 2, 2, 2, 8, 8, 32, 32, 64, 64 };
+	int limit = GRAPH_VRAM_MAX_WORDS / GRAPH_ALIGN_PAGE;
+	unsigned int i;
+
+	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && sizes[i] <= limit - page; i++)
+	{
+		pglAddGsMemSlot(page, sizes[i], i ? GS_PSM_32 : GS_PSM_8);
+		page += sizes[i];
+	}
+	if (page < limit)
+		pglAddGsMemSlot(page, limit - page, GS_PSM_32);
+}
+
+/*
+=================
+GL_ConfigureVideoBuffers
+=================
+*/
+void GL_ConfigureVideoBuffers( int pal )
+{
+	int width, height, depthPages;
+
+	graph_disable_output();
+	GS_SelectVideoMode(pal);
+	GS_SetCrtMode(pal);
+	width = g_iGsVideoWidth;
+	height = g_iGsVideoHeight;
+
+	GS_BuildVideoEnvironment(&g_GsVideoEnvironment, width, height, GS_PSM_32, 2, GS_PSMZ_16S, 1, pal);
+	vid_frame_pages = g_GsVideoEnvironment.frameBase[1];
+	depthPages = (width / 64) * (height / 64);
+
+	vid_front = GL_AllocBuffer(width, height, GS_PSM_32, 0, vid_frame_pages);
+	vid_back = GL_AllocBuffer(width, height, GS_PSM_32, vid_frame_pages, vid_frame_pages);
+	vid_depth = GL_AllocBuffer(width, height, GS_PSMZ_16, 2 * vid_frame_pages, depthPages);
+
+	GL_InitTextureSlots(2 * vid_frame_pages + depthPages);
+
+	pglSetDrawBuffers(PGL_NONINTERLACED, vid_front, vid_back, vid_depth);
+	pglSetDisplayBuffers(PGL_NONINTERLACED, vid_front, 0);
+	graph_disable_output();
+
+	vid.width = vid.conwidth = g_iDisplayWidth = glwidth = width;
+	vid.height = vid.conheight = g_iDisplayHeight = glheight = height;
+	vid.numpages = 2;
+	vid_drawbuffer = 0;
+	vid.recalc_refdef = 1;
+}
+
+/*
+=================
+CheckTextureExtensions
+=================
+*/
+void CheckTextureExtensions( void )
+{
+	if (strstr(gl_extensions, "GL_EXT_paletted_texture"))
+		Con_Printf("Found paletted texture extension.\n");
+}
+
+/*
+=================
+CheckMultiTextureExtensions
+=================
+*/
+void CheckMultiTextureExtensions( void )
+{
+	if (strstr(gl_extensions, "GL_ARB_multitexture "))
+		Con_Printf("ARB Multitexture extensions found.\n");
+	else
+		Con_Printf("NO Multitexture extensions found.\n");
+}
+
+/*
+=================
+GL_Init
+=================
+*/
+void GL_Init( void )
+{
+	gl_vendor = (const char*)glGetString(GL_VENDOR);
+	Con_DPrintf("GL_VENDOR: %s\n", gl_vendor);
+	gl_renderer = (const char*)glGetString(GL_RENDERER);
+	Con_DPrintf("GL_RENDERER: %s\n", gl_renderer);
+
+	gl_version = (const char*)glGetString(GL_VERSION);
+	Con_DPrintf("GL_VERSION: %s\n", gl_version);
+	gl_extensions = (const char*)glGetString(GL_EXTENSIONS);
+	Con_DPrintf("GL_EXTENSIONS: %s\n", gl_extensions);
+
+	CheckTextureExtensions();
+	CheckMultiTextureExtensions();
+
+	glClearColor(0, 0, 0, 0);
+	glEnable(GL_TEXTURE_2D);
+
+	glEnable(GL_ALPHA_TEST);
+
+	glAlphaFunc(GL_NOTEQUAL, 0);
+
+	glShadeModel(GL_FLAT);
+
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+}
+
+/*
+=================
+GL_InitVideo
+=================
+*/
+int GL_InitVideo( int pal )
+{
+	if (vid_initialized)
+		return 1;
+
+	if (pglHasLibraryBeenInitted() && pglHasGsMemBeenInitted())
+		return 0;
+
+	if (!pglHasLibraryBeenInitted())
+	{
+#if HLGBX_PS2SDK_OSS
+		WR_EE_GIF_CTRL(1);
+#endif
+		if (!pglInit(PS2GL_VERTEX_BUFFER_SIZE, 1000))
+			return 0;
+	}
+
+	GL_ConfigureVideoBuffers(pal);
+#if HLGBX_PS2SDK_OSS
+	pglDisable(PGL_CLIPPING);
+#endif
+
+	GL_Init();
+
+	vid_initialized = 1;
+	return 1;
+}
+
+/*
+=================
+GL_SetDisplayMode
+=================
+*/
+void GL_SetDisplayMode( int pal )
+{
+	if (!vid_initialized)
+	{
+		GL_InitVideo(pal);
+		return;
+	}
+
+	if (gl_rendering)
+	{
+		vid_pending_mode = pal != 0;
+		return;
+	}
+
+	pglUnbindGsMemArea(vid_front);
+	pglUnbindGsMemArea(vid_back);
+	pglUnbindGsMemArea(vid_depth);
+
+	pglDestroyGsMemArea(vid_front);
+	pglDestroyGsMemArea(vid_back);
+	pglDestroyGsMemArea(vid_depth);
+
+	pglRemoveAllGsMemSlots();
+	GL_ConfigureVideoBuffers(pal);
+	GL_Bind(0);
+}
+
+/*
+=================
+GL_BeginRendering
+
+=================
+*/
+int GL_BeginRendering( int* x, int* y, int* width, int* height )
+{
+	if (!vid_initialized || gl_rendering)
+		return 0;
+
+	*x = *y = 0;
+	*width = vid.width;
+	*height = vid.height;
+
+	gl_rendering = 1;
+
+	pglBeginGeometry();
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	return 1;
+}
+
+/*
+=================
+GL_EndRendering
+
+=================
+*/
+void GL_EndRendering( void )
+{
+	if (!gl_rendering)
+		return;
+
+	pglEndGeometry();
+	pglSwapBuffers();
+	pglRenderGeometry();
+	pglFinishRenderingGeometry(PGL_DONT_FORCE_IMMEDIATE_STOP);
+
+	if (gl_vsync.value)
+		pglWaitForVSync();
+	GS_ApplyDisplayEnvironment(&g_GsVideoEnvironment, vid_drawbuffer, 1);
+	vid_drawbuffer ^= 1;
+
+	gl_rendering = 0;
+
+	if (vid_pending_mode >= 0)
+	{
+		int pal = vid_pending_mode;
+
+		vid_pending_mode = -1;
+		GL_SetDisplayMode(pal);
+	}
+}
+
+/*
+=================
+VID_GetExtModeDescription
+=================
+*/
+const char* VID_GetExtModeDescription( int modenum )
+{
+	return "Sean Mode";
+}
+
+/*
+=================
+VID_DescribeMode_f
+=================
+*/
+void VID_DescribeMode_f( void )
+{
+	int			modenum;
+
+	modenum = Q_atoi(Cmd_Argv(1));
+
+	Con_Printf("%s\n", VID_GetExtModeDescription(modenum));
+}
+
+/*
+===================
+VID_Init
+===================
+*/
+int VID_Init( const unsigned short* palette )
+{
+	if (!GL_InitVideo(0))
+		return 0;
+
+	if (!palette)
+		return 1;
+
+	Cvar_RegisterVariable(&vid_mode);
+	Cvar_RegisterVariable(&vid_wait);
+	Cvar_RegisterVariable(&gl_ztrick);
+
+	Cmd_AddCommand("vid_describemode", VID_DescribeMode_f);
+
+	return 1;
+}
+
+/*
+===================
+VID_TakeSnapshot
+===================
+*/
+void VID_TakeSnapshot( const char* pFilename )
+{
+}
+
+/*
+===================
+VID_WriteBuffer
+===================
+*/
+void VID_WriteBuffer( const char* pFilename )
+{
+}
