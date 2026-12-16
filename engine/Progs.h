@@ -124,6 +124,9 @@ void ED_LoadFromFile (char *data);
 //define NUM_FOR_EDICT(e) (((byte *)(e) - sv.edicts)/pr_edict_size)
 
 edict_t *EDICT_NUM(int n);
+#ifdef __cplusplus
+extern "C"
+#endif
 int NUM_FOR_EDICT(const edict_t *e);
 
 #define	EDICT_TO_PROG(e) ((byte *)e - (byte *)sv.edicts)
