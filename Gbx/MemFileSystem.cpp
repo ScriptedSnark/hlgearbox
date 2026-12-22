@@ -59,7 +59,6 @@ int MemFS_ParseMode( const char *mode, int *access, int *type );
 int MemFS_MatchName( const char *pattern, const char *name );
 int MemFS_FindIndex( int index, const char *pattern );
 MemFile *MemFS_FindFile( const char *name );
-void MemFS_TouchFile( const char *name );
 void MemFS_GrowCompressed( z_stream *stream, unsigned char **data, int *capacity );
 
 void MemFS_Init( void )
