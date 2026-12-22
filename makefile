@@ -41,19 +41,73 @@ KERNEL_NOPATCH = 0
 NEWLIB_NANO = 0
 
 # Source files (CAH9, nepeBogu)
-EE_OBJS = Launcher/HalfLife.o
 SDK_CLIENT_OBJS := $(patsubst %.cpp,%.o,$(wildcard cl_dll/*.cpp)) Gbx/KeyStateManager.o
 SDK_CLIENT_OBJS += engine/Cl_main.o engine/gl_rmain.o engine/gl_rlight.o
 SDK_GAME_OBJS := $(patsubst %.cpp,%.o,$(wildcard dlls/*.cpp)) Gbx/MethodPointerTable.o engine/Host.o
+SDK_ENGINE_OBJS := engine/Host_cmd.o engine/Sys_dll.o engine/cdll_int.o engine/cdll_exp.o
+SDK_ENGINE_OBJS += engine/Common.o engine/info.o engine/Cvar.o engine/Cmd.o engine/Zone.o engine/crc.o engine/HlCdFileIO.o
+SDK_ENGINE_OBJS += engine/Console.o engine/keys.o engine/net_ws.o engine/net_chan.o engine/protocol.o engine/mathlib.o
+SDK_ENGINE_OBJS += engine/Sv_main.o engine/Sv_user.o engine/pmove.o engine/pmovetst.o engine/Sv_log.o engine/sv_upld.o
+SDK_ENGINE_OBJS += engine/world.o engine/cmodel.o engine/Sv_phys.o engine/Sv_move.o engine/Pr_cmds.o engine/Pr_edict.o
+SDK_ENGINE_OBJS += engine/Cl_parse.o engine/cl_ents.o engine/cl_pred.o engine/Cl_input.o engine/Cl_cam.o engine/Cl_tent.o engine/chase.o engine/View.o
+SDK_ENGINE_OBJS += engine/cl_draw.o engine/tmessage.o engine/ui.o engine/gl_draw.o engine/gl_screen.o engine/gl_vidps2.o engine/DecalsWad.o engine/decals.o
+SDK_ENGINE_OBJS += engine/Gl_model.o engine/R_studio.o engine/Gl_rsurf.o engine/gl_rmisc.o engine/gl_warp.o
+SDK_ENGINE_OBJS += engine/r_part.o engine/r_trans.o engine/r_triangle.o engine/gl_refrag.o
+SDK_ENGINE_OBJS += engine/snd_dma_gbx.o engine/snd_mix_gbx.o engine/Snd_mem.o engine/snd_win_gbx.o
+SDK_ENGINE_OBJS += Gbx/Kernel.o Gbx/Pad.o Gbx/CDRead.o
 SDK_OBJS := $(SDK_CLIENT_OBJS) $(SDK_GAME_OBJS)
 SDK_C_OBJS := engine/Host.o engine/Cl_main.o engine/gl_rmain.o engine/gl_rlight.o
+SDK_C_OBJS += $(filter-out Gbx/CDRead.o engine/gl_draw.o engine/snd_mix_gbx.o,$(SDK_ENGINE_OBJS))
 SDK_LIBS := libhl_client.a libhl_game.a
+
+GBX_OBJS := Gbx/CDRead.o Gbx/GlobalPak.o Gbx/HLPak.o Gbx/Jade/Buffer.o
+GBX_OBJS += Gbx/Kernel.o Gbx/KeyStateManager.o Gbx/MemFileSystem.o Gbx/MemoryCard.o
+GBX_OBJS += Gbx/MethodPointerTable.o Gbx/Pad.o Gbx/SPUMemory.o Gbx/StreamZip.o Gbx/Zutil.o
+GBX_OBJS += Gbx/GameSave.o Gbx/SystemSaveInitialize.o Gbx/HL1Compress.o Gbx/HL1Decompress.o
+GBX_OBJS += Gbx/HL1Read.o Gbx/ExtraPrecache.o Gbx/Texture.o Gbx/GsVideo.o
+GBX_OBJS += Gbx/PauseMenu.o Gbx/FrontendSound.o Gbx/USBKeyboard.o Gbx/USBMouse.o
+GBX_OBJS += Gbx/CDSound.o
+LAUNCHER_OBJS := Launcher/HalfLife.o Launcher/DiscFailure.o Launcher/GUI.o Launcher/GUIScreen.o
+LAUNCHER_OBJS += Launcher/GUIParser.o Launcher/GUICommand.o Launcher/GUIVariableManager.o
+LAUNCHER_OBJS += Launcher/GUIActionTable.o Launcher/GUIActionUserDefined.o Launcher/GUIActionBuiltins.o
+LAUNCHER_OBJS += Launcher/GUIActionAddOnDisc.o Launcher/GUIActionBindHelper.o Launcher/GUIActionDevice.o
+LAUNCHER_OBJS += Launcher/GUIActionDisplay.o Launcher/GUIActionDisplayMode.o Launcher/GUIActionFrontend.o
+LAUNCHER_OBJS += Launcher/GUIActionSave.o Launcher/GUIActionSetGame.o Launcher/GUIActionSound.o
+LAUNCHER_OBJS += Launcher/GUIActionVariables.o
+LAUNCHER_OBJS += Launcher/GUIElementInput.o Launcher/GUIElementDependency.o Launcher/GUIElementCaption.o
+PLATFORM_OBJS := $(GBX_OBJS) $(LAUNCHER_OBJS)
+PLATFORM_C_OBJS := Gbx/Kernel.o Gbx/Pad.o Gbx/StreamZip.o Gbx/Zutil.o
+EE_OBJS := $(filter-out $(SDK_OBJS),$(sort $(SDK_ENGINE_OBJS) $(PLATFORM_OBJS)))
+EE_DEP_OBJS := $(sort $(SDK_OBJS) $(EE_OBJS))
+EE_DEP_C_OBJS := $(sort $(SDK_C_OBJS) $(PLATFORM_C_OBJS))
 
 # Compiler, linker flags, libraries
 EE_CFLAGS   := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAGS)
 EE_CXXFLAGS := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFLAGS)
 EE_LDFLAGS  += -L$(PS2SDK)/ports/lib
-EE_LIBS      = -lps2gl -lps2stuff -lpad -ldma -lstdc++ -lm
+# GL library
+HLGBX_GL_LIBS ?= -lps2gl -lps2stuff
+EE_LIBS      = -Wl,--whole-archive libhl_game.a -Wl,--no-whole-archive -Wl,--start-group $(SDK_LIBS) $(HLGBX_GL_LIBS) -lpad -lcdvd -lmc -lgraph -ldma -lstdc++ -lm -lz -Wl,--end-group
+
+HLGBX_PS2SDK_OSS ?= 1
+ifeq ($(HLGBX_PS2SDK_OSS),1)
+  EE_CFLAGS += -DHLGBX_PS2SDK_OSS=1
+  EE_CXXFLAGS += -DHLGBX_PS2SDK_OSS=1
+endif
+
+ifneq ($(HLGBX_PS2SDK_OSS),1)
+ifneq ($(findstring -lps2gl,$(HLGBX_GL_LIBS)),)
+  EE_OBJS += engine/gl_stubs.o
+  EE_DEP_OBJS += engine/gl_stubs.o
+  EE_DEP_C_OBJS += engine/gl_stubs.o
+endif
+endif
+
+HLGBX_DEBUG ?= 1
+ifeq ($(HLGBX_DEBUG),1)
+  EE_CFLAGS += -DHLGBX_DEBUG=1
+  EE_CXXFLAGS += -DHLGBX_DEBUG=1
+endif
 
 ifeq ($(KERNEL_NOPATCH), 1)
    EE_CFLAGS += -DKERNEL_NOPATCH
@@ -69,13 +123,17 @@ else
 endif
 
 # BUILD
-.PHONY: all sdk clean
+.PHONY: all sdk platform clean
 all: $(EE_BIN)
 
-sdk: $(SDK_LIBS)
+sdk: $(SDK_LIBS) $(SDK_ENGINE_OBJS)
 
-$(filter-out $(SDK_C_OBJS),$(SDK_OBJS)): EE_CXXFLAGS += -MMD -MP
-$(SDK_C_OBJS): EE_CFLAGS += -std=gnu89 -MMD -MP
+platform: $(PLATFORM_OBJS)
+
+$(EE_BIN): $(SDK_LIBS)
+
+$(filter-out $(EE_DEP_C_OBJS),$(EE_DEP_OBJS)): EE_CXXFLAGS += -MMD -MP
+$(EE_DEP_C_OBJS): EE_CFLAGS += -std=gnu89 -MMD -MP
 
 libhl_client.a: $(SDK_CLIENT_OBJS)
 	rm -f $@
@@ -87,10 +145,10 @@ libhl_game.a: $(SDK_GAME_OBJS)
 
 # CLEAN UP
 clean:
-	rm -f $(EE_OBJS) $(EE_BIN) $(SDK_OBJS) $(SDK_OBJS:.o=.d) $(SDK_LIBS)
+	rm -f $(EE_BIN) $(EE_DEP_OBJS) $(EE_DEP_OBJS:.o=.d) $(SDK_LIBS)
 
 # Include makefiles
 include $(PS2SDK)/samples/Makefile.pref
 include $(PS2SDK)/samples/Makefile.eeglobal
 
--include $(SDK_OBJS:.o=.d)
+-include $(EE_DEP_OBJS:.o=.d)
