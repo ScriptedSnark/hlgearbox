@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define GUI_CAPTION_LENGTH 200
 #define GUI_FONT_WIDTH 256
@@ -227,6 +228,37 @@ void CGUIElementCaption::Draw( int fFocused, int x, int y )
 	DrawText( pText, x, y, pColor, alpha );
 }
 
+#if HLGBX_DEBUG
+void GUI_DrawBuildLabel( CGUIScreen *pScreen, int centerX, int y )
+{
+	if ( !GUI_LoadCaptionFont() )
+		return;
+
+	static const char label[] = "HLGBX"
+#ifdef __DATE__
+		"   " __DATE__
+#ifdef __TIME__
+		" " __TIME__
+#endif
+#endif
+		;
+	static const float color[] = { 1, 1, 1 };
+
+	CGUIElementCaption caption( pScreen );
+	caption.m_flScaleX = caption.m_flScaleY = 0.75f;
+	caption.m_flWrap = -1;
+
+	int width = 0;
+	for ( const char *p = label; *p; ++p )
+	{
+		int index = GUI_CaptionGlyphIndex( (unsigned char)*p );
+		width += (int)(g_pGUICaptionFont->glyphs[index].width * caption.m_flScaleX);
+	}
+
+	caption.DrawText( label, centerX - width / 2, y, color, 1 );
+}
+#endif
+
 void CGUIElementCaption::FormatText( char *pText, int size )
 {
 	CGUIVariableManager *pVariables = m_pScreen->GetGUI()->GetVariableManager();
@@ -327,13 +359,22 @@ void CGUIElementCaption::DrawText( const char *pText, int x, int y, const float 
 	glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
 	int left = x;
+	int lineHeight = 5 + (int)(g_pGUICaptionFont->rowHeight * m_flScaleY);
 
 	while ( *pText )
 	{
+		if ( *pText == '\n' )
+		{
+			++pText;
+			x = left;
+			y += lineHeight;
+			continue;
+		}
+
 		if ( x != left && WrapWord( pText, x ) )
 		{
 			x = left;
-			y += 5 + (int)(g_pGUICaptionFont->rowHeight * m_flScaleY);
+			y += lineHeight;
 		}
 
 		const GUICaptionIcon *pIcon = 0;
@@ -344,7 +385,7 @@ void CGUIElementCaption::DrawText( const char *pText, int x, int y, const float 
 			{
 				const GUICaptionIcon &icon = g_GUICaptionIcons[i];
 
-				if ( !strncmp( pText + 1, icon.pName, strlen( icon.pName ) ) )
+				if ( !strncasecmp( pText + 1, icon.pName, strlen( icon.pName ) ) )
 				{
 					pIcon = &icon;
 					break;
@@ -357,7 +398,7 @@ void CGUIElementCaption::DrawText( const char *pText, int x, int y, const float 
 			if ( pIcon->width && m_flWrap != -1 && x != left && x + pIcon->width > m_flWrap )
 			{
 				x = left;
-				y += 5 + (int)(g_pGUICaptionFont->rowHeight * m_flScaleY);
+				y += lineHeight;
 				continue;
 			}
 			else
@@ -367,7 +408,7 @@ void CGUIElementCaption::DrawText( const char *pText, int x, int y, const float 
 				if ( !pIcon->width )
 				{
 					x = left;
-					y += 5 + (int)(g_pGUICaptionFont->rowHeight * m_flScaleY);
+					y += lineHeight;
 					continue;
 				}
 

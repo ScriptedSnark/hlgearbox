@@ -7,6 +7,11 @@ class CGUIElementCaption;
 class CGUIElementInput;
 class CGUIElementState;
 class CGUIElement;
+class CGUIScreen;
+
+#if HLGBX_DEBUG
+void GUI_DrawBuildLabel( CGUIScreen *pScreen, int centerX, int y );
+#endif
 
 class CGUIScreen
 {
@@ -131,6 +136,9 @@ public:
 	void Draw( int fFocused, int x, int y );
 
 private:
+#if HLGBX_DEBUG
+	friend void GUI_DrawBuildLabel( CGUIScreen *pScreen, int centerX, int y );
+#endif
 	void AddParameter( const char *pName );
 	void FormatText( char *pText, int size );
 	void DrawText( const char *pText, int x, int y, const float *pColor, float alpha );
