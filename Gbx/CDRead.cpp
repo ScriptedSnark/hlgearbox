@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -9,6 +10,7 @@
 #include "CDSound.h"
 #include "Kernel.h"
 #include "StreamZip.h"
+#include "cmd.h"
 #include "common.h"
 #include "sys.h"
 
@@ -16,7 +18,9 @@
 #define CD_MAX_DIRECTORY_DEPTH 8
 #define GBXCD_SERVICE 2249
 #define GBXCD_RPC_INIT 0
+#define GBXCD_RPC_MEMORY_REPORT 1
 #define GBXCD_RPC_READ 300
+#define GBXCD_RPC_PLAY_MUSIC 400
 #define GBXCD_RPC_STOP_MUSIC 401
 #define GBXCD_RPC_PAUSE_MUSIC 402
 #define GBXCD_RPC_RESUME_MUSIC 403
@@ -63,6 +67,16 @@ typedef struct
 	int pad;
 } cdread_t;
 
+typedef struct
+{
+	signed char track;
+	unsigned char repeat;
+	short reserved;
+	int sector;
+	int sectors;
+	int length;
+} cdmusic_t;
+
 unsigned char cd_sector[CD_SECTOR_SIZE] __attribute__((aligned(64)));
 cddirectory_t cd_root;
 cddirectory_t *cd_directory;
@@ -73,6 +87,7 @@ int cd_read_sema;
 int cd_swap_state;
 
 SifRpcClientData_t g_CDClient __attribute__((aligned(64)));
+cdmusic_t cd_music __attribute__((aligned(64)));
 SifCmdHandlerData_t cd_cmd_handlers[GBXCD_COMMAND_COUNT];
 cdread_t cd_read __attribute__((aligned(64)));
 
@@ -109,6 +124,45 @@ void CD_ResumeRPC( void )
 	}
 }
 
+void CD_PlayTrack( int track, int repeat )
+{
+	char path[256];
+
+	if ( track < 2 )
+		return;
+
+	sprintf( path, "MUSIC\\TRACK%d.VAG;1", track );
+
+	if ( CD_FindFile( path, &cd_music.length, &cd_music.sector, &cd_music.sectors ) != 1 )
+		return;
+
+	cd_music.repeat = repeat;
+	cd_music.track = track;
+
+	while ( SifCheckStatRpc( &g_CDClient ) )
+		;
+
+	SifCallRpc( &g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL );
+}
+
+void CD_PlayMusic( const char *name, int repeat )
+{
+	char path[256];
+
+	snprintf( path, sizeof(path), "MUSIC\\%s.VAG;1", name );
+
+	if ( CD_FindFile( path, &cd_music.length, &cd_music.sector, &cd_music.sectors ) != 1 )
+		return;
+
+	cd_music.repeat = repeat;
+	cd_music.track = -1;
+
+	while ( SifCheckStatRpc( &g_CDClient ) )
+		;
+
+	SifCallRpc( &g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL );
+}
+
 void CD_StopMusic( void )
 {
 	while ( SifCheckStatRpc( &g_CDClient ) )
@@ -131,6 +185,51 @@ void CD_ResumeMusic( void )
 		;
 
 	SifCallRpc( &g_CDClient, GBXCD_RPC_RESUME_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL );
+}
+
+void CD_Command_f( void )
+{
+	const char *command;
+
+	if ( Cmd_Argc() < 2 )
+		return;
+
+	command = Cmd_Argv( 1 );
+
+	if ( !strcasecmp( command, "off" ) )
+		CD_StopMusic();
+	if ( !strcasecmp( command, "play" ) )
+		CD_PlayTrack( atoi( Cmd_Argv( 2 ) ), 0 );
+	if ( !strcasecmp( command, "loop" ) )
+		CD_PlayTrack( atoi( Cmd_Argv( 2 ) ), 1 );
+	if ( !strcasecmp( command, "playfile" ) )
+		CD_PlayMusic( Cmd_Argv( 2 ), 0 );
+	if ( !strcasecmp( command, "loopfile" ) )
+		CD_PlayMusic( Cmd_Argv( 2 ), 1 );
+	if ( !strcasecmp( command, "stop" ) )
+		CD_StopMusic();
+	if ( !strcasecmp( command, "pause" ) )
+		CD_StopMusic();
+	if ( !strcasecmp( command, "gbxpause" ) )
+		CD_PauseMusic();
+	if ( !strcasecmp( command, "resume" ) )
+		CD_ResumeMusic();
+}
+
+void CD_IOPMemoryReport_f( void )
+{
+	while ( SifCheckStatRpc( &g_CDClient ) )
+		;
+
+	SifCallRpc( &g_CDClient, GBXCD_RPC_MEMORY_REPORT, 0, NULL, 0, NULL, 0, NULL, NULL );
+
+	while ( SifCheckStatRpc( &g_CDClient ) )
+		;
+}
+
+void CD_InitCommands( void )
+{
+	Cmd_AddCommand( "cd", CD_Command_f );
 }
 
 void CD_ReadComplete( void *packet, void *arg )
