@@ -337,6 +337,7 @@ void Host_InitLocal( void )
 	Cvar_RegisterVariable(&coop);
 	Cvar_RegisterVariable(&pausable);
 	Cvar_RegisterVariable(&skill);
+	Cvar_RegisterVariable(&allowGame);
 
 	Host_FindMaxClients();
 
@@ -1369,44 +1370,6 @@ int Host_Frame( float time, int iState, int* stateInfo )
 
 /*
 ====================
-Host_InitCommon
-====================
-*/
-void Host_InitCommon( quakeparms_t* parms )
-{
-	int		i;
-
-	if (host_parms.membase == parms->membase)
-		return;
-
-	host_parms = *parms;
-
-	com_argc = parms->argc;
-	com_argv = parms->argv;
-
-	Memory_Init(parms->membase, parms->memsize);
-
-	// Initialize command system
-	Cbuf_Init();
-	Cmd_Init();
-	Cvar_Init();
-
-	Key_Init();
-
-	Cvar_RegisterVariable(&allowGame);
-	host_numclients = 1;
-
-	if (!isDedicated)
-	{
-		IN_Init();
-		for (i = 0; i < MAX_LOCAL_CLIENTS; i++)
-			CL_RegisterInputCvars(i);
-		IN_InitMouse();
-	}
-}
-
-/*
-====================
 CheckGore
 ====================
 */
@@ -1441,7 +1404,10 @@ int Host_Init( quakeparms_t* parms )
 {
 	int		i;
 
-	Host_InitCommon(parms);
+	host_parms = *parms;
+
+	com_argc = parms->argc;
+	com_argv = parms->argv;
 
 	realtime = 0.0f;
 
@@ -1453,9 +1419,19 @@ int Host_Init( quakeparms_t* parms )
 	else
 		net_protocol = PROTOCOL_VERSION;
 
+	CL_InitUserMessages();
+
 	Protocol_InitBits(net_protocol);
 
-	CL_InitUserMessages();
+	Memory_Init(parms->membase, parms->memsize);
+
+	// Initialize command system
+	Cbuf_Init();
+	Cmd_Init();
+	Cvar_Init();
+
+	Key_Init();
+
 	Mod_Init();
 
 	Chase_Init();
@@ -1518,6 +1494,11 @@ int Host_Init( quakeparms_t* parms )
 
 		for (i = 0; i < MAX_LOCAL_CLIENTS; i++)
 			CL_Init(i);
+
+		IN_Init();
+		for (i = 0; i < MAX_LOCAL_CLIENTS; i++)
+			CL_RegisterInputCvars(i);
+		IN_InitMouse();
 	}
 
 	// Execute valve.rc

@@ -14,6 +14,8 @@ float Sys_FloatTime( void );
 void Sys_Error( const char* fmt, ... );
 int Sys_InitializeGameDLL( void );
 extern void (*Launcher_GetCDKey)( char* key, int* length, int* dedicated );
+extern int (*pfnLauncherValidGame)( void );
+extern int (*pfnLauncherAuthenticate)( void );
 extern void (*Launcher_Frame)( void );
 
 #ifdef __cplusplus

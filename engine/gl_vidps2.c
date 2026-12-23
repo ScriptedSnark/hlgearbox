@@ -344,9 +344,6 @@ int VID_Init( const unsigned short* palette )
 	if (!GL_InitVideo(0))
 		return 0;
 
-	if (!palette)
-		return 1;
-
 	Cvar_RegisterVariable(&vid_mode);
 	Cvar_RegisterVariable(&vid_wait);
 	Cvar_RegisterVariable(&gl_ztrick);
