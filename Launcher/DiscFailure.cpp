@@ -5,7 +5,6 @@
 #include "HalfLife.h"
 #include "../Gbx/CDSound.h"
 #include "../engine/common.h"
-#include "../engine/keys.h"
 
 #define DISC_VOLUME_SECTOR 16
 
@@ -93,9 +92,6 @@ void CD_HandleDiscFailure( void )
 			g_fDiscFailureActive = 1;
 			SignalSema( g_iDiscFailureStateLock );
 
-			keydest_t destination = key_dest;
-			key_dest = key_frontend;
-
 			HalfLife_PushInputMode();
 			HalfLife_SetInputMode( FRONTEND_INPUT_MODE );
 
@@ -116,7 +112,6 @@ void CD_HandleDiscFailure( void )
 			HLPak_Close( &pak );
 			HalfLife_PopInputMode();
 
-			key_dest = destination;
 			WaitSema( g_iDiscFailureStateLock );
 			g_fDiscFailureActive = 0;
 

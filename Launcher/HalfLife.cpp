@@ -18,7 +18,6 @@
 #include "../engine/cvar.h"
 #include "../engine/host.h"
 #include "../engine/keys.h"
-#include "../engine/sound.h"
 #include "../engine/sys.h"
 #include <malloc.h>
 #include <stdio.h>
@@ -235,7 +234,6 @@ int HalfLife_Init( const char *executable )
 		return 0;
 
 	HalfLife_RegisterCvars();
-	S_UpdateVolume();
 	MemoryCard_Init( executable );
 	GamePak_Init();
 	return 1;
@@ -450,7 +448,7 @@ int HalfLife_GameFrame( float *previousTime, int *stateInfo )
 	float time, elapsed;
 	int state;
 
-	HalfLife_UpdateInput( GAME_INPUT_MODE );
+	HalfLife_UpdateInput( g_iInputModes[g_iInputModeDepth] );
 	PauseMenu_CheckInput();
 	g_fInGameFrame = 1;
 	time = Sys_FloatTime();
