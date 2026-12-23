@@ -19,6 +19,7 @@ void PauseMenu_Open( int localClient );
 void PauseMenu_Close( void );
 void PauseMenu_Draw( void );
 void PauseMenu_CheckInput( void );
+void PauseMenu_ResetNotices( void );
 
 #ifdef __cplusplus
 }

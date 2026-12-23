@@ -59,6 +59,17 @@ void PauseMenu_Init( void )
 	}
 }
 
+void PauseMenu_ResetNotices( void )
+{
+	int port;
+
+	for ( port = 0; port < PAD_PORTS; port++ )
+	{
+		if ( padFrontendNotice[port] == 3 )
+			padFrontendNotice[port] = 2;
+	}
+}
+
 void PauseMenu_Open( int localClient )
 {
 	void *pData;
