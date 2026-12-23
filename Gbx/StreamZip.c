@@ -151,7 +151,7 @@ void *StreamZip_LoadSectors( int sector, int sectors, int mode, int compressedLe
 			if ( bytes > compressedLength )
 				bytes = compressedLength;
 
-			InvalidDCache( block, block + STREAMZIP_BLOCK_SIZE );
+			InvalidDCache( block, block + STREAMZIP_BLOCK_SIZE - 1 );
 		}
 		else
 		{

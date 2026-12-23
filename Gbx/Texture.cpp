@@ -7,6 +7,7 @@
 #define MAX_TEXTURE_PAGES 232
 #define TEXTURE_BLOCKS_PER_PAGE 32
 #define GL_PS2_RGBA 0x8801
+#define GL_PS2_SEPARATE_RGB 0x2804
 
 #define GS_DMA_CHCR (*(volatile unsigned int *)0x1000a000)
 #define GS_DMA_MADR (*(volatile unsigned int *)0x1000a010)
@@ -996,7 +997,7 @@ void Texture_Parameterf( unsigned int, unsigned int parameter, float value )
 			g_iGsWrapT = 1;
 
 		break;
-	case GL_TEXTURE_BORDER_COLOR:
+	case GL_PS2_SEPARATE_RGB:
 		g_pCurrentTexture->separateRGB = 1;
 		break;
 	}
