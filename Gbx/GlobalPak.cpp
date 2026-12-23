@@ -157,8 +157,7 @@ void GamePak_Init( void )
 {
 	gamepak_loaded[0] = 0;
 
-	if ( !gamepak_directory[0] )
-		strcpy( gamepak_directory, "valve" );
+	strcpy( gamepak_directory, "valve" );
 
 	HLPak_Init( &gamepak );
 	Hunk_AllocName( 0, "-GAME_PAK-" );
