@@ -140,7 +140,7 @@ private:
 	friend void GUI_DrawBuildLabel( CGUIScreen *pScreen, int centerX, int y );
 #endif
 	void AddParameter( const char *pName );
-	void FormatText( char *pText, int size );
+	int FormatText( char *pText, int size );
 	void DrawText( const char *pText, int x, int y, const float *pColor, float alpha );
 	int WrapWord( const char *pText, int x );
 	int DrawGlyph( unsigned char ch, int x, int y );

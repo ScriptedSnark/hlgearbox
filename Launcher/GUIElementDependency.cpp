@@ -211,7 +211,7 @@ void CGUIElementDependency::FindStates( int *pLower, int *pUpper, float *pFracti
 		}
 	}
 
-	if ( m_fLinear && *pLower != *pUpper )
+	if ( m_fLinear )
 	{
 		float lower = fabsf( m_ppStates[*pLower]->GetValue() - value );
 		float upper = fabsf( m_ppStates[*pUpper]->GetValue() - value );

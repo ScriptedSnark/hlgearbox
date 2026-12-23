@@ -105,6 +105,9 @@ int GUI_LoadCaptionFont( void )
 		return 0;
 	}
 
+	glTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+
 	g_pGUICaptionFont = pFont;
 
 	void *pMetrics = 0;
@@ -219,11 +222,8 @@ void CGUIElementCaption::Draw( int fFocused, int x, int y )
 	const char *pText = m_pszText;
 	char szText[GUI_CAPTION_LENGTH];
 
-	if ( m_iParamCount )
-	{
-		FormatText( szText, sizeof( szText ) );
+	if ( m_iParamCount && FormatText( szText, sizeof( szText ) ) )
 		pText = szText;
-	}
 
 	DrawText( pText, x, y, pColor, alpha );
 }
@@ -259,72 +259,52 @@ void GUI_DrawBuildLabel( CGUIScreen *pScreen, int centerX, int y )
 }
 #endif
 
-void CGUIElementCaption::FormatText( char *pText, int size )
+int CGUIElementCaption::FormatText( char *pText, int size )
 {
 	CGUIVariableManager *pVariables = m_pScreen->GetGUI()->GetVariableManager();
 	const char *pTemplate = m_pszText;
-	int iParam = 0;
 	int n = 0;
 
-	while ( *pTemplate && n < size - 1 )
+	pText[0] = 0;
+
+	for ( int i = 0; i < m_iParamCount; i++ )
 	{
-		if ( *pTemplate != '%' || !pTemplate[1] || iParam == m_iParamCount )
-		{
-			pText[n++] = *pTemplate++;
-			continue;
-		}
+		CGUIVariable *pVariable = pVariables->GetVariable( m_ppParams[i] );
+		const char *pFormat = strchr( pTemplate, '%' );
 
-		if ( pTemplate[1] == '%' )
-		{
-			pText[n++] = '%';
-			pTemplate += 2;
-			continue;
-		}
+		while ( pFormat && pFormat[1] == '%' )
+			pFormat = strchr( pFormat + 2, '%' );
 
-		CGUIVariable *pVariable = pVariables->GetVariable( m_ppParams[iParam] );
-		const char *pType = pTemplate + 1;
+		if ( !pFormat || !pVariable )
+			return 0;
 
-		while ( *pType && strchr( "0123456789.-+ #", *pType ) )
-			pType++;
+		int fFloat = pVariable->IsType( "Float" );
 
-		char szFormat[32];
-		int length = pType - pTemplate + 1;
+		if ( !fFloat && !pVariable->IsType( "String" ) )
+			return 0;
 
-		if ( length >= (int)sizeof( szFormat ) || !pVariable || !*pType )
-		{
-			pText[n++] = *pTemplate++;
-			continue;
-		}
+		const char *pEnd = strchr( pFormat, fFloat ? 'f' : 's' );
+		char szFormat[GUI_CAPTION_LENGTH];
 
-		memcpy( szFormat, pTemplate, length );
-		szFormat[length] = 0;
-		int written;
+		if ( !pEnd || pEnd + 1 - pTemplate >= (int)sizeof( szFormat ) )
+			return 0;
 
-		if ( *pType == 's' && pVariable->IsType( "String" ) )
-			written = snprintf( pText + n, size - n, szFormat, ((CGUIStringVariable *)pVariable)->GetValue() );
-		else if ( *pType == 'f' && pVariable->IsType( "Float" ) )
-			written = snprintf( pText + n, size - n, szFormat, ((CGUIFloatVariable *)pVariable)->GetValue() );
+		memcpy( szFormat, pTemplate, pEnd + 1 - pTemplate );
+		szFormat[pEnd + 1 - pTemplate] = 0;
+
+		if ( fFloat )
+			n += snprintf( pText + n, size - n, szFormat, ((CGUIFloatVariable *)pVariable)->GetValue() );
 		else
-		{
-			pText[n++] = *pTemplate++;
-			continue;
-		}
+			n += snprintf( pText + n, size - n, szFormat, ((CGUIStringVariable *)pVariable)->GetValue() );
 
-		if ( written < 0 )
-			break;
+		if ( n >= size )
+			return 1;
 
-		if ( written >= size - n )
-		{
-			n = size - 1;
-			break;
-		}
-
-		n += written;
-		pTemplate = pType + 1;
-		iParam++;
+		pTemplate = pEnd + 1;
 	}
 
-	pText[n] = 0;
+	snprintf( pText + n, size - n, pTemplate );
+	return 1;
 }
 
 int CGUIElementCaption::WrapWord( const char *pText, int x )
@@ -363,14 +343,6 @@ void CGUIElementCaption::DrawText( const char *pText, int x, int y, const float 
 
 	while ( *pText )
 	{
-		if ( *pText == '\n' )
-		{
-			++pText;
-			x = left;
-			y += lineHeight;
-			continue;
-		}
-
 		if ( x != left && WrapWord( pText, x ) )
 		{
 			x = left;
@@ -454,14 +426,14 @@ int CGUIElementCaption::DrawGlyph( unsigned char ch, int x, int y )
 
 	if ( ch == 'm' || ch == 'n' || ch == 'o' || ch == 'k' || ch == 'x' )
 	{
-		height *= 0.9;
-		t2 = t + (t2 - t) * 0.9;
+		height *= 0.9f;
+		t2 = t + (t2 - t) * 0.9f;
 	}
 
 	if ( ch == 'y' || ch == 'p' )
 	{
-		height *= 0.95;
-		t2 = t + (t2 - t) * 0.95;
+		height *= 0.95f;
+		t2 = t + (t2 - t) * 0.95f;
 	}
 
 	GL_Bind( g_iGUICaptionFontTexture );
