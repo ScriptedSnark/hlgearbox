@@ -782,6 +782,8 @@ void Host_Map( const char* mapstring, const char* mapName, int loadGame )
 			SV_LoadEntities();
 		}
 
+		PauseMenu_ResetNotices();
+
 		sv.loadgame = TRUE;
 		sv_canpause = FALSE;
 		sv_paused = TRUE;		// pause until all clients connect
@@ -2958,6 +2960,8 @@ void Host_Changelevel2_f( void )
 	}
 
 	LoadAdjacentEntities(oldlevel, startspot);
+
+	PauseMenu_ResetNotices();
 
 	sv_canpause = FALSE;
 	sv.loadgame = TRUE;
