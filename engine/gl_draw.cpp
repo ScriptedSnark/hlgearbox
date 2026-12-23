@@ -30,6 +30,8 @@ typedef struct rect_s
 #include "sys.h"
 #include "vid.h"
 
+extern int GUI_LoadCaptionFont( void );
+
 #if HLGBX_PS2SDK_OSS
 #define GL_TEXTURE_NAME_LIMIT	PGL_MAX_TEXTURE_NAMES
 #else
@@ -464,6 +466,9 @@ void Draw_InitFonts( void )
 		return;
 	}
 
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
 	draw_creditsfont = pFont;
 	draw_credits_texture = texnum;
 
@@ -473,6 +478,8 @@ void Draw_InitFonts( void )
 	draw_fontInvWidth = 1.0f / FONT_ATLAS_WIDTH;
 	draw_fontInvHeight = 1.0f / con_font->height;
 	draw_creditsInvHeight = 1.0f / draw_creditsfont->height;
+
+	GUI_LoadCaptionFont();
 }
 
 /*

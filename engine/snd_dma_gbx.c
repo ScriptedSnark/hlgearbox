@@ -167,23 +167,6 @@ void S_Startup( void )
 
 /*
 ================
-S_RegisterVolumeCvars
-================
-*/
-void S_RegisterVolumeCvars( void )
-{
-	if (Cvar_FindVar(volume.name))
-		return;
-
-	Cvar_RegisterVariable(&volume);
-	Cvar_RegisterVariable(&suitvolume);
-	Cvar_RegisterVariable(&bgmvolume);
-	Cvar_RegisterVariable(&stereosound);
-}
-
-
-/*
-================
 S_Init
 ================
 */
@@ -203,7 +186,10 @@ void S_Init( int localClient )
 	Cmd_AddCommand("soundreport", S_SoundReport);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-	S_RegisterVolumeCvars();
+	Cvar_RegisterVariable(&volume);
+	Cvar_RegisterVariable(&suitvolume);
+	Cvar_RegisterVariable(&bgmvolume);
+	Cvar_RegisterVariable(&stereosound);
 	Cvar_RegisterVariable(&nosound);
 	Cvar_RegisterVariable(&hisound);
 	Cvar_RegisterVariable(&precache);

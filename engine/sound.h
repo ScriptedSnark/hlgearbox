@@ -206,7 +206,6 @@ void S_UpdateSplit( void );
 void S_ExtraUpdate( int localClient );
 void S_Update_( int localClient );
 
-void S_RegisterVolumeCvars( void );
 void S_UpdateVolume( void );
 
 void S_AddGlobalSound( const char* name, void* data );
