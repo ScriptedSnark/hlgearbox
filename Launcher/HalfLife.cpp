@@ -135,7 +135,17 @@ int HalfLife_GetBuildNumber( void )
 	return HALFLIFE_BUILD_NUMBER;
 }
 
-int HalfLife_InitFrontendServices( void )
+int HalfLife_ValidGame( void )
+{
+	return 1;
+}
+
+int HalfLife_Authenticate( void )
+{
+	return 1;
+}
+
+int HalfLife_InitEngine( void )
 {
 	quakeparms_t parms;
 	int i;
@@ -144,23 +154,6 @@ int HalfLife_InitFrontendServices( void )
 	vid = g_LauncherVid;
 	giActive = DLL_ACTIVE;
 	g_fInGameFrame = 0;
-	
-	g_iEngineHeapSize = ENGINE_HEAP_SIZE;
-	g_pEngineHeap = memalign( 64, g_iEngineHeapSize );
-
-	if ( !g_pEngineHeap )
-		return 0;
-
-	Launcher_GetCDKey = HalfLife_GetCDKey;
-	parms.basedir = g_szEngineBaseDirectory;
-	parms.cachedir = NULL;
-	parms.argc = 1;
-	parms.argv = g_pszEngineArgv;
-	parms.membase = g_pEngineHeap;
-	parms.memsize = g_iEngineHeapSize;
-
-	Host_InitCommon( &parms );
-	S_RegisterVolumeCvars();
 
 	IN_ActivateMouse();
 
@@ -170,20 +163,27 @@ int HalfLife_InitFrontendServices( void )
 	Key_ClearStates();
 	IN_ClearStates();
 
-	return VID_Init( NULL );
-}
+	g_iEngineHeapSize = ENGINE_HEAP_SIZE;
+	g_pEngineHeap = memalign( 64, g_iEngineHeapSize );
 
-int HalfLife_InitEngine( void )
-{
-	if ( !GlobalPak_Init() )
+	if ( !g_pEngineHeap )
 		return 0;
 
-	HL1_InitDictionaries();
+	Launcher_GetCDKey = HalfLife_GetCDKey;
+	pfnLauncherValidGame = HalfLife_ValidGame;
+	pfnLauncherAuthenticate = HalfLife_Authenticate;
 
-	if ( !GlobalPak_Load() || !Host_Init( &host_parms ) || !Sys_InitializeGameDLL() )
+	parms.basedir = g_szEngineBaseDirectory;
+	parms.cachedir = NULL;
+	parms.argc = 1;
+	parms.argv = g_pszEngineArgv;
+	parms.membase = g_pEngineHeap;
+	parms.memsize = g_iEngineHeapSize;
+
+	if ( !Host_Init( &parms ) || !Sys_InitializeGameDLL() )
 		return 0;
 
-	GamePak_Init();
+	ExecuteProfileSettings( "Player" );
 	IN_ActivateMouse();
 	return 1;
 }
@@ -216,7 +216,7 @@ int HalfLife_Init( const char *executable )
 
 	FrontendSound_Init();
 
-	if ( !CD_InitRPC() )
+	if ( !CD_InitRPC() || !GlobalPak_Init() )
 		return 0;
 
 	MemFS_Init();
@@ -226,13 +226,18 @@ int HalfLife_Init( const char *executable )
 	FrontendSound_Load();
 	PauseMenu_Init();
 
-	if ( !SystemPak_Init() || !HalfLife_InitFrontendServices() )
+	if ( !SystemPak_Init() )
+		return 0;
+
+	HL1_InitDictionaries();
+
+	if ( !GlobalPak_Load() || !HalfLife_InitEngine() )
 		return 0;
 
 	HalfLife_RegisterCvars();
 	S_UpdateVolume();
 	MemoryCard_Init( executable );
-	GamePak_SetDirectory( "valve" );
+	GamePak_Init();
 	return 1;
 }
 
@@ -502,9 +507,6 @@ int main( int argc, char **argv )
 		key_dest = key_frontend;
 
 		if ( !HalfLife_RunFrontend() )
-			return 1;
-
-		if ( !host_initialized && !HalfLife_InitEngine() )
 			return 1;
 
 		GamePak_Update();
