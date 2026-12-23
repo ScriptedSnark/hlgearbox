@@ -272,7 +272,7 @@ int GameSave_VerifySpace( int iSave )
 		return 1;
 
 	int iSpace = pSave->iSpace + g_GameSaveList.iFreeSpace;
-	return MemoryCard_AllocatedFileBytes( MemFS_Size( "TempMCSave.sav" ) ) <= iSpace;
+	return MemoryCard_AllocatedFileBytes( MemFS_Size( "TempMCSave.sav" ) ) < iSpace;
 }
 
 int GameSave_GrowGroups( int iGrowth )
@@ -751,10 +751,6 @@ void GameSave_SetIconTitle( unsigned char *pIcon, int iNumber )
 		pTitle[i] = 0;
 		pTitle[i + 1] = 0;
 	}
-
-	unsigned short iBreak = *pBreak;
-	memset( pIcon + iOffset, 0, GAMESAVE_ICON_TITLE_BYTES - iOffset );
-	*pBreak = iBreak;
 }
 
 int GameSave_CreateGroup( int iSlot, game_save_group_t *pGroup )
@@ -942,7 +938,7 @@ void GameSave_UpdateListing( int iSelected, int iPosition )
 
 		sprintf( szName, "Save%dName", i + 1 );
 
-		int iSave = iSelected + i - (iPositions - 1);
+		int iSave = iSelected + i - (iPosition - 1);
 
 		if ( iSave < 0 || iSave >= g_GameSaveList.iCount )
 			g_pGUI->SetVariable( szName, "" );
@@ -952,7 +948,7 @@ void GameSave_UpdateListing( int iSelected, int iPosition )
 
 			g_pGUI->SetVariable( szName, pSave->szLabel );
 
-			if ( i == iPositions - 1 )
+			if ( i == iPosition - 1 )
 			{
 				sprintf( szValue, "%d", pSave->metadata.iChapter );
 				g_pGUI->SetVariable( "ChapterNumber", szValue );

@@ -32,7 +32,7 @@ int SystemSave_Format( int iSlot )
 	}
 
 	g_iSystemSaveFormatRetries++;
-	return g_iSystemSaveFormatRetries >= SYSTEMSAVE_CARD_TRIES ? 1 : 2;
+	return g_iSystemSaveFormatRetries >= SYSTEMSAVE_CARD_TRIES ? 2 : 1;
 }
 
 void SystemSave_WriteVariables( MemFile *pFile, int flags )

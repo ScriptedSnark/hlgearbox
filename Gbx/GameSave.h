@@ -54,7 +54,7 @@ void GameSave_DeleteMemFSSave( void );
 int GameSave_ScanSave( int iSlot );
 int GameSave_ScanLoad( int iSlot );
 void GameSave_UpdateCardAvailability( void );
-void GameSave_UpdateListing( int iStart, int iCount );
+void GameSave_UpdateListing( int iSelected, int iPosition );
 int GameSave_VerifySpace( int iSave );
 int GameSave_CreateSave( int iSave );
 int GameSave_LoadSave( int iSave );
