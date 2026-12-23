@@ -295,7 +295,7 @@ int CD_TryReadSectors( int sector, int sectors, void *buffer )
 
 	if ( cd_using_rpc )
 	{
-		unsigned char *end = (unsigned char *)buffer + sectors * CD_SECTOR_SIZE;
+		unsigned char *end = (unsigned char *)buffer + sectors * CD_SECTOR_SIZE - 1;
 
 		cd_read.sector = sector;
 		cd_read.sectors = sectors;

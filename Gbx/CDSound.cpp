@@ -198,7 +198,7 @@ int CD_ReadAudioStream( int sector, int sectors, void *buffer, void *allocation 
 				packet[1] = sectors;
 				packet[2] = read->id;
 				packet[3] = (uintptr_t)buffer;
-				InvalidDCache( buffer, (unsigned char *)buffer + sectors * CD_SECTOR_SIZE );
+				InvalidDCache( buffer, (unsigned char *)buffer + sectors * CD_SECTOR_SIZE - 1 );
 
 				while ( SifCheckStatRpc( &g_CDClient ) )
 					;

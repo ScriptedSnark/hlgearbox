@@ -3,6 +3,7 @@
 #include <libsd-common.h>
 #include <sifrpc.h>
 #include <string.h>
+#include <strings.h>
 #include "FrontendSound.h"
 #include "HLPak.h"
 #include "SPUMemory.h"
@@ -280,7 +281,7 @@ void FrontendSound_Play( const char *pszName, float, float )
 
 	for ( int i = 0; i < SPU_FRONTEND_VOICES; i++ )
 	{
-		if ( !g_FrontendSamples[i].fFree && !strcmp( g_FrontendSamples[i].szName, pszName ) )
+		if ( !g_FrontendSamples[i].fFree && !strcasecmp( g_FrontendSamples[i].szName, pszName ) )
 		{
 			FrontendSound_PlaySample( i );
 			break;
