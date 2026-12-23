@@ -139,8 +139,8 @@ cvar_t m_pitch[PAD_PORTS] =
 cvar_t joyyawthreshold = { "joyyawthreshold", "0" };
 cvar_t joypitchthreshold = { "joypitchthreshold", "0" };
 
-float padYawScale[PAD_PORTS] = { -1.0f, -1.0f };
-float padPitchScale[PAD_PORTS] = { 1.0f, 1.0f };
+float padYawScale[PAD_PORTS] = { 1.0f, 1.0f };
+float padPitchScale[PAD_PORTS] = { -1.0f, -1.0f };
 float padSideMove[PAD_PORTS], padForwardMove[PAD_PORTS];
 
 actuator_effect_t padActuatorEffects[PAD_ACTUATOR_EFFECTS];

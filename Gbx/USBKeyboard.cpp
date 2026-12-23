@@ -113,10 +113,10 @@ void USBKeyboard_InitKeys( void )
 	g_pKeyboardKeys->SetKey( 72, K_PAUSE );
 	g_pKeyboardKeys->SetKey( 73, 147 );
 	g_pKeyboardKeys->SetKey( 74, K_HOME );
-	g_pKeyboardKeys->SetKey( 75, K_PGDN );
+	g_pKeyboardKeys->SetKey( 75, K_PGUP );
 	g_pKeyboardKeys->SetKey( 76, 148 );
 	g_pKeyboardKeys->SetKey( 77, K_END );
-	g_pKeyboardKeys->SetKey( 78, K_PGUP );
+	g_pKeyboardKeys->SetKey( 78, K_PGDN );
 	g_pKeyboardKeys->SetKey( 79, K_RIGHTARROW );
 	g_pKeyboardKeys->SetKey( 80, K_LEFTARROW );
 	g_pKeyboardKeys->SetKey( 81, K_DOWNARROW );
@@ -129,13 +129,13 @@ void USBKeyboard_InitKeys( void )
 	g_pKeyboardKeys->SetKey( 88, K_ENTER );
 	g_pKeyboardKeys->SetKey( 89, K_END );
 	g_pKeyboardKeys->SetKey( 90, K_DOWNARROW );
-	g_pKeyboardKeys->SetKey( 91, K_PGUP );
+	g_pKeyboardKeys->SetKey( 91, K_PGDN );
 	g_pKeyboardKeys->SetKey( 92, K_LEFTARROW );
 	g_pKeyboardKeys->SetKey( 93, '5' );
 	g_pKeyboardKeys->SetKey( 94, K_RIGHTARROW );
 	g_pKeyboardKeys->SetKey( 95, K_HOME );
 	g_pKeyboardKeys->SetKey( 96, K_UPARROW );
-	g_pKeyboardKeys->SetKey( 97, K_PGDN );
+	g_pKeyboardKeys->SetKey( 97, K_PGUP );
 	g_pKeyboardKeys->SetKey( 98, 147 );
 	g_pKeyboardKeys->SetKey( 99, 148 );
 	g_pKeyboardKeys->SetKey( 233, K_CTRL );

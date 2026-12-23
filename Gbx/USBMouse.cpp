@@ -179,10 +179,10 @@ void USBMouse_Update( int refresh )
 			int y = mouse.report[3];
 
 			if ( x < -30 || x > 30 )
-				x = (int)(x * 1.1);
+				x = (int)(x * 1.1f);
 
 			if ( y < -20 || y > 20 )
-				y = (int)(y * 1.1);
+				y = (int)(y * 1.1f);
 
 			mouse.x += x;
 			mouse.y += y;
