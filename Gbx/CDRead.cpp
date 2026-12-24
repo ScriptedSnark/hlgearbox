@@ -54,16 +54,16 @@ typedef struct cddirectory_s
 	int sector;
 	int sectors;
 	int numfiles;
-	cdfile_t *files;
+	cdfile_t* files;
 	int numdirs;
-	struct cddirectory_s *dirs;
+	struct cddirectory_s* dirs;
 } cddirectory_t;
 
 typedef struct
 {
 	int sector;
 	int sectors;
-	void *buffer;
+	void* buffer;
 	int pad;
 } cdread_t;
 
@@ -79,7 +79,7 @@ typedef struct
 
 unsigned char cd_sector[CD_SECTOR_SIZE] __attribute__((aligned(64)));
 cddirectory_t cd_root;
-cddirectory_t *cd_directory;
+cddirectory_t* cd_directory;
 int cd_initialized;
 int cd_volume_sectors;
 int cd_using_rpc;
@@ -91,337 +91,433 @@ cdmusic_t cd_music __attribute__((aligned(64)));
 SifCmdHandlerData_t cd_cmd_handlers[GBXCD_COMMAND_COUNT];
 cdread_t cd_read __attribute__((aligned(64)));
 
+/*
+============
+CD_UsingRPC
+============
+*/
 int CD_UsingRPC( void )
 {
 	return cd_using_rpc;
 }
 
+/*
+============
+CD_PauseRPC
+============
+*/
 void CD_PauseRPC( void )
 {
-	if ( cd_using_rpc )
+	if (cd_using_rpc)
 	{
-		while ( SifCheckStatRpc( &g_CDClient ) )
+		while (SifCheckStatRpc(&g_CDClient))
 			;
 
-		SifCallRpc( &g_CDClient, GBXCD_RPC_PAUSE, 0, NULL, 0, NULL, 0, NULL, NULL );
+		SifCallRpc(&g_CDClient, GBXCD_RPC_PAUSE, 0, NULL, 0, NULL, 0, NULL, NULL);
 
-		while ( SifCheckStatRpc( &g_CDClient ) )
+		while (SifCheckStatRpc(&g_CDClient))
 			;
 	}
 }
 
+/*
+============
+CD_ResumeRPC
+============
+*/
 void CD_ResumeRPC( void )
 {
-	if ( cd_using_rpc )
+	if (cd_using_rpc)
 	{
-		while ( SifCheckStatRpc( &g_CDClient ) )
+		while (SifCheckStatRpc(&g_CDClient))
 			;
 
-		SifCallRpc( &g_CDClient, GBXCD_RPC_RESUME, 0, NULL, 0, NULL, 0, NULL, NULL );
+		SifCallRpc(&g_CDClient, GBXCD_RPC_RESUME, 0, NULL, 0, NULL, 0, NULL, NULL);
 
-		while ( SifCheckStatRpc( &g_CDClient ) )
+		while (SifCheckStatRpc(&g_CDClient))
 			;
 	}
 }
 
+/*
+============
+CD_PlayTrack
+============
+*/
 void CD_PlayTrack( int track, int repeat )
 {
 	char path[256];
 
-	if ( track < 2 )
+	if (track < 2)
 		return;
 
-	sprintf( path, "MUSIC\\TRACK%d.VAG;1", track );
+	sprintf(path, "MUSIC\\TRACK%d.VAG;1", track);
 
-	if ( CD_FindFile( path, &cd_music.length, &cd_music.sector, &cd_music.sectors ) != 1 )
+	if (CD_FindFile(path, &cd_music.length, &cd_music.sector, &cd_music.sectors) != 1)
 		return;
 
 	cd_music.repeat = repeat;
 	cd_music.track = track;
 
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL);
 }
 
-void CD_PlayMusic( const char *name, int repeat )
+/*
+============
+CD_PlayMusic
+============
+*/
+void CD_PlayMusic( const char* name, int repeat )
 {
 	char path[256];
 
-	snprintf( path, sizeof(path), "MUSIC\\%s.VAG;1", name );
+	snprintf(path, sizeof(path), "MUSIC\\%s.VAG;1", name);
 
-	if ( CD_FindFile( path, &cd_music.length, &cd_music.sector, &cd_music.sectors ) != 1 )
+	if (CD_FindFile(path, &cd_music.length, &cd_music.sector, &cd_music.sectors) != 1)
 		return;
 
 	cd_music.repeat = repeat;
 	cd_music.track = -1;
 
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_PLAY_MUSIC, 0, &cd_music, sizeof(cd_music), NULL, 0, NULL, NULL);
 }
 
+/*
+============
+CD_StopMusic
+============
+*/
 void CD_StopMusic( void )
 {
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_STOP_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_STOP_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL);
 }
 
+/*
+=============
+CD_PauseMusic
+=============
+*/
 void CD_PauseMusic( void )
 {
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_PAUSE_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_PAUSE_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL);
 }
 
+/*
+==============
+CD_ResumeMusic
+==============
+*/
 void CD_ResumeMusic( void )
 {
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_RESUME_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_RESUME_MUSIC, 0, NULL, 0, NULL, 0, NULL, NULL);
 }
 
+/*
+============
+CD_Command_f
+============
+*/
 void CD_Command_f( void )
 {
-	const char *command;
+	const char* command;
 
-	if ( Cmd_Argc() < 2 )
+	if (Cmd_Argc() < 2)
 		return;
 
-	command = Cmd_Argv( 1 );
+	command = Cmd_Argv(1);
 
-	if ( !strcasecmp( command, "off" ) )
+	if (!strcasecmp(command, "off"))
 		CD_StopMusic();
-	if ( !strcasecmp( command, "play" ) )
-		CD_PlayTrack( atoi( Cmd_Argv( 2 ) ), 0 );
-	if ( !strcasecmp( command, "loop" ) )
-		CD_PlayTrack( atoi( Cmd_Argv( 2 ) ), 1 );
-	if ( !strcasecmp( command, "playfile" ) )
-		CD_PlayMusic( Cmd_Argv( 2 ), 0 );
-	if ( !strcasecmp( command, "loopfile" ) )
-		CD_PlayMusic( Cmd_Argv( 2 ), 1 );
-	if ( !strcasecmp( command, "stop" ) )
+	if (!strcasecmp(command, "play"))
+		CD_PlayTrack(atoi(Cmd_Argv(2)), 0);
+	if (!strcasecmp(command, "loop"))
+		CD_PlayTrack(atoi(Cmd_Argv(2)), 1);
+	if (!strcasecmp(command, "playfile"))
+		CD_PlayMusic(Cmd_Argv(2), 0);
+	if (!strcasecmp(command, "loopfile"))
+		CD_PlayMusic(Cmd_Argv(2), 1);
+	if (!strcasecmp(command, "stop"))
 		CD_StopMusic();
-	if ( !strcasecmp( command, "pause" ) )
+	if (!strcasecmp(command, "pause"))
 		CD_StopMusic();
-	if ( !strcasecmp( command, "gbxpause" ) )
+	if (!strcasecmp(command, "gbxpause"))
 		CD_PauseMusic();
-	if ( !strcasecmp( command, "resume" ) )
+	if (!strcasecmp(command, "resume"))
 		CD_ResumeMusic();
 }
 
+/*
+====================
+CD_IOPMemoryReport_f
+====================
+*/
 void CD_IOPMemoryReport_f( void )
 {
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 
-	SifCallRpc( &g_CDClient, GBXCD_RPC_MEMORY_REPORT, 0, NULL, 0, NULL, 0, NULL, NULL );
+	SifCallRpc(&g_CDClient, GBXCD_RPC_MEMORY_REPORT, 0, NULL, 0, NULL, 0, NULL, NULL);
 
-	while ( SifCheckStatRpc( &g_CDClient ) )
+	while (SifCheckStatRpc(&g_CDClient))
 		;
 }
 
+/*
+===============
+CD_InitCommands
+===============
+*/
 void CD_InitCommands( void )
 {
-	Cmd_AddCommand( "cd", CD_Command_f );
+	Cmd_AddCommand("cd", CD_Command_f);
 }
 
-void CD_ReadComplete( void *packet, void *arg )
+/*
+===============
+CD_ReadComplete
+===============
+*/
+void CD_ReadComplete( void* packet, void* arg )
 {
-	iSignalSema( cd_read_sema );
+	iSignalSema(cd_read_sema);
 }
 
+/*
+============
+CD_InitRPC
+============
+*/
 int CD_InitRPC( void )
 {
 	ee_sema_t sema = { 0, 1, 0, 0, 0, 0 };
 
-	if ( cd_using_rpc )
+	if (cd_using_rpc)
 		return CD_Init();
 
-	SifSetCmdBuffer( cd_cmd_handlers, GBXCD_COMMAND_COUNT );
+	SifSetCmdBuffer(cd_cmd_handlers, GBXCD_COMMAND_COUNT);
 
-	if ( !CD_InitSoundRPC() )
+	if (!CD_InitSoundRPC())
 		return 0;
 
 	do
 	{
-		if ( SifBindRpc( &g_CDClient, GBXCD_SERVICE, 0 ) < 0 )
+		if (SifBindRpc(&g_CDClient, GBXCD_SERVICE, 0) < 0)
 			return 0;
 
-		if ( !g_CDClient.server )
+		if (!g_CDClient.server)
 			nopdelay();
-	} while ( !g_CDClient.server );
+	} while (!g_CDClient.server);
 
-	if ( SifCallRpc( &g_CDClient, GBXCD_RPC_INIT, 0, NULL, 0, NULL, 0, NULL, NULL ) < 0 )
+	if (SifCallRpc(&g_CDClient, GBXCD_RPC_INIT, 0, NULL, 0, NULL, 0, NULL, NULL) < 0)
 		return 0;
 
-	FlushCache( WRITEBACK_DCACHE );
-	cd_read_sema = CreateSema( &sema );
-
-	if ( cd_read_sema < 0 )
+	FlushCache(WRITEBACK_DCACHE);
+	cd_read_sema = CreateSema(&sema);
+	if (cd_read_sema < 0)
 		return 0;
 
-	SifAddCmdHandler( GBXCD_CMD_READ_DONE, CD_ReadComplete, NULL );
+	SifAddCmdHandler(GBXCD_CMD_READ_DONE, CD_ReadComplete, NULL);
 	cd_using_rpc = 1;
 
-	if ( CD_Init() )
+	if (CD_Init())
 	{
 		StreamZip_Init();
 		return 1;
 	}
 
 	cd_using_rpc = 0;
-	SifRemoveCmdHandler( GBXCD_CMD_READ_DONE );
-	DeleteSema( cd_read_sema );
+	SifRemoveCmdHandler(GBXCD_CMD_READ_DONE);
+	DeleteSema(cd_read_sema);
 	return 0;
 }
 
-int CD_TryReadSectors( int sector, int sectors, void *buffer )
+/*
+=================
+CD_TryReadSectors
+=================
+*/
+int CD_TryReadSectors( int sector, int sectors, void* buffer )
 {
 	sceCdRMode mode = { 0, SCECdSpinNom, SCECdSecS2048, 0 };
 
-	if ( !sectors )
+	if (!sectors)
 		return 1;
 
-	if ( sector < 0 || sectors < 0 || sectors > INT_MAX / CD_SECTOR_SIZE
-		|| sector > INT_MAX - sectors || !buffer )
+	if (sector < 0 || sectors < 0 || sectors > INT_MAX / CD_SECTOR_SIZE
+		|| sector > INT_MAX - sectors || !buffer)
 		return 0;
 
-	if ( cd_using_rpc )
+	if (cd_using_rpc)
 	{
-		unsigned char *end = (unsigned char *)buffer + sectors * CD_SECTOR_SIZE - 1;
+		unsigned char* end = (unsigned char*)buffer + sectors * CD_SECTOR_SIZE - 1;
 
 		cd_read.sector = sector;
 		cd_read.sectors = sectors;
 		cd_read.buffer = buffer;
 
-		while ( SifCheckStatRpc( &g_CDClient ) )
+		while (SifCheckStatRpc(&g_CDClient))
 			;
 
-		SyncDCache( buffer, end );
+		SyncDCache(buffer, end);
 
-		if ( SifCallRpc( &g_CDClient, GBXCD_RPC_READ, SIF_RPC_M_NOWAIT, &cd_read, sizeof(cd_read), NULL, 0, NULL, NULL ) < 0 )
+		if (SifCallRpc(&g_CDClient, GBXCD_RPC_READ, SIF_RPC_M_NOWAIT, &cd_read, sizeof(cd_read), NULL, 0, NULL, NULL) < 0)
 			return 0;
 
-		if ( WaitSema( cd_read_sema ) < 0 )
+		if (WaitSema(cd_read_sema) < 0)
 			return 0;
 
-		InvalidDCache( buffer, end );
+		InvalidDCache(buffer, end);
 		return 1;
 	}
 
-	if ( !sceCdRead( sector, sectors, buffer, &mode ) )
+	if (!sceCdRead(sector, sectors, buffer, &mode))
 		return 0;
 
-	if ( sceCdSync( 0 ) )
+	if (sceCdSync(0))
 		return 0;
 
 	return sceCdGetError() == SCECdErNO;
 }
 
-void CD_ReadSectors( int sector, int sectors, void *buffer )
+/*
+==============
+CD_ReadSectors
+==============
+*/
+void CD_ReadSectors( int sector, int sectors, void* buffer )
 {
-	if ( sectors && ((!cd_using_rpc && !cd_initialized && !CD_Init()) || !CD_TryReadSectors( sector, sectors, buffer )) )
-		Sys_Error( "CD_ReadSectors: failed reading %i sectors at %i", sectors, sector );
+	if (sectors && ((!cd_using_rpc && !cd_initialized && !CD_Init()) || !CD_TryReadSectors(sector, sectors, buffer)))
+		Sys_Error("CD_ReadSectors: failed reading %i sectors at %i", sectors, sector);
 }
 
-unsigned int CD_ReadWord( const unsigned char *p )
+/*
+============
+CD_ReadWord
+============
+*/
+unsigned int CD_ReadWord( const unsigned char* p )
 {
 	return p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned int)p[3] << 24);
 }
 
+/*
+==============
+CD_ByteSectors
+==============
+*/
 int CD_ByteSectors( int length )
 {
 	return length / CD_SECTOR_SIZE + (length % CD_SECTOR_SIZE != 0);
 }
 
+/*
+===================
+CD_DirectorySectors
+===================
+*/
 int CD_DirectorySectors( int length )
 {
-	if ( Sys_GetDiscMode() == SCECdMmodeDvd )
-		return CD_ByteSectors( length );
+	if (Sys_GetDiscMode() == SCECdMmodeDvd)
+		return CD_ByteSectors(length);
 
 	return length / CD_SECTOR_SIZE;
 }
 
-void CD_FreeDirectory( cddirectory_t *dir )
+/*
+================
+CD_FreeDirectory
+================
+*/
+void CD_FreeDirectory( cddirectory_t* dir )
 {
 	int i;
 
-	if ( dir->dirs )
-		for ( i = 0; i < dir->numdirs; i++ )
-			CD_FreeDirectory( &dir->dirs[i] );
+	if (dir->dirs)
+		for (i = 0; i < dir->numdirs; i++)
+			CD_FreeDirectory(&dir->dirs[i]);
 
-	free( dir->dirs );
-	free( dir->files );
-	memset( dir, 0, sizeof(*dir) );
+	free(dir->dirs);
+	free(dir->files);
+	memset(dir, 0, sizeof(*dir));
 }
 
-int CD_ScanDirectory( cddirectory_t *dir, int fill )
+/*
+================
+CD_ScanDirectory
+================
+*/
+int CD_ScanDirectory( cddirectory_t* dir, int fill )
 {
 	int i, offset, recordsize, namelen, isdir, sectors, numfiles, numdirs;
 	unsigned int sector, length;
-	const unsigned char *record, *name;
-	cdfile_t *file;
-	cddirectory_t *child;
+	const unsigned char* record, *name;
+	cdfile_t* file;
+	cddirectory_t* child;
 
 	numfiles = numdirs = 0;
 
-	for ( i = 0; i < dir->sectors; i++ )
+	for (i = 0; i < dir->sectors; i++)
 	{
-		if ( !CD_TryReadSectors( dir->sector + i, 1, cd_sector ) )
+		if (!CD_TryReadSectors(dir->sector + i, 1, cd_sector))
 			return 0;
 
-		for ( offset = 0; offset < CD_SECTOR_SIZE; offset += recordsize )
+		for (offset = 0; offset < CD_SECTOR_SIZE; offset += recordsize)
 		{
 			record = cd_sector + offset;
 			recordsize = record[0];
-
-			if ( !recordsize )
+			if (!recordsize)
 				break;
 
-			if ( recordsize < 34 || recordsize > CD_SECTOR_SIZE - offset )
+			if (recordsize < 34 || recordsize > CD_SECTOR_SIZE - offset)
 				return 0;
 
 			namelen = record[32];
 			name = record + 33;
 
-			if ( !namelen || namelen > recordsize - 33 )
+			if (!namelen || namelen > recordsize - 33)
 				return 0;
 
-			if ( namelen == 1 && name[0] < 2 )
+			if (namelen == 1 && name[0] < 2)
 				continue;
 
 			isdir = (record[25] & 2) != 0;
 
-			if ( namelen >= (isdir ? (int)sizeof(dir->name) : (int)sizeof(file->name)) )
+			if (namelen >= (isdir ? (int)sizeof(dir->name) : (int)sizeof(file->name)))
 				continue;
 
-			sector = CD_ReadWord( record + 2 );
-			length = CD_ReadWord( record + 10 );
-
-			if ( length > INT_MAX || sector > (unsigned int)cd_volume_sectors )
+			sector = CD_ReadWord(record + 2);
+			length = CD_ReadWord(record + 10);
+			if (length > INT_MAX || sector > (unsigned int)cd_volume_sectors)
 				return 0;
 
-			sectors = isdir ? CD_DirectorySectors( length ) : CD_ByteSectors( length );
-
-			if ( sectors > cd_volume_sectors - (int)sector )
+			sectors = isdir ? CD_DirectorySectors(length) : CD_ByteSectors(length);
+			if (sectors > cd_volume_sectors - (int)sector)
 				return 0;
 
-			if ( isdir )
+			if (isdir)
 			{
-				if ( fill )
+				if (fill)
 				{
-					if ( numdirs >= dir->numdirs )
+					if (numdirs >= dir->numdirs)
 						return 0;
 
 					child = &dir->dirs[numdirs];
-					memcpy( child->name, name, namelen );
+					memcpy(child->name, name, namelen);
 					child->sector = sector;
 					child->sectors = sectors;
 				}
@@ -430,13 +526,13 @@ int CD_ScanDirectory( cddirectory_t *dir, int fill )
 			}
 			else
 			{
-				if ( fill )
+				if (fill)
 				{
-					if ( numfiles >= dir->numfiles )
+					if (numfiles >= dir->numfiles)
 						return 0;
 
 					file = &dir->files[numfiles];
-					memcpy( file->name, name, namelen );
+					memcpy(file->name, name, namelen);
 					file->sector = sector;
 					file->sectors = sectors;
 					file->length = length;
@@ -447,7 +543,7 @@ int CD_ScanDirectory( cddirectory_t *dir, int fill )
 		}
 	}
 
-	if ( fill )
+	if (fill)
 		return numfiles == dir->numfiles && numdirs == dir->numdirs;
 
 	dir->numfiles = numfiles;
@@ -455,131 +551,145 @@ int CD_ScanDirectory( cddirectory_t *dir, int fill )
 	return 1;
 }
 
-int CD_BuildDirectory( cddirectory_t *dir, int depth )
+/*
+=================
+CD_BuildDirectory
+=================
+*/
+int CD_BuildDirectory( cddirectory_t* dir, int depth )
 {
 	int i;
 
-	if ( depth > CD_MAX_DIRECTORY_DEPTH || !CD_ScanDirectory( dir, 0 ) )
+	if (depth > CD_MAX_DIRECTORY_DEPTH || !CD_ScanDirectory(dir, 0))
 		return 0;
 
-	if ( dir->numfiles )
+	if (dir->numfiles)
 	{
-		dir->files = (cdfile_t *)calloc( dir->numfiles, sizeof(*dir->files) );
-
-		if ( !dir->files )
+		dir->files = (cdfile_t*)calloc(dir->numfiles, sizeof(*dir->files));
+		if (!dir->files)
 			return 0;
 	}
 
-	if ( dir->numdirs )
+	if (dir->numdirs)
 	{
-		dir->dirs = (cddirectory_t *)calloc( dir->numdirs, sizeof(*dir->dirs) );
-
-		if ( !dir->dirs )
+		dir->dirs = (cddirectory_t*)calloc(dir->numdirs, sizeof(*dir->dirs));
+		if (!dir->dirs)
 			return 0;
 	}
 
-	if ( !CD_ScanDirectory( dir, 1 ) )
+	if (!CD_ScanDirectory(dir, 1))
 		return 0;
 
-	for ( i = 0; i < dir->numdirs; i++ )
-		if ( !CD_BuildDirectory( &dir->dirs[i], depth + 1 ) )
+	for (i = 0; i < dir->numdirs; i++)
+		if (!CD_BuildDirectory(&dir->dirs[i], depth + 1))
 			return 0;
 
 	return 1;
 }
 
+/*
+============
+CD_Init
+============
+*/
 int CD_Init( void )
 {
 	int type;
 	unsigned int volume, sector, length;
 
-	CD_FreeDirectory( &cd_root );
+	CD_FreeDirectory(&cd_root);
 	cd_directory = &cd_root;
 	cd_volume_sectors = 0;
 
-	if ( !cd_using_rpc )
+	if (!cd_using_rpc)
 	{
-		if ( !cd_initialized )
+		if (!cd_initialized)
 		{
-			if ( !sceCdInit( SCECdINIT ) )
+			if (!sceCdInit(SCECdINIT))
 				return 0;
 
 			cd_initialized = 1;
 		}
 
 		type = sceCdGetDiskType();
-
-		if ( type != SCECdPS2CD && type != SCECdPS2CDDA && type != SCECdPS2DVD )
+		if (type != SCECdPS2CD && type != SCECdPS2CDDA && type != SCECdPS2DVD)
 			return 0;
 
-		Sys_SetDiscMode( type == SCECdPS2DVD );
+		Sys_SetDiscMode(type == SCECdPS2DVD);
 
-		if ( !sceCdMmode( Sys_GetDiscMode() ) )
+		if (!sceCdMmode(Sys_GetDiscMode()))
 			return 0;
 	}
 
-	if ( !CD_TryReadSectors( CD_VOLUME_SECTOR, 1, cd_sector ) )
+	if (!CD_TryReadSectors(CD_VOLUME_SECTOR, 1, cd_sector))
 		return 0;
 
-	if ( cd_sector[0] != 1 || memcmp( cd_sector + 1, "CD001", 5 ) || cd_sector[6] != 1
+	if (cd_sector[0] != 1 || memcmp(cd_sector + 1, "CD001", 5) || cd_sector[6] != 1
 		|| cd_sector[128] != 0 || cd_sector[129] != CD_SECTOR_SIZE / 256
-		|| cd_sector[156] < 34 || !(cd_sector[181] & 2) )
+		|| cd_sector[156] < 34 || !(cd_sector[181] & 2))
 		return 0;
-	volume = CD_ReadWord( cd_sector + 80 );
-	sector = CD_ReadWord( cd_sector + 158 );
-	length = CD_ReadWord( cd_sector + 166 );
+	volume = CD_ReadWord(cd_sector + 80);
+	sector = CD_ReadWord(cd_sector + 158);
+	length = CD_ReadWord(cd_sector + 166);
 
-	if ( volume <= CD_VOLUME_SECTOR || volume > INT_MAX || sector >= volume || length > INT_MAX )
+	if (volume <= CD_VOLUME_SECTOR || volume > INT_MAX || sector >= volume || length > INT_MAX)
 		return 0;
 
 	cd_root.sector = sector;
-	cd_root.sectors = CD_DirectorySectors( length );
-
-	if ( !cd_root.sectors || (unsigned int)cd_root.sectors > volume - sector )
+	cd_root.sectors = CD_DirectorySectors(length);
+	if (!cd_root.sectors || (unsigned int)cd_root.sectors > volume - sector)
 		return 0;
 
 	cd_volume_sectors = volume;
-	strcpy( cd_root.name, "\\" );
+	strcpy(cd_root.name, "\\");
 
-	if ( CD_BuildDirectory( &cd_root, 1 ) )
+	if (CD_BuildDirectory(&cd_root, 1))
 		return 1;
 
-	CD_FreeDirectory( &cd_root );
+	CD_FreeDirectory(&cd_root);
 	cd_volume_sectors = 0;
 	return 0;
 }
 
-cddirectory_t *CD_FindDirectory( cddirectory_t *dir, const char *name, int length )
+/*
+================
+CD_FindDirectory
+================
+*/
+cddirectory_t* CD_FindDirectory( cddirectory_t* dir, const char* name, int length )
 {
 	int i;
 
-	for ( i = 0; i < dir->numdirs; i++ )
-		if ( !strncasecmp( dir->dirs[i].name, name, length ) )
+	for (i = 0; i < dir->numdirs; i++)
+		if (!strncasecmp(dir->dirs[i].name, name, length))
 			return &dir->dirs[i];
 
 	return NULL;
 }
 
-int CD_SetDirectory( const char *path )
+/*
+===============
+CD_SetDirectory
+===============
+*/
+int CD_SetDirectory( const char* path )
 {
-	cddirectory_t *dir = &cd_root;
-	const char *end;
+	cddirectory_t* dir = &cd_root;
+	const char* end;
 
-	if ( !path || (!cd_volume_sectors && !CD_Init()) )
+	if (!path || (!cd_volume_sectors && !CD_Init()))
 		return 0;
 
-	if ( strcmp( path, cd_root.name ) )
+	if (strcmp(path, cd_root.name))
 	{
-		while ( *path )
+		while (*path)
 		{
-			end = strchr( path, '\\' );
+			end = strchr(path, '\\');
+			if (!end)
+				end = path + strlen(path) - 1;
 
-			if ( !end )
-				end = path + strlen( path ) - 1;
-
-			dir = CD_FindDirectory( dir, path, end - path );
-
-			if ( !dir )
+			dir = CD_FindDirectory(dir, path, end - path);
+			if (!dir)
 				return 0;
 
 			path = end + 1;
@@ -590,35 +700,39 @@ int CD_SetDirectory( const char *path )
 	return 1;
 }
 
-int CD_FindFile( const char *path, int *length, int *sector, int *sectors )
+/*
+============
+CD_FindFile
+============
+*/
+int CD_FindFile( const char* path, int* length, int* sector, int* sectors )
 {
-	cddirectory_t *dir;
-	const char *end;
+	cddirectory_t* dir;
+	const char* end;
 	size_t lengthleft;
 	int i;
 
 	*length = *sector = *sectors = 0;
 
-	if ( !path || (!cd_volume_sectors && !CD_Init()) )
+	if (!path || (!cd_volume_sectors && !CD_Init()))
 		return 0;
 
 	dir = cd_directory;
 
-	while ( (end = strchr( path, '\\' )) != NULL )
+	while ((end = strchr(path, '\\')) != NULL)
 	{
-		dir = CD_FindDirectory( dir, path, end - path );
-
-		if ( !dir )
+		dir = CD_FindDirectory(dir, path, end - path);
+		if (!dir)
 			return 0;
 
 		path = end + 1;
 	}
 
-	lengthleft = strlen( path );
+	lengthleft = strlen(path);
 
-	for ( i = 0; i < dir->numfiles; i++ )
+	for (i = 0; i < dir->numfiles; i++)
 	{
-		if ( strncasecmp( dir->files[i].name, path, lengthleft ) )
+		if (strncasecmp(dir->files[i].name, path, lengthleft))
 			continue;
 
 		*length = dir->files[i].length;
@@ -630,45 +744,53 @@ int CD_FindFile( const char *path, int *length, int *sector, int *sectors )
 	return 0;
 }
 
-cdfile_t *CD_FindAddonFile( cddirectory_t *dir )
+/*
+================
+CD_FindAddonFile
+================
+*/
+cdfile_t* CD_FindAddonFile( cddirectory_t* dir )
 {
 	int i;
-	cdfile_t *file;
+	cdfile_t* file;
 
-	for ( i = 0; i < dir->numfiles; i++ )
+	for (i = 0; i < dir->numfiles; i++)
 	{
 		file = &dir->files[i];
 
-		if ( strcasecmp( file->name, "HLADDON.GBX;1" ) )
+		if (strcasecmp(file->name, "HLADDON.GBX;1"))
 			continue;
 
-		if ( CD_TryReadSectors( file->sector, 1, cd_sector ) && !memcmp( cd_sector, "SDJ\r\n", 5 ) )
+		if (CD_TryReadSectors(file->sector, 1, cd_sector) && !memcmp(cd_sector, "SDJ\r\n", 5))
 			return file;
 	}
 
-	for ( i = 0; i < dir->numdirs; i++ )
+	for (i = 0; i < dir->numdirs; i++)
 	{
-		file = CD_FindAddonFile( &dir->dirs[i] );
-
-		if ( file )
+		file = CD_FindAddonFile(&dir->dirs[i]);
+		if (file)
 			return file;
 	}
 
 	return NULL;
 }
 
-int CD_FindAddon( int *length, int *sector, int *sectors )
+/*
+============
+CD_FindAddon
+============
+*/
+int CD_FindAddon( int* length, int* sector, int* sectors )
 {
-	cdfile_t *file;
+	cdfile_t* file;
 
 	*length = *sector = *sectors = 0;
 
-	if ( !cd_volume_sectors && !CD_Init() )
+	if (!cd_volume_sectors && !CD_Init())
 		return 0;
 
-	file = CD_FindAddonFile( &cd_root );
-
-	if ( !file )
+	file = CD_FindAddonFile(&cd_root);
+	if (!file)
 		return 0;
 
 	*length = file->length;
@@ -677,89 +799,100 @@ int CD_FindAddon( int *length, int *sector, int *sectors )
 	return 1;
 }
 
+/*
+============
+CD_BeginSwap
+============
+*/
 int CD_BeginSwap( void )
 {
 	cd_swap_state = CD_SWAP_STOP;
 	return 1;
 }
 
+/*
+============
+CD_EndSwap
+============
+*/
 void CD_EndSwap( void )
 {
 	cd_swap_state = CD_SWAP_IDLE;
 }
 
+/*
+============
+CD_PollSwap
+============
+*/
 int CD_PollSwap( void )
 {
 	int status, type, mode;
 	uint64_t end;
 
-	switch ( cd_swap_state )
+	switch (cd_swap_state)
 	{
 	case CD_SWAP_STOP:
 		status = sceCdStatus();
-
-		if ( status == SCECdStatShellOpen )
+		if (status == SCECdStatShellOpen)
 		{
 			cd_swap_state = CD_SWAP_CHECK_DISC;
 			return CD_SWAP_TRAY_OPEN;
 		}
 
-		if ( sceCdStop() )
+		if (sceCdStop())
 			cd_swap_state = CD_SWAP_STOPPING;
-		else if ( status == SCECdStatStop )
+		else if (status == SCECdStatStop)
 			cd_swap_state = CD_SWAP_EJECT;
 
 		return CD_SWAP_BUSY;
 
 	case CD_SWAP_STOPPING:
-		if ( !sceCdSync( 1 ) )
+		if (!sceCdSync(1))
 			cd_swap_state = CD_SWAP_EJECT;
 
 		return CD_SWAP_BUSY;
 
 	case CD_SWAP_EJECT:
-		cd_swap_state = sceCdTrayReq( SCECdTrayOpen, NULL ) ? CD_SWAP_OPENING : CD_SWAP_STOP;
+		cd_swap_state = sceCdTrayReq(SCECdTrayOpen, NULL) ? CD_SWAP_OPENING : CD_SWAP_STOP;
 		return CD_SWAP_BUSY;
 
 	case CD_SWAP_OPENING:
 		status = sceCdStatus();
-
-		if ( status == SCECdStatShellOpen )
+		if (status == SCECdStatShellOpen)
 		{
 			end = Sys_Milliseconds() + 33;
 
-			while ( Sys_Milliseconds() < end )
+			while (Sys_Milliseconds() < end)
 				;
 
 			cd_swap_state = CD_SWAP_CHECK_DISC;
 			return CD_SWAP_TRAY_OPEN;
 		}
 
-		if ( status != SCECdStatStop )
+		if (status != SCECdStatStop)
 			cd_swap_state = CD_SWAP_STOP;
 
 		return CD_SWAP_BUSY;
 
 	case CD_SWAP_CHECK_DISC:
-		if ( sceCdDiskReady( 1 ) != SCECdComplete )
+		if (sceCdDiskReady(1) != SCECdComplete)
 			return sceCdStatus() == SCECdStatShellOpen ? CD_SWAP_TRAY_OPEN : CD_SWAP_WAIT_DISC;
 
 		type = sceCdGetDiskType();
-
-		if ( type != SCECdPS2CD && type != SCECdPS2DVD )
+		if (type != SCECdPS2CD && type != SCECdPS2DVD)
 		{
 			cd_swap_state = CD_SWAP_EJECT;
 			return CD_SWAP_WRONG_DISC;
 		}
 
 		mode = type == SCECdPS2DVD ? SCECdMmodeDvd : SCECdMmodeCd;
-
-		if ( mode != Sys_GetDiscMode() )
+		if (mode != Sys_GetDiscMode())
 		{
-			Sys_SetDiscMode( type == SCECdPS2DVD );
+			Sys_SetDiscMode(type == SCECdPS2DVD);
 			mode = Sys_GetDiscMode();
-			sceCdInit( SCECdINIT );
-			sceCdMmode( mode );
+			sceCdInit(SCECdINIT);
+			sceCdMmode(mode);
 		}
 
 		cd_swap_state = CD_SWAP_COMPLETE;

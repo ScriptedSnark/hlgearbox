@@ -43,13 +43,18 @@ unsigned int g_SoundPacket[16] __attribute__((aligned(64)));
 FrontendSample g_FrontendSamples[SPU_FRONTEND_VOICES];
 int g_fSPUInitialized;
 
+/*
+=====================
+FrontendSound_Command
+=====================
+*/
 int FrontendSound_Command( int command, unsigned int arg0, unsigned int arg1 = 0,
 	unsigned int arg2 = 0, unsigned int arg3 = 0, unsigned int arg4 = 0, int mode = 0 )
 {
-	if ( !g_SoundClient.server )
+	if (!g_SoundClient.server)
 		return -1;
 
-	while ( SifCheckStatRpc( &g_SoundClient ) )
+	while (SifCheckStatRpc(&g_SoundClient))
 		;
 
 	g_SoundPacket[0] = (unsigned long)g_SoundPacket;
@@ -60,82 +65,102 @@ int FrontendSound_Command( int command, unsigned int arg0, unsigned int arg1 = 0
 	g_SoundPacket[5] = arg4;
 	g_SoundPacket[6] = 0;
 
-	return SifCallRpc( &g_SoundClient, command, mode,
-		g_SoundPacket, sizeof(g_SoundPacket), g_SoundPacket, 16, NULL, NULL );
+	return SifCallRpc(&g_SoundClient, command, mode,
+		g_SoundPacket, sizeof(g_SoundPacket), g_SoundPacket, 16, NULL, NULL);
 }
 
-int FrontendSound_StartInput( void *buffer, int size )
+/*
+========================
+FrontendSound_StartInput
+========================
+*/
+int FrontendSound_StartInput( void* buffer, int size )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return 0;
 
-	FlushCache( WRITEBACK_DCACHE );
-	return FrontendSound_Command( SDR_BLOCK_TRANS, 0, SD_TRANS_WRITE | SD_TRANS_LOOP,
-		(unsigned long)buffer, size, 0, SIF_RPC_M_NOWAIT ) >= 0;
+	FlushCache(WRITEBACK_DCACHE);
+	return FrontendSound_Command(SDR_BLOCK_TRANS, 0, SD_TRANS_WRITE | SD_TRANS_LOOP,
+		(unsigned long)buffer, size, 0, SIF_RPC_M_NOWAIT) >= 0;
 }
 
+/*
+========================
+FrontendSound_InputPosition
+========================
+*/
 unsigned int FrontendSound_InputPosition( void )
 {
-	if ( !g_fSPUInitialized || FrontendSound_Command( SDR_BLOCK_TRANS_STATUS, 0 ) < 0 )
+	if (!g_fSPUInitialized || FrontendSound_Command(SDR_BLOCK_TRANS_STATUS, 0) < 0)
 		return 0;
 
 	return g_SoundPacket[0] & 0xffffff;
 }
 
+/*
+========================
+FrontendSound_SetInputVolume
+========================
+*/
 int FrontendSound_SetInputVolume( unsigned short volume )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return 0;
 
-	int left = FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_BVOLL, volume );
-	int right = FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_BVOLR, volume );
+	int left = FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_BVOLL, volume);
+	int right = FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_BVOLR, volume);
 
 	return left >= 0 && right >= 0;
 }
 
+/*
+==================
+FrontendSound_Init
+==================
+*/
 int FrontendSound_Init( void )
 {
-	if ( g_fSPUInitialized )
+	if (g_fSPUInitialized)
 		return 1;
 
-	for ( int attempt = 0; attempt < SDRDRV_BIND_ATTEMPTS; attempt++ )
+	for (int attempt = 0; attempt < SDRDRV_BIND_ATTEMPTS; attempt++)
 	{
-		if ( SifBindRpc( &g_SoundClient, SDRDRV_RPC_ID, 0 ) < 0 )
+		if (SifBindRpc(&g_SoundClient, SDRDRV_RPC_ID, 0) < 0)
 			return 0;
 
-		if ( g_SoundClient.server )
+		if (g_SoundClient.server)
 			break;
 
 		nopdelay();
 	}
 
-	if ( !g_SoundClient.server )
+	if (!g_SoundClient.server)
 		return 0;
 
-	FlushCache( WRITEBACK_DCACHE );
+	FlushCache(WRITEBACK_DCACHE);
 
-	if ( FrontendSound_Command( SDR_INIT, 0 ) < 0 )
+	if (FrontendSound_Command(SDR_INIT, 0) < 0)
 		return 0;
 
-	for ( int core = 0; core < 2; core++ )
+	for (int core = 0; core < 2; core++)
 	{
-		FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_MVOLL | core, SPU_MAX_VOLUME );
-		FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_MVOLR | core, SPU_MAX_VOLUME );
+		FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_MVOLL | core, SPU_MAX_VOLUME);
+		FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_MVOLR | core, SPU_MAX_VOLUME);
 	}
 
-	FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_BVOLL, 0 );
-	FrontendSound_Command( SDR_SET_PARAM, SD_PARAM_BVOLR, 0 );
+	FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_BVOLL, 0);
+	FrontendSound_Command(SDR_SET_PARAM, SD_PARAM_BVOLR, 0);
 
-	if ( SifInitIopHeap() < 0 )
+	if (SifInitIopHeap() < 0)
 		return 0;
 
-	for ( int i = 0; i < SPU_FRONTEND_VOICES; i++ )
+	for (int i = 0; i < SPU_FRONTEND_VOICES; i++)
 	{
-		FrontendSample *pSample = &g_FrontendSamples[i];
+		FrontendSample* pSample = &g_FrontendSamples[i];
 
 		pSample->fFree = 1;
 
-		if ( i < SPU_CORE_VOICES )
+		if (i < SPU_CORE_VOICES)
 		{
 			pSample->voice = i;
 			pSample->core = 0;
@@ -151,173 +176,223 @@ int FrontendSound_Init( void )
 	return 1;
 }
 
+/*
+========================
+FrontendSound_FindFreeSample
+========================
+*/
 int FrontendSound_FindFreeSample( void )
 {
-	for ( int i = 0; i < SPU_FRONTEND_VOICES; i++ )
+	for (int i = 0; i < SPU_FRONTEND_VOICES; i++)
 	{
-		if ( g_FrontendSamples[i].fFree == 1 )
+		if (g_FrontendSamples[i].fFree == 1)
 			return i;
 	}
 
 	return -1;
 }
 
-int FrontendSound_UploadSample( void *pData, unsigned int address, int size )
+/*
+========================
+FrontendSound_UploadSample
+========================
+*/
+int FrontendSound_UploadSample( void* pData, unsigned int address, int size )
 {
-	FlushCache( WRITEBACK_DCACHE );
-	void *pIOP = SifAllocIopHeap( size );
+	FlushCache(WRITEBACK_DCACHE);
+	void* pIOP = SifAllocIopHeap(size);
 
-	if ( !pIOP )
+	if (!pIOP)
 		return 0;
 
 	SifDmaTransfer_t transfer = { pData, pIOP, size, 0 };
-	int id = SifSetDma( &transfer, 1 );
+	int id = SifSetDma(&transfer, 1);
 
-	if ( id )
+	if (id)
 	{
-		while ( SifDmaStat( id ) >= 0 )
+		while (SifDmaStat(id) >= 0)
 			;
 
-		if ( FrontendSound_Command( SDR_VOICE_TRANS, 1, SD_TRANS_WRITE, (unsigned long)pIOP, address, size ) < 0
-			|| FrontendSound_Command( SDR_VOICE_TRANS_STATUS, 1, 1 ) < 0 )
+		if (FrontendSound_Command(SDR_VOICE_TRANS, 1, SD_TRANS_WRITE, (unsigned long)pIOP, address, size) < 0
+			|| FrontendSound_Command(SDR_VOICE_TRANS_STATUS, 1, 1) < 0)
 			id = 0;
 	}
 
-	SifFreeIopHeap( pIOP );
+	SifFreeIopHeap(pIOP);
 	return id != 0;
 }
 
+/*
+========================
+FrontendSound_SetSampleParameters
+========================
+*/
 void FrontendSound_SetSampleParameters( int iSample )
 {
-	FrontendSample *pSample = &g_FrontendSamples[iSample];
-	int voice = SD_VOICE( pSample->core, pSample->voice );
+	FrontendSample* pSample = &g_FrontendSamples[iSample];
+	int voice = SD_VOICE(pSample->core, pSample->voice);
 
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLL | voice, SPU_SAMPLE_VOLUME );
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLR | voice, SPU_SAMPLE_VOLUME );
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_PITCH | voice, (pSample->rate << 12) / SPU_BASE_RATE );
-	FrontendSound_Command( SDR_SET_ADDR, SD_VADDR_SSA | 0x40 | voice, pSample->address.iAddress );
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_ADSR1 | voice, 0xf );
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_ADSR2 | voice, 0x1fc0 );
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLL | voice, SPU_SAMPLE_VOLUME);
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLR | voice, SPU_SAMPLE_VOLUME);
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_PITCH | voice, (pSample->rate << 12) / SPU_BASE_RATE);
+	FrontendSound_Command(SDR_SET_ADDR, SD_VADDR_SSA | 0x40 | voice, pSample->address.iAddress);
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_ADSR1 | voice, 0xf);
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_ADSR2 | voice, 0x1fc0);
 }
 
-int FrontendSound_LoadSample( const char *pszName, unsigned int rate, int size, unsigned char *pData )
+/*
+========================
+FrontendSound_LoadSample
+========================
+*/
+int FrontendSound_LoadSample( const char* pszName, unsigned int rate, int size, unsigned char* pData )
 {
 	int iSample = FrontendSound_FindFreeSample();
 
-	if ( iSample < 0 || size <= SPU_SAMPLE_HEADER_SIZE )
+	if (iSample < 0 || size <= SPU_SAMPLE_HEADER_SIZE)
 		return -1;
 
-	FrontendSample *pSample = &g_FrontendSamples[iSample];
+	FrontendSample* pSample = &g_FrontendSamples[iSample];
 
-	if ( pszName && strlen( pszName ) >= sizeof(pSample->szName) )
+	if (pszName && strlen(pszName) >= sizeof(pSample->szName))
 		return -1;
 
-	if ( pszName )
-		strcpy( pSample->szName, pszName );
+	if (pszName)
+		strcpy(pSample->szName, pszName);
 	else
 		pSample->szName[0] = '\0';
 
 	pSample->rate = rate;
 	pSample->size = size - SPU_SAMPLE_HEADER_SIZE;
 	pSample->fFree = 0;
-	pSample->address = SPUMemory_Alloc( pSample->size );
+	pSample->address = SPUMemory_Alloc(pSample->size);
 
-	if ( !pSample->address.iAddress
-		|| !FrontendSound_UploadSample( pData + SPU_SAMPLE_HEADER_SIZE, pSample->address.iAddress, pSample->size ) )
+	if (!pSample->address.iAddress
+		|| !FrontendSound_UploadSample(pData + SPU_SAMPLE_HEADER_SIZE, pSample->address.iAddress, pSample->size))
 	{
-		SPUMemory_Free( &pSample->address );
+		SPUMemory_Free(&pSample->address);
 		pSample->fFree = 1;
 		return -1;
 	}
 
-	FrontendSound_SetSampleParameters( iSample );
+	FrontendSound_SetSampleParameters(iSample);
 	return iSample;
 }
 
+/*
+==================
+FrontendSound_Load
+==================
+*/
 void FrontendSound_Load( void )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return;
 
 	hlpak_t pak;
-	HLPak_Init( &pak );
+	HLPak_Init(&pak);
 	pak.mode = HLPAK_HEAP;
 
-	if ( HLPak_Load( &pak, "GUIDATA\\GUISOUND.PAK;1" ) )
+	if (HLPak_Load(&pak, "GUIDATA\\GUISOUND.PAK;1"))
 	{
-		for ( int i = 0; i < pak.numfiles; i++ )
+		for (int i = 0; i < pak.numfiles; i++)
 		{
-			hlpakfile_t *pFile = &pak.files[i];
+			hlpakfile_t* pFile = &pak.files[i];
 
-			FrontendSound_LoadSample( pFile->name, SPU_SAMPLE_RATE, pFile->filelen, pak.data + pFile->filepos );
+			FrontendSound_LoadSample(pFile->name, SPU_SAMPLE_RATE, pFile->filelen, pak.data + pFile->filepos);
 		}
 
-		HLPak_Close( &pak );
+		HLPak_Close(&pak);
 	}
 }
 
+/*
+========================
+FrontendSound_FreeSample
+========================
+*/
 void FrontendSound_FreeSample( int iSample )
 {
-	FrontendSample *pSample = &g_FrontendSamples[iSample];
+	FrontendSample* pSample = &g_FrontendSamples[iSample];
 
-	if ( !pSample->fFree )
+	if (!pSample->fFree)
 	{
-		SPUMemory_Free( &pSample->address );
+		SPUMemory_Free(&pSample->address);
 		pSample->fFree = 1;
 	}
 }
 
+/*
+========================
+FrontendSound_PlaySample
+========================
+*/
 void FrontendSound_PlaySample( int iSample )
 {
-	FrontendSample *pSample = &g_FrontendSamples[iSample];
+	FrontendSample* pSample = &g_FrontendSamples[iSample];
 
-	FrontendSound_Command( SDR_SET_SWITCH, SD_SWITCH_KON | pSample->core, 1 << pSample->voice );
+	FrontendSound_Command(SDR_SET_SWITCH, SD_SWITCH_KON | pSample->core, 1 << pSample->voice);
 }
 
-void FrontendSound_Play( const char *pszName, float, float )
+/*
+==================
+FrontendSound_Play
+==================
+*/
+void FrontendSound_Play( const char* pszName, float, float )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return;
 
-	for ( int i = 0; i < SPU_FRONTEND_VOICES; i++ )
+	for (int i = 0; i < SPU_FRONTEND_VOICES; i++)
 	{
-		if ( !g_FrontendSamples[i].fFree && !strcasecmp( g_FrontendSamples[i].szName, pszName ) )
+		if (!g_FrontendSamples[i].fFree && !strcasecmp(g_FrontendSamples[i].szName, pszName))
 		{
-			FrontendSound_PlaySample( i );
+			FrontendSound_PlaySample(i);
 			break;
 		}
 	}
 }
 
+/*
+========================
+FrontendSound_SetEffectVolume
+========================
+*/
 void FrontendSound_SetEffectVolume( float volume )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return;
 
 	int value = volume * SPU_MAX_VOLUME;
 
-	for ( int i = 0; i < SPU_FRONTEND_VOICES; i++ )
+	for (int i = 0; i < SPU_FRONTEND_VOICES; i++)
 	{
-		FrontendSample *pSample = &g_FrontendSamples[i];
+		FrontendSample* pSample = &g_FrontendSamples[i];
 
-		if ( !pSample->fFree )
+		if (!pSample->fFree)
 		{
-			int voice = SD_VOICE( pSample->core, pSample->voice );
+			int voice = SD_VOICE(pSample->core, pSample->voice);
 
-			FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLL | voice, value );
-			FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLR | voice, value );
+			FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLL | voice, value);
+			FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLR | voice, value);
 		}
 	}
 }
 
+/*
+========================
+FrontendSound_SetBGMVolume
+========================
+*/
 void FrontendSound_SetBGMVolume( float volume )
 {
-	if ( !g_fSPUInitialized )
+	if (!g_fSPUInitialized)
 		return;
 
 	int value = volume * SPU_MAX_VOLUME;
-	int voice = SD_VOICE( 1, SPU_CORE_VOICES - 1 );
+	int voice = SD_VOICE(1, SPU_CORE_VOICES - 1);
 
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLL | voice, value );
-	FrontendSound_Command( SDR_SET_PARAM, SD_VPARAM_VOLR | voice, value );
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLL | voice, value);
+	FrontendSound_Command(SDR_SET_PARAM, SD_VPARAM_VOLR | voice, value);
 }

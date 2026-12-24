@@ -44,11 +44,11 @@ extern gsVideoEnvironment_t g_GsVideoEnvironment;
 
 void GS_SetCrtMode( int pal );
 void GS_SelectVideoMode( int pal );
-void GS_BuildVideoEnvironment( gsVideoEnvironment_t *env, short width, short height,
+void GS_BuildVideoEnvironment( gsVideoEnvironment_t* env, short width, short height,
 	short format, short depthTest, short depthFormat, short depthEnable, int pal );
-void GS_ApplyDisplayEnvironment( gsVideoEnvironment_t *env, int buffer, int enable );
-void GS_SubmitDrawEnvironment( gsVideoEnvironment_t *env, int buffer, int clear );
-void GS_DisableClearWrites( gsVideoEnvironment_t *env );
+void GS_ApplyDisplayEnvironment( gsVideoEnvironment_t* env, int buffer, int enable );
+void GS_SubmitDrawEnvironment( gsVideoEnvironment_t* env, int buffer, int clear );
+void GS_DisableClearWrites( gsVideoEnvironment_t* env );
 void GS_SetVideoMode( int pal );
 
 #ifdef __cplusplus

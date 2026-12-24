@@ -23,7 +23,7 @@ private:
 		int key;
 	};
 
-	KeyState *m_pKeys;
+	KeyState* m_pKeys;
 	int m_iCount;
 	unsigned char m_fInitialized;
 };

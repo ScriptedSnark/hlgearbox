@@ -9,11 +9,11 @@
 #define GL_PS2_RGBA 0x8801
 #define GL_PS2_SEPARATE_RGB 0x2804
 
-#define GS_DMA_CHCR (*(volatile unsigned int *)0x1000a000)
-#define GS_DMA_MADR (*(volatile unsigned int *)0x1000a010)
-#define GS_DMA_QWC (*(volatile unsigned int *)0x1000a020)
-#define GS_DMA_TADR (*(volatile unsigned int *)0x1000a030)
-#define GS_DMA_STAT (*(volatile unsigned int *)0x1000e010)
+#define GS_DMA_CHCR (*(volatile unsigned int*)0x1000a000)
+#define GS_DMA_MADR (*(volatile unsigned int*)0x1000a010)
+#define GS_DMA_QWC (*(volatile unsigned int*)0x1000a020)
+#define GS_DMA_TADR (*(volatile unsigned int*)0x1000a030)
+#define GS_DMA_STAT (*(volatile unsigned int*)0x1000e010)
 
 #define GS_REG_TEX0_1 0x06
 #define GS_REG_CLAMP_1 0x08
@@ -41,7 +41,7 @@ typedef struct
 	unsigned int frameMask;
 } texturestate_t;
 
-typedef ps2texture_t *texturepage_t[TEXTURE_BLOCKS_PER_PAGE];
+typedef ps2texture_t* texturepage_t[TEXTURE_BLOCKS_PER_PAGE];
 
 unsigned char g_TexturePaletteOrder[32] =
 {
@@ -65,15 +65,15 @@ const int g_TextureBlocks[32] =
 };
 
 int g_iNextTexturePage;
-ps2texture_t *g_pCurrentTexture;
-ps2texture_t *g_pTextures;
-texturepage_t *g_pTexturePages;
-unsigned int *g_pTexturePageBits;
+ps2texture_t* g_pCurrentTexture;
+ps2texture_t* g_pTextures;
+texturepage_t* g_pTexturePages;
+unsigned int* g_pTexturePageBits;
 int g_iTextureVRAM;
 int g_nTexturePages;
 texturestate_t g_TextureState[2];
 int g_iIntensityClut;
-unsigned int *g_pIntensityPalette;
+unsigned int* g_pIntensityPalette;
 int g_fTexturePAL;
 int g_iGsContext;
 short g_iGsFrameBase, g_iGsFrameFormat, g_iGsFrameWidth;
@@ -87,11 +87,16 @@ int g_iTextureEnv;
 int g_iTextureUploadBuffer;
 int g_OldTextureVRAM[2 + MAX_TEXTURE_MIPMAPS];
 
+/*
+========================
+Texture_InitIntensityPalette
+========================
+*/
 void Texture_InitIntensityPalette( void )
 {
-	g_pIntensityPalette = (unsigned int *)memalign( 128, 256 * sizeof(unsigned int) );
+	g_pIntensityPalette = (unsigned int*)memalign(128, 256 * sizeof(unsigned int));
 
-	for ( int i = 0; i < 256; i++ )
+	for (int i = 0; i < 256; i++)
 	{
 		unsigned int gray = i / 2;
 		int entry = (i & ~31) + g_TexturePaletteOrder[i & 31];
@@ -100,27 +105,32 @@ void Texture_InitIntensityPalette( void )
 	}
 }
 
+/*
+============
+Texture_Init
+============
+*/
 void Texture_Init( void )
 {
-	if ( !g_pTextures )
+	if (!g_pTextures)
 	{
-		g_pTextures = (ps2texture_t *)malloc( MAX_PS2_TEXTURES * sizeof(*g_pTextures) );
-		memset( g_pTextures, 0, MAX_PS2_TEXTURES * sizeof(*g_pTextures) );
+		g_pTextures = (ps2texture_t*)malloc(MAX_PS2_TEXTURES * sizeof(*g_pTextures));
+		memset(g_pTextures, 0, MAX_PS2_TEXTURES * sizeof(*g_pTextures));
 	}
 
-	if ( !g_pTexturePages )
+	if (!g_pTexturePages)
 	{
-		g_pTexturePages = (texturepage_t *)malloc( MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages) );
-		memset( g_pTexturePages, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages) );
+		g_pTexturePages = (texturepage_t*)malloc(MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages));
+		memset(g_pTexturePages, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages));
 	}
 
-	if ( !g_pTexturePageBits )
+	if (!g_pTexturePageBits)
 	{
-		g_pTexturePageBits = (unsigned int *)malloc( MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits) );
-		memset( g_pTexturePageBits, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits) );
+		g_pTexturePageBits = (unsigned int*)malloc(MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits));
+		memset(g_pTexturePageBits, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits));
 	}
 
-	if ( g_fTexturePAL )
+	if (g_fTexturePAL)
 	{
 		g_iTextureVRAM = 655360;
 		g_nTexturePages = 192;
@@ -133,14 +143,14 @@ void Texture_Init( void )
 
 	g_pCurrentTexture = g_pTextures;
 
-	for ( int i = 0; i < MAX_PS2_TEXTURES; i++ )
+	for (int i = 0; i < MAX_PS2_TEXTURES; i++)
 		g_pTextures[i].name = i;
 
 	Texture_InitIntensityPalette();
 
-	for ( int i = 0; i < 2; i++ )
+	for (int i = 0; i < 2; i++)
 	{
-		texturestate_t *state = &g_TextureState[i];
+		texturestate_t* state = &g_TextureState[i];
 
 		state->wrapS = state->wrapT = -1;
 		state->blendA = state->blendB = state->blendC = state->blendD = state->blendFix = -1;
@@ -154,101 +164,136 @@ void Texture_Init( void )
 	Texture_ClearVRAM();
 }
 
+/*
+================
+Texture_Shutdown
+================
+*/
 void Texture_Shutdown( void )
 {
 }
 
-void Texture_GenTextures( int count, unsigned int *names )
+/*
+===================
+Texture_GenTextures
+===================
+*/
+void Texture_GenTextures( int count, unsigned int* names )
 {
-	for ( int i = 1; i < MAX_PS2_TEXTURES; i++ )
+	for (int i = 1; i < MAX_PS2_TEXTURES; i++)
 	{
-		if ( !g_pTextures[i].inuse )
+		if (!g_pTextures[i].inuse)
 		{
 			*names++ = g_pTextures[i].name;
 			count--;
 
-			if ( !count )
+			if (!count)
 				break;
 		}
 	}
 }
 
-void Texture_DeleteTextures( int count, const unsigned int *names )
+/*
+======================
+Texture_DeleteTextures
+======================
+*/
+void Texture_DeleteTextures( int count, const unsigned int* names )
 {
-	for ( int i = 0; i < count; i++ )
+	for (int i = 0; i < count; i++)
 	{
-		ps2texture_t *texture = &g_pTextures[names[i]];
+		ps2texture_t* texture = &g_pTextures[names[i]];
 
-		if ( !texture->inuse )
+		if (!texture->inuse)
 			continue;
 
 		texture->inuse = texture->separateRGB = 0;
 		texture->pixels = texture->palette = NULL;
-		memset( texture->mipPixels, 0, sizeof(texture->mipPixels) );
+		memset(texture->mipPixels, 0, sizeof(texture->mipPixels));
 
-		for ( int j = 0; j < 3; j++ )
+		for (int j = 0; j < 3; j++)
 		{
-			if ( texture->rgb[j] )
-				free( texture->rgb[j] );
+			if (texture->rgb[j])
+				free(texture->rgb[j]);
 
 			texture->rgb[j] = NULL;
 		}
 
-		Texture_Unload( texture );
+		Texture_Unload(texture);
 	}
 }
 
+/*
+=================
+Texture_ClearVRAM
+=================
+*/
 void Texture_ClearVRAM( void )
 {
 	g_iNextTexturePage = 0;
 	g_iIntensityClut = 0;
 
-	for ( int i = 0; i < MAX_PS2_TEXTURES; i++ )
+	for (int i = 0; i < MAX_PS2_TEXTURES; i++)
 	{
-		ps2texture_t *texture = &g_pTextures[i];
+		ps2texture_t* texture = &g_pTextures[i];
 
 		texture->vram = texture->clut = 0;
-		memset( texture->rgbVRAM, 0, sizeof(texture->rgbVRAM) );
-		memset( texture->mipVRAM, 0, sizeof(texture->mipVRAM) );
+		memset(texture->rgbVRAM, 0, sizeof(texture->rgbVRAM));
+		memset(texture->mipVRAM, 0, sizeof(texture->mipVRAM));
 	}
 
-	memset( g_pTexturePages, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages) );
-	memset( g_pTexturePageBits, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits) );
+	memset(g_pTexturePages, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePages));
+	memset(g_pTexturePageBits, 0, MAX_TEXTURE_PAGES * sizeof(*g_pTexturePageBits));
 }
 
+/*
+==================
+Texture_PowerOfTwo
+==================
+*/
 int Texture_PowerOfTwo( int value )
 {
 	int size = 1024;
 
-	while ( !(size & value) )
+	while (!(size & value))
 	{
 		size >>= 1;
 
-		if ( !size )
+		if (!size)
 			return 2048;
 	}
 
-	if ( size == value )
+	if (size == value)
 		return size;
 
 	return size * 2;
 }
 
+/*
+============
+Texture_Log2
+============
+*/
 int Texture_Log2( int value )
 {
 	int bits = 0;
 
-	while ( (value >>= 1) != 0 && bits < 32 )
+	while ((value >>= 1) != 0 && bits < 32)
 		bits++;
 
 	return bits;
 }
 
-void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int height, int format )
+/*
+===================
+Texture_AllocBlocks
+===================
+*/
+void Texture_AllocBlocks( ps2texture_t* texture, int* address, int width, int height, int format )
 {
 	int columns, rows;
 
-	if ( format )
+	if (format)
 	{
 		columns = (width + 15) / 16;
 		rows = (height + 15) / 16;
@@ -259,54 +304,54 @@ void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int he
 		rows = (height + 7) / 8;
 	}
 
-	unsigned char *pages = (unsigned char *)g_pTexturePageBits;
-	unsigned char *next = pages;
-	unsigned char *end = pages + g_nTexturePages * 4;
+	unsigned char* pages = (unsigned char*)g_pTexturePageBits;
+	unsigned char* next = pages;
+	unsigned char* end = pages + g_nTexturePages * 4;
 	int block = 0;
 
-	if ( columns > 8 )
+	if (columns > 8)
 	{
 		columns /= 8;
 
-		if ( rows < 4 )
+		if (rows < 4)
 			rows = 4;
 
-		while ( 1 )
+		while (1)
 		{
 			int row;
 
-			for ( row = 0; row < rows; row++ )
+			for (row = 0; row < rows; row++)
 			{
-				unsigned char *entry = next + row / 4 * columns * 4 + row % 4;
+				unsigned char* entry = next + row / 4 * columns * 4 + row % 4;
 				int column;
 
-				for ( column = 0; column < columns; column++ )
+				for (column = 0; column < columns; column++)
 				{
-					if ( entry[column * 4] )
+					if (entry[column * 4])
 						break;
 				}
 
-				if ( column != columns )
+				if (column != columns)
 					break;
 			}
 
-			if ( row == rows )
+			if (row == rows)
 				break;
 
 			next += 4;
 
-			if ( next + columns * rows > end )
+			if (next + columns * rows > end)
 			{
-				next = pages + Texture_AllocImagePages( width, height, format ) * 4;
+				next = pages + Texture_AllocImagePages(width, height, format) * 4;
 				break;
 			}
 		}
 
-		for ( int row = 0; row < rows; row++ )
+		for (int row = 0; row < rows; row++)
 		{
-			unsigned char *entry = next + row / 4 * columns * 4 + row % 4;
+			unsigned char* entry = next + row / 4 * columns * 4 + row % 4;
 
-			for ( int column = 0; column < columns; column++ )
+			for (int column = 0; column < columns; column++)
 				entry[column * 4] = 0xff;
 		}
 	}
@@ -315,25 +360,25 @@ void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int he
 		int roomAcross = 8 - columns;
 		int roomDown = 4 - rows;
 		unsigned char mask = g_TextureBlockMasks[columns];
-		unsigned char *page = pages;
+		unsigned char* page = pages;
 
-		if ( roomDown < 0 )
+		if (roomDown < 0)
 			roomDown = 0;
 
-		while ( 1 )
+		while (1)
 		{
 			int row;
 
-			for ( row = 0; row < rows; row++ )
+			for (row = 0; row < rows; row++)
 			{
-				if ( next[row] & mask )
+				if (next[row] & mask)
 					break;
 			}
 
-			if ( row == rows )
+			if (row == rows)
 				break;
 
-			if ( roomAcross )
+			if (roomAcross)
 			{
 				mask >>= columns;
 				roomAcross -= columns;
@@ -343,7 +388,7 @@ void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int he
 				mask = g_TextureBlockMasks[columns];
 				roomAcross = 8 - columns;
 
-				if ( roomDown )
+				if (roomDown)
 				{
 					next = page + rows;
 					roomDown -= rows;
@@ -353,21 +398,21 @@ void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int he
 					page += 4;
 					next = page;
 
-					if ( next + rows > end )
+					if (next + rows > end)
 					{
-						next = pages + Texture_AllocImagePages( width, height, format ) * 4;
+						next = pages + Texture_AllocImagePages(width, height, format) * 4;
 						break;
 					}
 				}
 			}
 		}
 
-		for ( int row = 0; row < rows; row++ )
+		for (int row = 0; row < rows; row++)
 			next[row] |= mask;
 
 		int column = 0;
 
-		while ( column < 8 && !(g_TextureBlockMasks[column + 1] & mask) )
+		while (column < 8 && !(g_TextureBlockMasks[column + 1] & mask))
 			column++;
 
 		block = g_TextureBlocks[(next - pages) % 4 * 8 + column];
@@ -377,35 +422,45 @@ void Texture_AllocBlocks( ps2texture_t *texture, int *address, int width, int he
 
 	*address = (g_iTextureVRAM + page * 2048) / 64 + block;
 
-	for ( int i = 0; i < (rows + 3) / 4; i++ )
+	for (int i = 0; i < (rows + 3) / 4; i++)
 		g_pTexturePages[page + i][block] = texture;
 }
 
+/*
+=======================
+Texture_AllocImagePages
+=======================
+*/
 int Texture_AllocImagePages( int width, int height, int format )
 {
-	if ( format )
-		return Texture_AllocPages( (width + 127) / 128 * ((height + 63) / 64) );
+	if (format)
+		return Texture_AllocPages((width + 127) / 128 * ((height + 63) / 64));
 
-	return Texture_AllocPages( (width + 63) / 64 * ((height + 31) / 32) );
+	return Texture_AllocPages((width + 63) / 64 * ((height + 31) / 32));
 }
 
+/*
+==================
+Texture_AllocPages
+==================
+*/
 int Texture_AllocPages( int count )
 {
-	if ( g_iNextTexturePage + count > g_nTexturePages )
+	if (g_iNextTexturePage + count > g_nTexturePages)
 		g_iNextTexturePage = 0;
 
 	int first = g_iNextTexturePage;
 	g_iNextTexturePage += count;
 
-	for ( int i = first; i != first + count; i++ )
+	for (int i = first; i != first + count; i++)
 	{
 		g_pTexturePageBits[i] = 0;
 
-		for ( int j = 0; j < TEXTURE_BLOCKS_PER_PAGE; j++ )
+		for (int j = 0; j < TEXTURE_BLOCKS_PER_PAGE; j++)
 		{
-			if ( g_pTexturePages[i][j] )
+			if (g_pTexturePages[i][j])
 			{
-				Texture_Unload( g_pTexturePages[i][j] );
+				Texture_Unload(g_pTexturePages[i][j]);
 				g_pTexturePages[i][j] = NULL;
 			}
 		}
@@ -414,12 +469,17 @@ int Texture_AllocPages( int count )
 	return first;
 }
 
-uint64_t *Texture_BuildUpload( uint64_t *packet, int address, int bufferWidth, int format,
-	int width, int height, const unsigned char *pixels )
+/*
+===================
+Texture_BuildUpload
+===================
+*/
+uint64_t* Texture_BuildUpload( uint64_t* packet, int address, int bufferWidth, int format,
+	int width, int height, const unsigned char* pixels )
 {
 	int quadwords;
 
-	if ( format )
+	if (format)
 		quadwords = width * height / 16;
 	else
 		quadwords = width * height / 4;
@@ -441,144 +501,193 @@ uint64_t *Texture_BuildUpload( uint64_t *packet, int address, int bufferWidth, i
 	return packet + 16;
 }
 
-void Texture_Unload( ps2texture_t *texture )
+/*
+==============
+Texture_Unload
+==============
+*/
+void Texture_Unload( ps2texture_t* texture )
 {
-	if ( texture->name == INTENSITY_TEXTURE )
+	if (texture->name == INTENSITY_TEXTURE)
 	{
 		g_iIntensityClut = 0;
 		return;
 	}
 
 	texture->vram = texture->clut = 0;
-	memset( texture->rgbVRAM, 0, sizeof(texture->rgbVRAM) );
-	memset( texture->mipVRAM, 0, sizeof(texture->mipVRAM) );
+	memset(texture->rgbVRAM, 0, sizeof(texture->rgbVRAM));
+	memset(texture->mipVRAM, 0, sizeof(texture->mipVRAM));
 
-	for ( int i = 0; i < g_nTexturePages; i++ )
+	for (int i = 0; i < g_nTexturePages; i++)
 	{
-		for ( int j = 0; j < TEXTURE_BLOCKS_PER_PAGE; j++ )
+		for (int j = 0; j < TEXTURE_BLOCKS_PER_PAGE; j++)
 		{
-			if ( g_pTexturePages[i][j] == texture )
+			if (g_pTexturePages[i][j] == texture)
 				g_pTexturePages[i][j] = NULL;
 		}
 	}
 }
 
-void Texture_Size( ps2texture_t *texture, int width, int height )
+/*
+============
+Texture_Size
+============
+*/
+void Texture_Size( ps2texture_t* texture, int width, int height )
 {
 	texture->width = width;
 	texture->height = height;
-	texture->logWidth = Texture_Log2( width );
-	texture->logHeight = Texture_Log2( height );
+	texture->logWidth = Texture_Log2(width);
+	texture->logHeight = Texture_Log2(height);
 	texture->mipmaps = 0;
 	texture->bufferWidth = width >> 6;
-
-	if ( !texture->bufferWidth )
+	if (!texture->bufferWidth)
 		texture->bufferWidth = 1;
 
-	Texture_Unload( texture );
+	Texture_Unload(texture);
 }
 
-void Texture_SetIndexed( ps2texture_t *texture, unsigned char *pixels )
+/*
+==================
+Texture_SetIndexed
+==================
+*/
+void Texture_SetIndexed( ps2texture_t* texture, unsigned char* pixels )
 {
 	texture->inuse = 1;
 	texture->format = TEXTURE_PSMT8;
 	texture->size = texture->width * texture->height;
 
-	if ( !((uintptr_t)pixels & 15) )
+	if (!((uintptr_t)pixels & 15))
 		texture->pixels = pixels;
 
-	if ( texture->bufferWidth & 1 )
+	if (texture->bufferWidth & 1)
 		texture->bufferWidth++;
 }
 
-void Texture_SetRGBA( ps2texture_t *texture, unsigned char *pixels )
+/*
+===============
+Texture_SetRGBA
+===============
+*/
+void Texture_SetRGBA( ps2texture_t* texture, unsigned char* pixels )
 {
 	texture->inuse = 1;
 	texture->format = TEXTURE_PSMCT32;
 	texture->size = texture->width * texture->height * 4;
 
-	if ( !((uintptr_t)pixels & 15) )
+	if (!((uintptr_t)pixels & 15))
 		texture->pixels = pixels;
 
-	if ( texture->separateRGB )
+	if (texture->separateRGB)
 	{
 		texture->format = TEXTURE_PSMT8;
 		texture->size = texture->width * texture->height;
-		Texture_ConvertRGB( texture );
+		Texture_ConvertRGB(texture);
 	}
 }
 
-void Texture_SetPS2RGBA( ps2texture_t *texture, unsigned char *pixels )
+/*
+==================
+Texture_SetPS2RGBA
+==================
+*/
+void Texture_SetPS2RGBA( ps2texture_t* texture, unsigned char* pixels )
 {
-	Texture_SetRGBA( texture, pixels );
+	Texture_SetRGBA(texture, pixels);
 }
 
-void Texture_SetMipmap( ps2texture_t *texture, int level, int width, int height, unsigned char *pixels )
+/*
+=================
+Texture_SetMipmap
+=================
+*/
+void Texture_SetMipmap( ps2texture_t* texture, int level, int width, int height, unsigned char* pixels )
 {
 	texture->mipWidth[level] = width;
 	texture->mipHeight[level] = height;
 	texture->mipBufferWidth[level] = width >> 6;
 
-	if ( !texture->mipBufferWidth[level] )
+	if (!texture->mipBufferWidth[level])
 		texture->mipBufferWidth[level] = 1;
 
-	if ( texture->mipBufferWidth[level] & 1 )
+	if (texture->mipBufferWidth[level] & 1)
 		texture->mipBufferWidth[level]++;
 
-	if ( texture->mipmaps < level + 1 )
+	if (texture->mipmaps < level + 1)
 		texture->mipmaps = level + 1;
 
-	if ( !((uintptr_t)pixels & 15) )
+	if (!((uintptr_t)pixels & 15))
 		texture->mipPixels[level] = pixels;
 }
 
-void Texture_UpdateImage( ps2texture_t *texture, unsigned char *pixels )
+/*
+===================
+Texture_UpdateImage
+===================
+*/
+void Texture_UpdateImage( ps2texture_t* texture, unsigned char* pixels )
 {
 	texture->pixels = pixels;
 
-	if ( texture->separateRGB )
-		Texture_ConvertRGB( texture );
+	if (texture->separateRGB)
+		Texture_ConvertRGB(texture);
 }
 
-void Texture_SetPalette( ps2texture_t *texture, unsigned char *palette )
+/*
+==================
+Texture_SetPalette
+==================
+*/
+void Texture_SetPalette( ps2texture_t* texture, unsigned char* palette )
 {
-	if ( !((uintptr_t)palette & 15) )
+	if (!((uintptr_t)palette & 15))
 		texture->palette = palette;
 }
 
-void Texture_ConvertRGB( ps2texture_t *texture )
+/*
+==================
+Texture_ConvertRGB
+==================
+*/
+void Texture_ConvertRGB( ps2texture_t* texture )
 {
-	if ( !texture->rgb[0] )
+	if (!texture->rgb[0])
 	{
-		for ( int i = 0; i < 3; i++ )
-			texture->rgb[i] = (unsigned char *)memalign( 128, texture->size );
+		for (int i = 0; i < 3; i++)
+			texture->rgb[i] = (unsigned char*)memalign(128, texture->size);
 	}
 
-	if ( texture->name == INTENSITY_TEXTURE )
+	if (texture->name == INTENSITY_TEXTURE)
 	{
 		g_iIntensityClut = 0;
 	}
 	else
 	{
 		texture->vram = texture->clut = 0;
-		memset( texture->rgbVRAM, 0, sizeof(texture->rgbVRAM) );
-		memset( texture->mipVRAM, 0, sizeof(texture->mipVRAM) );
+		memset(texture->rgbVRAM, 0, sizeof(texture->rgbVRAM));
+		memset(texture->mipVRAM, 0, sizeof(texture->mipVRAM));
 	}
 
-	Texture_SplitRGB( texture->pixels,
-		(unsigned char *)((uintptr_t)texture->rgb[2] | 0x30000000),
-		(unsigned char *)((uintptr_t)texture->rgb[1] | 0x30000000),
-		(unsigned char *)((uintptr_t)texture->rgb[0] | 0x30000000),
-		texture->width * texture->height );
+	Texture_SplitRGB(texture->pixels,
+		(unsigned char*)((uintptr_t)texture->rgb[2] | 0x30000000),
+		(unsigned char*)((uintptr_t)texture->rgb[1] | 0x30000000),
+		(unsigned char*)((uintptr_t)texture->rgb[0] | 0x30000000),
+		texture->width * texture->height);
 	__sync_synchronize();
 }
 
-void Texture_SplitRGB( const unsigned char *src, unsigned char *red,
-	unsigned char *green, unsigned char *blue, int count )
+/*
+================
+Texture_SplitRGB
+================
+*/
+void Texture_SplitRGB( const unsigned char* src, unsigned char* red,
+	unsigned char* green, unsigned char* blue, int count )
 {
 	do
 	{
-		for ( int i = 0; i < 16; i++ )
+		for (int i = 0; i < 16; i++)
 		{
 			*red++ = src[0];
 			*green++ = src[1];
@@ -589,14 +698,19 @@ void Texture_SplitRGB( const unsigned char *src, unsigned char *red,
 		count -= 16;
 	}
 
-	while ( count > 0 );
+	while (count > 0);
 }
 
-uint64_t *Texture_BuildChannelState( uint64_t *packet, int address, int bufferWidth,
+/*
+========================
+Texture_BuildChannelState
+========================
+*/
+uint64_t* Texture_BuildChannelState( uint64_t* packet, int address, int bufferWidth,
 	int format, int width, int height, int clut, int loadClut, int minFilter, int magFilter,
-	int mipmaps, int lodScale, int lodBias, const int *, const int *, int end )
+	int mipmaps, int lodScale, int lodBias, const int*, const int*, int end )
 {
-	texturestate_t *state = &g_TextureState[g_iGsContext];
+	texturestate_t* state = &g_TextureState[g_iGsContext];
 
 	packet[0] = 0x1000000000000004ULL | end << 15;
 	packet[1] = GS_REG_AD;
@@ -621,20 +735,25 @@ uint64_t *Texture_BuildChannelState( uint64_t *packet, int address, int bufferWi
 	return packet + 10;
 }
 
-uint64_t *Texture_BuildState( uint64_t *packet, int address, int bufferWidth, int format,
+/*
+==================
+Texture_BuildState
+==================
+*/
+uint64_t* Texture_BuildState( uint64_t* packet, int address, int bufferWidth, int format,
 	int width, int height, int clut, int loadClut, int minFilter, int magFilter,
-	int mipmaps, int, int lodBias, const int *mipAddresses, const int *mipWidths, int end )
+	int mipmaps, int, int lodBias, const int* mipAddresses, const int* mipWidths, int end )
 {
-	texturestate_t *state = &g_TextureState[g_iGsContext];
+	texturestate_t* state = &g_TextureState[g_iGsContext];
 
-	if ( state->address == address && state->bufferWidth == bufferWidth && state->format == format &&
+	if (state->address == address && state->bufferWidth == bufferWidth && state->format == format &&
 		state->width == width && state->height == height && state->clut == clut && state->lodBias == lodBias &&
 		state->fogColor == g_iGsFogColor && state->wrapS == g_iGsWrapS && state->wrapT == g_iGsWrapT &&
 		state->blendA == g_iGsBlendA && state->blendB == g_iGsBlendB && state->blendC == g_iGsBlendC &&
 		state->blendD == g_iGsBlendD && state->blendFix == g_iGsBlendFix &&
 		state->frameBase == g_iGsFrameBase && state->frameMask == g_iGsFrameMask &&
 		state->depthMask == g_iGsDepthMask && state->depthFunc == g_iGsDepthFunc &&
-		state->alphaTest == g_iGsAlphaTest && state->alphaFunc == g_iGsAlphaFunc && state->alphaRef == g_iGsAlphaRef )
+		state->alphaTest == g_iGsAlphaTest && state->alphaFunc == g_iGsAlphaFunc && state->alphaRef == g_iGsAlphaRef)
 		return packet + 2;
 
 	g_iGsContext = !g_iGsContext;
@@ -648,11 +767,11 @@ uint64_t *Texture_BuildState( uint64_t *packet, int address, int bufferWidth, in
 		(uint64_t)height << 30 | 1ULL << 34 | (uint64_t)clut << 37 | (uint64_t)loadClut << 61;
 	packet[7] = GS_REG_TEX0_1 + g_iGsContext;
 
-	uint64_t *out = packet + 8;
+	uint64_t* out = packet + 8;
 
-	if ( mipmaps )
+	if (mipmaps)
 	{
-		for ( int i = 0; i < MAX_TEXTURE_MIPMAPS; i += 3 )
+		for (int i = 0; i < MAX_TEXTURE_MIPMAPS; i += 3)
 		{
 			out[0] = mipAddresses[i] | mipWidths[i] << 14 |
 				(uint64_t)mipAddresses[i + 1] << 20 | (uint64_t)mipWidths[i + 1] << 34 |
@@ -704,26 +823,36 @@ uint64_t *Texture_BuildState( uint64_t *packet, int address, int bufferWidth, in
 	return out;
 }
 
-uint64_t *Texture_EmitState( ps2texture_t *texture, uint64_t *packet )
+/*
+=================
+Texture_EmitState
+=================
+*/
+uint64_t* Texture_EmitState( ps2texture_t* texture, uint64_t* packet )
 {
-	if ( texture->separateRGB )
-		return Texture_BuildState( packet, texture->rgbVRAM[0], texture->bufferWidth, texture->format,
+	if (texture->separateRGB)
+		return Texture_BuildState(packet, texture->rgbVRAM[0], texture->bufferWidth, texture->format,
 			texture->logWidth, texture->logHeight, g_iIntensityClut, 4, texture->minFilter,
-			texture->magFilter, 0, 0, 0, NULL, NULL, 1 );
+			texture->magFilter, 0, 0, 0, NULL, NULL, 1);
 
-	if ( texture->format )
-		return Texture_BuildState( packet, texture->vram, texture->bufferWidth, texture->format,
+	if (texture->format)
+		return Texture_BuildState(packet, texture->vram, texture->bufferWidth, texture->format,
 			texture->logWidth, texture->logHeight, texture->clut, 4, texture->minFilter,
 			texture->magFilter, texture->mipmaps, texture->lodScale, texture->lodBias,
-			texture->mipVRAM, texture->mipBufferWidth, 1 );
+			texture->mipVRAM, texture->mipBufferWidth, 1);
 
-	return Texture_BuildState( packet, texture->vram, texture->bufferWidth, 0, texture->logWidth,
-		texture->logHeight, 0, 0, texture->minFilter, texture->magFilter, 0, 0, 0, NULL, NULL, 1 );
+	return Texture_BuildState(packet, texture->vram, texture->bufferWidth, 0, texture->logWidth,
+		texture->logHeight, 0, 0, texture->minFilter, texture->magFilter, 0, 0, 0, NULL, NULL, 1);
 }
 
-uint64_t *Texture_EmitChannel( ps2texture_t *texture, uint64_t *packet, int channel )
+/*
+===================
+Texture_EmitChannel
+===================
+*/
+uint64_t* Texture_EmitChannel( ps2texture_t* texture, uint64_t* packet, int channel )
 {
-	switch ( channel )
+	switch (channel)
 	{
 	case 0:
 		g_iGsFrameMask = 0xff00ffff;
@@ -736,26 +865,36 @@ uint64_t *Texture_EmitChannel( ps2texture_t *texture, uint64_t *packet, int chan
 		break;
 	}
 
-	return Texture_BuildChannelState( packet, texture->rgbVRAM[channel], texture->bufferWidth,
+	return Texture_BuildChannelState(packet, texture->rgbVRAM[channel], texture->bufferWidth,
 		texture->format, texture->logWidth, texture->logHeight, g_iIntensityClut, 4,
-		texture->minFilter, texture->magFilter, 0, 0, 0, NULL, NULL, 0 );
+		texture->minFilter, texture->magFilter, 0, 0, 0, NULL, NULL, 0);
 }
 
-uint64_t *Texture_GetUploadBuffer( void )
+/*
+=======================
+Texture_GetUploadBuffer
+=======================
+*/
+uint64_t* Texture_GetUploadBuffer( void )
 {
-	if ( g_iTextureUploadBuffer == 1 )
+	if (g_iTextureUploadBuffer == 1)
 	{
 		g_iTextureUploadBuffer = 0;
-		return (uint64_t *)0x70001000;
+		return (uint64_t*)0x70001000;
 	}
 
 	g_iTextureUploadBuffer = 1;
-	return (uint64_t *)0x70000000;
+	return (uint64_t*)0x70000000;
 }
 
-void Texture_SubmitUpload( uint64_t *begin, uint64_t *end )
+/*
+====================
+Texture_SubmitUpload
+====================
+*/
+void Texture_SubmitUpload( uint64_t* begin, uint64_t* end )
 {
-	if ( begin < end )
+	if (begin < end)
 	{
 		end[0] = 0x8000000070000000ULL;
 		__sync_synchronize();
@@ -769,135 +908,155 @@ void Texture_SubmitUpload( uint64_t *begin, uint64_t *end )
 	}
 }
 
-void Texture_UploadRGB( ps2texture_t *texture )
+/*
+=================
+Texture_UploadRGB
+=================
+*/
+void Texture_UploadRGB( ps2texture_t* texture )
 {
-	uint64_t *begin = Texture_GetUploadBuffer();
-	uint64_t *end = begin;
+	uint64_t* begin = Texture_GetUploadBuffer();
+	uint64_t* end = begin;
 
 	g_OldTextureVRAM[1] = g_iIntensityClut;
 
-	for ( int i = 0; i < 3; i++ )
+	for (int i = 0; i < 3; i++)
 		g_OldTextureVRAM[i + 2] = texture->rgbVRAM[i];
 
-	for ( int attempt = 0; attempt < 2; attempt++ )
+	for (int attempt = 0; attempt < 2; attempt++)
 	{
-		if ( !g_iIntensityClut )
-			Texture_AllocBlocks( g_pTextures + INTENSITY_TEXTURE, &g_iIntensityClut, 16, 16, 0 );
+		if (!g_iIntensityClut)
+			Texture_AllocBlocks(g_pTextures + INTENSITY_TEXTURE, &g_iIntensityClut, 16, 16, 0);
 
-		for ( int i = 0; i < 3; i++ )
+		for (int i = 0; i < 3; i++)
 		{
-			if ( !texture->rgbVRAM[i] )
-				Texture_AllocBlocks( texture, &texture->rgbVRAM[i], texture->width, texture->height, texture->format );
+			if (!texture->rgbVRAM[i])
+				Texture_AllocBlocks(texture, &texture->rgbVRAM[i], texture->width, texture->height, texture->format);
 		}
 
-		if ( attempt == 0 && (!g_iIntensityClut || !texture->rgbVRAM[0] || !texture->rgbVRAM[1] || !texture->rgbVRAM[2]) )
-			Texture_AllocImagePages( Texture_PowerOfTwo( 3 * texture->width + 32 ),
-				Texture_PowerOfTwo( texture->height + 32 ), texture->format );
+		if (attempt == 0 && (!g_iIntensityClut || !texture->rgbVRAM[0] || !texture->rgbVRAM[1] || !texture->rgbVRAM[2]))
+			Texture_AllocImagePages(Texture_PowerOfTwo(3 * texture->width + 32),
+				Texture_PowerOfTwo(texture->height + 32), texture->format);
 		else
 			break;
 	}
 
-	if ( g_iIntensityClut != g_OldTextureVRAM[1] )
-		end = Texture_BuildUpload( end, g_iIntensityClut, 1, 0, 16, 16, (unsigned char *)g_pIntensityPalette );
+	if (g_iIntensityClut != g_OldTextureVRAM[1])
+		end = Texture_BuildUpload(end, g_iIntensityClut, 1, 0, 16, 16, (unsigned char*)g_pIntensityPalette);
 
-	for ( int i = 0; i < 3; i++ )
+	for (int i = 0; i < 3; i++)
 	{
-		if ( texture->rgbVRAM[i] != g_OldTextureVRAM[i + 2] )
-			end = Texture_BuildUpload( end, texture->rgbVRAM[i], texture->bufferWidth, texture->format,
-				texture->width, texture->height, texture->rgb[i] );
+		if (texture->rgbVRAM[i] != g_OldTextureVRAM[i + 2])
+			end = Texture_BuildUpload(end, texture->rgbVRAM[i], texture->bufferWidth, texture->format,
+				texture->width, texture->height, texture->rgb[i]);
 	}
 
-	Texture_SubmitUpload( begin, end );
+	Texture_SubmitUpload(begin, end);
 }
 
-void Texture_UploadImage( ps2texture_t *texture )
+/*
+===================
+Texture_UploadImage
+===================
+*/
+void Texture_UploadImage( ps2texture_t* texture )
 {
-	if ( !texture->inuse )
+	if (!texture->inuse)
 		return;
 
-	uint64_t *begin = Texture_GetUploadBuffer();
-	uint64_t *end = begin;
+	uint64_t* begin = Texture_GetUploadBuffer();
+	uint64_t* end = begin;
 
-	if ( texture->format )
+	if (texture->format)
 	{
 		g_OldTextureVRAM[0] = texture->vram;
 		g_OldTextureVRAM[1] = texture->clut;
 
-		for ( int i = 0; i < MAX_TEXTURE_MIPMAPS; i++ )
+		for (int i = 0; i < MAX_TEXTURE_MIPMAPS; i++)
 			g_OldTextureVRAM[i + 2] = texture->mipVRAM[i];
 
-		for ( int attempt = 0; attempt < 2; attempt++ )
+		for (int attempt = 0; attempt < 2; attempt++)
 		{
-			if ( !texture->clut )
-				Texture_AllocBlocks( texture, &texture->clut, 16, 16, 0 );
+			if (!texture->clut)
+				Texture_AllocBlocks(texture, &texture->clut, 16, 16, 0);
 
-			if ( !texture->vram )
-				Texture_AllocBlocks( texture, &texture->vram, texture->width, texture->height, texture->format );
+			if (!texture->vram)
+				Texture_AllocBlocks(texture, &texture->vram, texture->width, texture->height, texture->format);
 
 			int i;
 
-			for ( i = 0; i < MAX_TEXTURE_MIPMAPS; i++ )
+			for (i = 0; i < MAX_TEXTURE_MIPMAPS; i++)
 			{
-				if ( texture->mipPixels[i] && !texture->mipVRAM[i] )
-					Texture_AllocBlocks( texture, &texture->mipVRAM[i], texture->mipWidth[i], texture->mipHeight[i], texture->format );
+				if (texture->mipPixels[i] && !texture->mipVRAM[i])
+					Texture_AllocBlocks(texture, &texture->mipVRAM[i], texture->mipWidth[i], texture->mipHeight[i], texture->format);
 			}
 
-			if ( attempt )
+			if (attempt)
 				break;
 
-			if ( texture->clut && texture->vram )
+			if (texture->clut && texture->vram)
 			{
-				for ( i = 0; i < MAX_TEXTURE_MIPMAPS; i++ )
+				for (i = 0; i < MAX_TEXTURE_MIPMAPS; i++)
 				{
-					if ( texture->mipPixels[i] && !texture->mipVRAM[i] )
+					if (texture->mipPixels[i] && !texture->mipVRAM[i])
 						break;
 				}
 
-				if ( i == MAX_TEXTURE_MIPMAPS )
+				if (i == MAX_TEXTURE_MIPMAPS)
 					break;
 			}
 
-			Texture_AllocPages( 2 * ((texture->width + 127) / 128) * ((texture->height + 63) / 64) );
+			Texture_AllocPages(2 * ((texture->width + 127) / 128) * ((texture->height + 63) / 64));
 		}
 
-		if ( texture->clut != g_OldTextureVRAM[1] )
-			end = Texture_BuildUpload( end, texture->clut, 1, 0, 16, 16, texture->palette );
+		if (texture->clut != g_OldTextureVRAM[1])
+			end = Texture_BuildUpload(end, texture->clut, 1, 0, 16, 16, texture->palette);
 
-		if ( texture->vram != g_OldTextureVRAM[0] )
-			end = Texture_BuildUpload( end, texture->vram, texture->bufferWidth, texture->format,
-				texture->width, texture->height, texture->pixels );
+		if (texture->vram != g_OldTextureVRAM[0])
+			end = Texture_BuildUpload(end, texture->vram, texture->bufferWidth, texture->format,
+				texture->width, texture->height, texture->pixels);
 
-		for ( int i = 0; i < MAX_TEXTURE_MIPMAPS; i++ )
+		for (int i = 0; i < MAX_TEXTURE_MIPMAPS; i++)
 		{
-			if ( texture->mipVRAM[i] != g_OldTextureVRAM[i + 2] )
-				end = Texture_BuildUpload( end, texture->mipVRAM[i], texture->mipBufferWidth[i],
-					texture->format, texture->mipWidth[i], texture->mipHeight[i], texture->mipPixels[i] );
+			if (texture->mipVRAM[i] != g_OldTextureVRAM[i + 2])
+				end = Texture_BuildUpload(end, texture->mipVRAM[i], texture->mipBufferWidth[i],
+					texture->format, texture->mipWidth[i], texture->mipHeight[i], texture->mipPixels[i]);
 		}
 	}
-	else if ( !texture->vram )
+	else if (!texture->vram)
 	{
-		Texture_AllocBlocks( texture, &texture->vram, texture->width, texture->height, 0 );
-		end = Texture_BuildUpload( end, texture->vram, texture->bufferWidth, 0,
-			texture->width, texture->height, texture->pixels );
+		Texture_AllocBlocks(texture, &texture->vram, texture->width, texture->height, 0);
+		end = Texture_BuildUpload(end, texture->vram, texture->bufferWidth, 0,
+			texture->width, texture->height, texture->pixels);
 	}
 
-	Texture_SubmitUpload( begin, end );
+	Texture_SubmitUpload(begin, end);
 }
 
+/*
+=====================
+Texture_UploadCurrent
+=====================
+*/
 void Texture_UploadCurrent( void )
 {
-	if ( g_pCurrentTexture->separateRGB )
-		Texture_UploadRGB( g_pCurrentTexture );
+	if (g_pCurrentTexture->separateRGB)
+		Texture_UploadRGB(g_pCurrentTexture);
 	else
-		Texture_UploadImage( g_pCurrentTexture );
+		Texture_UploadImage(g_pCurrentTexture);
 }
 
-uint64_t *Texture_PrepareDraw( uint64_t *packet )
+/*
+===================
+Texture_PrepareDraw
+===================
+*/
+uint64_t* Texture_PrepareDraw( uint64_t* packet )
 {
-	uint64_t *end = Texture_EmitState( g_pCurrentTexture, packet + 2 );
+	uint64_t* end = Texture_EmitState(g_pCurrentTexture, packet + 2);
 	int quadwords = (end - packet) / 2 - 1;
 
-	if ( quadwords < 2 )
+	if (quadwords < 2)
 		return packet;
 
 	packet[0] = 0x8000000010000000ULL | quadwords;
@@ -906,54 +1065,79 @@ uint64_t *Texture_PrepareDraw( uint64_t *packet )
 	return end;
 }
 
+/*
+============
+Texture_Bind
+============
+*/
 void Texture_Bind( unsigned int, unsigned int name )
 {
 	g_pCurrentTexture = g_pTextures + name;
 }
 
-void Texture_ColorTable( unsigned int, unsigned int, int, unsigned int format, unsigned int, unsigned char *palette )
+/*
+==================
+Texture_ColorTable
+==================
+*/
+void Texture_ColorTable( unsigned int, unsigned int, int, unsigned int format, unsigned int, unsigned char* palette )
 {
-	if ( format == GL_PS2_RGBA )
-		Texture_SetPalette( g_pCurrentTexture, palette );
+	if (format == GL_PS2_RGBA)
+		Texture_SetPalette(g_pCurrentTexture, palette);
 }
 
+/*
+===============
+Texture_Image2D
+===============
+*/
 void Texture_Image2D( unsigned int, int level, int, int width, int height, int,
-	unsigned int format, unsigned int, unsigned char *pixels )
+	unsigned int format, unsigned int, unsigned char* pixels )
 {
-	if ( level == 0 )
+	if (level == 0)
 	{
-		Texture_Size( g_pCurrentTexture, width, height );
+		Texture_Size(g_pCurrentTexture, width, height);
 
-		switch ( format )
+		switch (format)
 		{
 		case GL_COLOR_INDEX:
-			Texture_SetIndexed( g_pCurrentTexture, pixels );
+			Texture_SetIndexed(g_pCurrentTexture, pixels);
 			break;
 		case GL_RGBA:
-			Texture_SetRGBA( g_pCurrentTexture, pixels );
+			Texture_SetRGBA(g_pCurrentTexture, pixels);
 			break;
 		case GL_PS2_RGBA:
-			Texture_SetPS2RGBA( g_pCurrentTexture, pixels );
+			Texture_SetPS2RGBA(g_pCurrentTexture, pixels);
 			break;
 		}
 	}
-	else if ( format == GL_COLOR_INDEX )
+	else if (format == GL_COLOR_INDEX)
 	{
-		Texture_SetMipmap( g_pCurrentTexture, level - 1, width, height, pixels );
+		Texture_SetMipmap(g_pCurrentTexture, level - 1, width, height, pixels);
 	}
 }
 
-void Texture_SubImage2D( unsigned int, int, int, int, int, int, unsigned int, unsigned int, unsigned char *pixels )
+/*
+==================
+Texture_SubImage2D
+==================
+*/
+void Texture_SubImage2D( unsigned int, int, int, int, int, int, unsigned int, unsigned int, unsigned char* pixels )
 {
-	Texture_UpdateImage( g_pCurrentTexture, pixels );
+	Texture_UpdateImage(g_pCurrentTexture, pixels);
 }
 
+/*
+==================
+Texture_Parameterf
+==================
+*/
 void Texture_Parameterf( unsigned int, unsigned int parameter, float value )
 {
-	switch ( parameter )
+	switch (parameter)
 	{
 	case GL_TEXTURE_MIN_FILTER:
-		switch ( (int)value )
+		switch ((int)value)
 		{
 		case GL_NEAREST:
 			g_pCurrentTexture->minFilter = 0;
@@ -977,23 +1161,23 @@ void Texture_Parameterf( unsigned int, unsigned int parameter, float value )
 
 		break;
 	case GL_TEXTURE_MAG_FILTER:
-		if ( (int)value == GL_NEAREST )
+		if ((int)value == GL_NEAREST)
 			g_pCurrentTexture->magFilter = 0;
-		else if ( (int)value == GL_LINEAR )
+		else if ((int)value == GL_LINEAR)
 			g_pCurrentTexture->magFilter = 1;
 
 		break;
 	case GL_TEXTURE_WRAP_S:
-		if ( value == GL_REPEAT )
+		if (value == GL_REPEAT)
 			g_iGsWrapS = 0;
-		else if ( value == GL_CLAMP )
+		else if (value == GL_CLAMP)
 			g_iGsWrapS = 1;
 
 		break;
 	case GL_TEXTURE_WRAP_T:
-		if ( value == GL_REPEAT )
+		if (value == GL_REPEAT)
 			g_iGsWrapT = 0;
-		else if ( value == GL_CLAMP )
+		else if (value == GL_CLAMP)
 			g_iGsWrapT = 1;
 
 		break;
@@ -1003,9 +1187,14 @@ void Texture_Parameterf( unsigned int, unsigned int parameter, float value )
 	}
 }
 
+/*
+============
+Texture_Envf
+============
+*/
 void Texture_Envf( unsigned int, unsigned int, float value )
 {
-	switch ( (int)value )
+	switch ((int)value)
 	{
 	case GL_MODULATE:
 		g_iTextureEnv = 0;

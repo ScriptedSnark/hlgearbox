@@ -42,8 +42,8 @@ extern short g_HL1SymbolIndices[HL1_SYMBOL_FIELD_COUNT];
 
 void HL1_InitDictionaries( void );
 void HL1_ReloadDictionaries( void );
-int HL1_CompressFile( const hl1read_t &save, const hl1read_t &dictionary, const char* name );
-int HL1_DecompressFile( const char* name, const hl1read_t &dictionary, const char* dest );
+int HL1_CompressFile( const hl1read_t& save, const hl1read_t& dictionary, const char* name );
+int HL1_DecompressFile( const char* name, const hl1read_t& dictionary, const char* dest );
 void HL1_ResetSymbolIndices( void );
 void HL1_FindSymbolIndex( short index, const char* symbol );
 int HL1_CompressSymbols( MemFile* file, int count, const char* const* symbols,
@@ -59,9 +59,9 @@ int HL1_DecompressEntities( MemFile* delta, MemFile* file, int count, int dictio
 int HL1_CompressConnections( MemFile* file, int bytes, const void* data );
 int HL1_DecompressConnections( MemFile* delta, MemFile* file );
 
-int HL1_CompressSaveHeader( MemFile* file, const hl1readheader_t &header, const hl1readheader_t &dictionary );
+int HL1_CompressSaveHeader( MemFile* file, const hl1readheader_t& header, const hl1readheader_t& dictionary );
 int HL1_DecompressSaveHeader( MemFile* delta, MemFile* file, unsigned short headerToken,
-	const hl1readheader_t &dictionary );
+	const hl1readheader_t& dictionary );
 int HL1_CompressLightStyles( MemFile* file, int count, const hl1readlight_t* lights,
 	int dictionaryCount, const hl1readlight_t* dictionary );
 int HL1_DecompressLightStyles( MemFile* delta, MemFile* file, unsigned short lightToken,

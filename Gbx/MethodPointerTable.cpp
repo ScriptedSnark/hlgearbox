@@ -8,20 +8,21 @@
 struct MethodPointerEntry
 {
 	unsigned int hash;
-	const char *name;
+	const char* name;
+
 	union
 	{
 		uint64_t method;
 		ENTITYINIT factory;
 	};
 
-	MethodPointerEntry *next;
+	MethodPointerEntry* next;
 };
 
 struct MethodPointerBucket
 {
 	int count;
-	MethodPointerEntry *first;
+	MethodPointerEntry* first;
 };
 
 class CMethodPointerTable
@@ -29,17 +30,17 @@ class CMethodPointerTable
 public:
 	CMethodPointerTable( void );
 	virtual ~CMethodPointerTable( void ) {}
-	virtual MethodPointerEntry *NewEntry( void ) { return new MethodPointerEntry; }
+	virtual MethodPointerEntry* NewEntry( void ) { return new MethodPointerEntry; }
 	virtual unsigned int BucketIndex( unsigned int hash ) { return hash % m_iBucketCount; }
 
-	MethodPointerEntry *Register( const char *name );
-	const char *NameForMethod( uint64_t method );
-	MethodPointerEntry *EntryFromName( const char *name );
+	MethodPointerEntry* Register( const char* name );
+	const char* NameForMethod( uint64_t method );
+	MethodPointerEntry* EntryFromName( const char* name );
 
 private:
-	unsigned int Hash( const char *name );
+	unsigned int Hash( const char* name );
 	float LoadFactor( void );
-	MethodPointerEntry *Find( MethodPointerBucket &bucket, const char *name );
+	MethodPointerEntry* Find( MethodPointerBucket& bucket, const char* name );
 	MethodPointerBucket m_Buckets[METHOD_BUCKETS];
 	int m_iBucketCount;
 	int m_iCount;
@@ -49,10 +50,10 @@ class CMethodPointerRegistry : public CMethodPointerTable
 {
 public:
 	CMethodPointerRegistry( void ) : m_pEntries(NULL), m_iNextEntry(0), m_iEntryCapacity(0) {}
-	MethodPointerEntry *NewEntry( void );
+	MethodPointerEntry* NewEntry( void );
 
 private:
-	MethodPointerEntry *m_pEntries;
+	MethodPointerEntry* m_pEntries;
 	int m_iNextEntry;
 	int m_iEntryCapacity;
 };
@@ -61,7 +62,7 @@ class CEntityFactoryTable : public CMethodPointerTable
 {
 public:
 	CEntityFactoryTable( void ) { m_iNextEntry = 0; }
-	MethodPointerEntry *NewEntry( void ) { return &m_Entries[m_iNextEntry++]; }
+	MethodPointerEntry* NewEntry( void ) { return &m_Entries[m_iNextEntry++]; }
 
 private:
 	MethodPointerEntry m_Entries[ENTITY_FACTORY_ENTRIES];
@@ -72,15 +73,25 @@ CMethodPointerRegistry gMethodPointerTable;
 
 CEntityFactoryTable gEntityFactoryTable __attribute__((init_priority(101)));
 
-CMethodPointerTable :: CMethodPointerTable( void )
+/*
+========================
+CMethodPointerTable::CMethodPointerTable
+========================
+*/
+CMethodPointerTable::CMethodPointerTable( void )
 {
 	m_iBucketCount = METHOD_BUCKETS;
 	m_iCount = 0;
 }
 
-MethodPointerEntry *CMethodPointerRegistry :: NewEntry( void )
+/*
+========================
+CMethodPointerRegistry::NewEntry
+========================
+*/
+MethodPointerEntry* CMethodPointerRegistry::NewEntry( void )
 {
-	if ( m_iNextEntry == m_iEntryCapacity )
+	if (m_iNextEntry == m_iEntryCapacity)
 	{
 		m_pEntries = new MethodPointerEntry[METHOD_ENTRIES_PER_BLOCK];
 		m_iEntryCapacity = METHOD_ENTRIES_PER_BLOCK;
@@ -90,38 +101,59 @@ MethodPointerEntry *CMethodPointerRegistry :: NewEntry( void )
 	return &m_pEntries[m_iNextEntry++];
 }
 
-unsigned int CMethodPointerTable :: Hash( const char *name )
+/*
+========================
+CMethodPointerTable::Hash
+========================
+*/
+unsigned int CMethodPointerTable::Hash( const char* name )
 {
 	unsigned int hash = 0;
 
-	while ( *name )
+	while (*name)
 		hash += (unsigned char)*name++;
 
 	return hash;
 }
 
-float CMethodPointerTable :: LoadFactor( void )
+/*
+========================
+CMethodPointerTable::LoadFactor
+========================
+*/
+float CMethodPointerTable::LoadFactor( void )
 {
 	return (float)m_iCount / m_iBucketCount;
 }
 
-MethodPointerEntry *CMethodPointerTable :: Find( MethodPointerBucket &bucket, const char *name )
+/*
+========================
+CMethodPointerTable::Find
+========================
+*/
+MethodPointerEntry* CMethodPointerTable::Find( MethodPointerBucket& bucket, const char* name )
 {
-	MethodPointerEntry *entry = bucket.first;
+	MethodPointerEntry* entry = bucket.first;
 
-	for ( ; entry && strcasecmp( entry->name, name ); entry = entry->next )
+	for (; entry && strcasecmp(entry->name, name); entry = entry->next)
 		;
 
 	return entry;
 }
 
-MethodPointerEntry *CMethodPointerTable :: Register( const char *name )
+/*
+========================
+CMethodPointerTable::Register
+========================
+*/
+MethodPointerEntry* CMethodPointerTable::Register( const char* name )
 {
-	unsigned int hash = Hash( name );
-	MethodPointerBucket &bucket = m_Buckets[BucketIndex( hash )];
-	MethodPointerEntry *entry = Find( bucket, name );
+	unsigned int hash = Hash(name);
 
-	if ( entry )
+	MethodPointerBucket &bucket = m_Buckets[BucketIndex(hash)];
+	MethodPointerEntry* entry = Find(bucket, name);
+
+	if (entry)
 		return entry;
 
 	entry = NewEntry();
@@ -134,13 +166,18 @@ MethodPointerEntry *CMethodPointerTable :: Register( const char *name )
 	return entry;
 }
 
-const char *CMethodPointerTable :: NameForMethod( uint64_t method )
+/*
+========================
+CMethodPointerTable::NameForMethod
+========================
+*/
+const char* CMethodPointerTable::NameForMethod( uint64_t method )
 {
-	for ( int i = 0; i < m_iBucketCount; i++ )
+	for (int i = 0; i < m_iBucketCount; i++)
 	{
-		for ( MethodPointerEntry *entry = m_Buckets[i].first; entry; entry = entry->next )
+		for (MethodPointerEntry* entry = m_Buckets[i].first; entry; entry = entry->next)
 		{
-			if ( entry->method == method )
+			if (entry->method == method)
 				return entry->name;
 		}
 	}
@@ -148,36 +185,66 @@ const char *CMethodPointerTable :: NameForMethod( uint64_t method )
 	return NULL;
 }
 
-MethodPointerEntry *CMethodPointerTable :: EntryFromName( const char *name )
+/*
+========================
+CMethodPointerTable::EntryFromName
+========================
+*/
+MethodPointerEntry* CMethodPointerTable::EntryFromName( const char* name )
 {
-	return Find( m_Buckets[BucketIndex( Hash( name ) )], name );
+	return Find(m_Buckets[BucketIndex(Hash(name))], name);
 }
 
-void RegisterMethodPointer( const char *name, uint64_t method )
+/*
+=====================
+RegisterMethodPointer
+=====================
+*/
+void RegisterMethodPointer( const char* name, uint64_t method )
 {
-	gMethodPointerTable.Register( name )->method = method;
+	gMethodPointerTable.Register(name)->method = method;
 }
 
-const char *NameForMethodPointer( uint64_t method )
+/*
+====================
+NameForMethodPointer
+====================
+*/
+const char* NameForMethodPointer( uint64_t method )
 {
-	return gMethodPointerTable.NameForMethod( method );
+	return gMethodPointerTable.NameForMethod(method);
 }
 
-uint64_t MethodPointerFromName( const char *name )
+/*
+=====================
+MethodPointerFromName
+=====================
+*/
+uint64_t MethodPointerFromName( const char* name )
 {
-	MethodPointerEntry *entry = gMethodPointerTable.EntryFromName( name );
+	MethodPointerEntry* entry = gMethodPointerTable.EntryFromName(name);
 
 	return entry ? entry->method : 0;
 }
 
-CEntityFactoryLink :: CEntityFactoryLink( const char *name, ENTITYINIT factory )
+/*
+========================
+CEntityFactoryLink::CEntityFactoryLink
+========================
+*/
+CEntityFactoryLink::CEntityFactoryLink( const char* name, ENTITYINIT factory )
 {
-	gEntityFactoryTable.Register( name )->factory = factory;
+	gEntityFactoryTable.Register(name)->factory = factory;
 }
 
-ENTITYINIT GetEntityInit( const char *name )
+/*
+=============
+GetEntityInit
+=============
+*/
+ENTITYINIT GetEntityInit( const char* name )
 {
-	MethodPointerEntry *entry = gEntityFactoryTable.EntryFromName( name );
+	MethodPointerEntry* entry = gEntityFactoryTable.EntryFromName(name);
 
 	return entry ? entry->factory : NULL;
 }

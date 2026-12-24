@@ -16,7 +16,7 @@ int SystemSave_CheckLoadSlot( int iSlot );
 int SystemSave_CheckWriteSlot( int iSlot );
 int SystemSave_LoadSettings( int iSlot );
 int SystemSave_LoadSlot( int iSlot );
-int SystemSave_WriteSnapshot( const char *pszName );
+int SystemSave_WriteSnapshot( const char* pszName );
 int SystemSave_CreateSlot( int iSlot );
 int SystemSave_UpdateSlot( int iSlot );
 int SystemSave_FormatSlot( int iSlot );

@@ -84,6 +84,7 @@ typedef struct
 	int nextReport;
 	int reportCount;
 	pad_input_t reports[PAD_REPORT_HISTORY];
+
 	unsigned char buffer[PAD_BUFFER_SIZE] __attribute__((aligned(64)));
 } pad_port_t;
 
@@ -105,7 +106,7 @@ typedef struct
 {
 	int setup;
 	int handle;
-	pad_key_t *keys;
+	pad_key_t* keys;
 	unsigned int numKeys;
 	unsigned char keysInitialized;
 	float lookX, lookY;
@@ -161,31 +162,41 @@ char padActuatorAlign[PAD_ACTUATOR_BYTES] = { 0, 1, -1, -1, -1, -1 };
 char padActuatorStop[PAD_ACTUATOR_BYTES];
 char padActuatorValues[PAD_ACTUATOR_BYTES];
 
+/*
+================
+Pad_SetActuators
+================
+*/
 void Pad_SetActuators( int handle, int small, int large )
 {
-	pad_port_t *pad;
+	pad_port_t* pad;
 
-	if ( handle < 0 || handle >= PAD_PORTS )
+	if (handle < 0 || handle >= PAD_PORTS)
 		return;
 
 	pad = &ps2Pads[handle];
 
-	if ( large >= 255 )
+	if (large >= 255)
 		large = 254;
 
 	small = small > 0;
 
-	if ( pad->actuators && (pad->small != small || pad->large != large) )
+	if (pad->actuators && (pad->small != small || pad->large != large))
 	{
 		padActuatorValues[0] = small;
 		padActuatorValues[1] = large;
 		pad->small = small;
 		pad->large = large;
-		padSetActDirect( pad->port, pad->slot, padActuatorValues );
+		padSetActDirect(pad->port, pad->slot, padActuatorValues);
 	}
 }
 
-int Pad_AlignActuators( pad_port_t *pad )
+/*
+==================
+Pad_AlignActuators
+==================
+*/
+int Pad_AlignActuators( pad_port_t* pad )
 {
 	int port = pad->port;
 	int slot = pad->slot;
@@ -194,65 +205,69 @@ int Pad_AlignActuators( pad_port_t *pad )
 
 	pad->actuators = 0;
 
-	if ( padInfoAct( port, slot, -1, 0 ) != 2 )
+	if (padInfoAct(port, slot, -1, 0) != 2)
 		return 0;
 
 	pad->small = 0;
 	pad->large = 0;
 
-	for ( motor = 0; motor < 2; motor++ )
+	for (motor = 0; motor < 2; motor++)
 	{
-		function = padInfoAct( port, slot, motor, PAD_ACTFUNC - 1 );
-		subfunction = padInfoAct( port, slot, motor, PAD_ACTSUB - 1 );
-		size = padInfoAct( port, slot, motor, PAD_ACTSIZE - 1 );
+		function = padInfoAct(port, slot, motor, PAD_ACTFUNC - 1);
+		subfunction = padInfoAct(port, slot, motor, PAD_ACTSUB - 1);
+		size = padInfoAct(port, slot, motor, PAD_ACTSIZE - 1);
 
-		if ( function != padActuatorInfo[motor].function ||
+		if (function != padActuatorInfo[motor].function ||
 			subfunction != padActuatorInfo[motor].subfunction ||
-			size != padActuatorInfo[motor].size )
+			size != padActuatorInfo[motor].size)
 			return 0;
 	}
 
 	pad->actuators = 1;
 
-	if ( padSetActAlign( port, slot, padActuatorAlign ) != 1 )
+	if (padSetActAlign(port, slot, padActuatorAlign) != 1)
 		return 0;
 
 	do
 	{
-		state = padGetState( port, slot );
-
-		if ( state == PAD_STATE_STABLE )
-			return padSetActDirect( port, slot, padActuatorStop ) == 1;
+		state = padGetState(port, slot);
+		if (state == PAD_STATE_STABLE)
+			return padSetActDirect(port, slot, padActuatorStop) == 1;
 	}
 
-	while ( state != PAD_STATE_DISCONN && state != PAD_STATE_ERROR );
+	while (state != PAD_STATE_DISCONN && state != PAD_STATE_ERROR);
 	return 0;
 }
 
-int Pad_UpdatePort( pad_port_t *pad )
+/*
+==============
+Pad_UpdatePort
+==============
+*/
+int Pad_UpdatePort( pad_port_t* pad )
 {
-	int state = padGetState( pad->port, pad->slot );
+	int state = padGetState(pad->port, pad->slot);
 	int count, mode;
 
-	if ( pad->setup == PAD_SETUP_ALIGN )
+	if (pad->setup == PAD_SETUP_ALIGN)
 	{
-		if ( state == PAD_STATE_STABLE )
-			pad->setup = Pad_AlignActuators( pad ) ? PAD_SETUP_READY : PAD_SETUP_DETECT;
-		else if ( state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR )
+		if (state == PAD_STATE_STABLE)
+			pad->setup = Pad_AlignActuators(pad) ? PAD_SETUP_READY : PAD_SETUP_DETECT;
+		else if (state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR)
 			pad->setup = PAD_SETUP_DETECT;
 	}
-	else if ( pad->setup == PAD_SETUP_DETECT && state == PAD_STATE_STABLE )
+	else if (pad->setup == PAD_SETUP_DETECT && state == PAD_STATE_STABLE)
 	{
-		count = padInfoMode( pad->port, pad->slot, PAD_MODETABLE, -1 );
+		count = padInfoMode(pad->port, pad->slot, PAD_MODETABLE, -1);
 
-		for ( mode = 0; mode < count; mode++ )
+		for (mode = 0; mode < count; mode++)
 		{
-			if ( padInfoMode( pad->port, pad->slot, PAD_MODETABLE, mode ) == PAD_ANALOG_ID )
+			if (padInfoMode(pad->port, pad->slot, PAD_MODETABLE, mode) == PAD_ANALOG_ID)
 			{
-				while ( padGetState( pad->port, pad->slot ) != PAD_STATE_STABLE )
+				while (padGetState(pad->port, pad->slot) != PAD_STATE_STABLE)
 					;
 
-				padSetMainMode( pad->port, pad->slot, mode, PAD_MMODE_LOCK );
+				padSetMainMode(pad->port, pad->slot, mode, PAD_MMODE_LOCK);
 				pad->setup = PAD_SETUP_ALIGN;
 				break;
 			}
@@ -262,60 +277,64 @@ int Pad_UpdatePort( pad_port_t *pad )
 	return pad->setup;
 }
 
+/*
+============
+Pad_Open
+============
+*/
 void Pad_Open( int port, int slot )
 {
-	pad_port_t *pad;
-	pad_slot_t *current;
+	pad_port_t* pad;
+	pad_slot_t* current;
 	int i, handle;
 
-	if ( port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS )
+	if (port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS)
 		return;
 
 	current = &padSlots[port][slot];
 
-	if ( current->handle != -1 )
+	if (current->handle != -1)
 		return;
 
-	for ( handle = 0; handle < PAD_PORTS; handle++ )
+	for (handle = 0; handle < PAD_PORTS; handle++)
 	{
 		pad = &ps2Pads[handle];
 
-		if ( !pad->open || (pad->port == port && pad->slot == slot) )
+		if (!pad->open || (pad->port == port && pad->slot == slot))
 			break;
 	}
 
-	if ( handle == PAD_PORTS )
+	if (handle == PAD_PORTS)
 		return;
 
-	if ( !pad->open )
+	if (!pad->open)
 	{
 		pad->open = 1;
 		pad->port = port;
 		pad->slot = slot;
 		pad->nextReport = 0;
 		pad->reportCount = 0;
-		memset( &pad->input, 0, sizeof(pad->input) );
-		padPortOpen( port, slot, pad->buffer );
+		memset(&pad->input, 0, sizeof(pad->input));
+		padPortOpen(port, slot, pad->buffer);
 		pad->setup = PAD_SETUP_DETECT;
 	}
 
 	current->handle = handle;
-	current->setup = Pad_UpdatePort( pad );
+	current->setup = Pad_UpdatePort(pad);
 
-	if ( !current->keysInitialized )
+	if (!current->keysInitialized)
 	{
 		current->numKeys = PAD_KEY_ENTRIES;
-		current->keys = malloc( current->numKeys * sizeof(*current->keys) );
-
-		if ( !current->keys )
-			Sys_Error( "Pad_Open: couldn't allocate input states" );
+		current->keys = malloc(current->numKeys * sizeof(*current->keys));
+		if (!current->keys)
+			Sys_Error("Pad_Open: couldn't allocate input states");
 
 		current->keysInitialized = 1;
 	}
 
-	memset( current->keys, 0, current->numKeys * sizeof(*current->keys) );
+	memset(current->keys, 0, current->numKeys * sizeof(*current->keys));
 
-	for ( i = 0; i < PAD_NUM_KEYS; i++ )
+	for (i = 0; i < PAD_NUM_KEYS; i++)
 	{
 		current->keys[i].key = 210 + i;
 		current->keys[PAD_NUM_KEYS + i].key = 310 + i;
@@ -324,81 +343,106 @@ void Pad_Open( int port, int slot )
 	current->lookX = current->lookY = 0;
 }
 
-void Pad_ClosePort( pad_port_t *pad )
+/*
+=============
+Pad_ClosePort
+=============
+*/
+void Pad_ClosePort( pad_port_t* pad )
 {
-	padPortClose( pad->port, pad->slot );
+	padPortClose(pad->port, pad->slot);
 	pad->open = 0;
 	pad->port = -1;
 	pad->slot = -1;
 }
 
+/*
+============
+Pad_Close
+============
+*/
 void Pad_Close( int port, int slot )
 {
-	pad_slot_t *current;
+	pad_slot_t* current;
 
-	if ( port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS )
+	if (port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS)
 		return;
 
 	current = &padSlots[port][slot];
 
-	if ( current->handle != -1 )
-		Pad_ClosePort( &ps2Pads[current->handle] );
+	if (current->handle != -1)
+		Pad_ClosePort(&ps2Pads[current->handle]);
 
 	current->handle = -1;
 }
 
+/*
+============
+Pad_IsOpen
+============
+*/
 int Pad_IsOpen( int port, int slot )
 {
-	if ( port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS )
+	if (port < 0 || port >= PAD_PORTS || slot < 0 || slot >= PAD_SLOTS)
 		return 0;
 
 	return padSlots[port][slot].handle != -1;
 }
 
+/*
+============
+Pad_Shutdown
+============
+*/
 void Pad_Shutdown( void )
 {
 	int port, slot, i;
 
 	padInitialized = 0;
 
-	for ( i = 0; i < PAD_PORTS; i++ )
+	for (i = 0; i < PAD_PORTS; i++)
 	{
-		if ( ps2Pads[i].open )
-			Pad_ClosePort( &ps2Pads[i] );
+		if (ps2Pads[i].open)
+			Pad_ClosePort(&ps2Pads[i]);
 	}
 
 	padEnd();
 
-	for ( port = 0; port < PAD_PORTS; port++ )
+	for (port = 0; port < PAD_PORTS; port++)
 	{
-		for ( slot = 0; slot < PAD_SLOTS; slot++ )
+		for (slot = 0; slot < PAD_SLOTS; slot++)
 		{
-			pad_slot_t *current = &padSlots[port][slot];
+			pad_slot_t* current = &padSlots[port][slot];
 
-			if ( current->keysInitialized )
-				free( current->keys );
+			if (current->keysInitialized)
+				free(current->keys);
 
 			current->keysInitialized = 0;
 		}
 	}
 }
 
+/*
+============
+Pad_Init
+============
+*/
 void Pad_Init( void )
 {
 	int port, slot, i;
 
-	for ( port = 0; port < PAD_PORTS; port++ )
+	for (port = 0; port < PAD_PORTS; port++)
 	{
-		for ( slot = 0; slot < PAD_SLOTS; slot++ )
+		for (slot = 0; slot < PAD_SLOTS; slot++)
 			padSlots[port][slot].handle = -1;
 	}
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 		padActuatorEffects[i].state = ACTUATOR_FREE;
 
-	padInit( 0 );
+	padInit(0);
 
-	for ( i = 0; i < PAD_PORTS; i++ )
+	for (i = 0; i < PAD_PORTS; i++)
 	{
 		ps2Pads[i].open = 0;
 		ps2Pads[i].port = -1;
@@ -407,23 +451,28 @@ void Pad_Init( void )
 	}
 
 	padInitialized = 1;
-	Pad_Open( 0, 0 );
-	Pad_Open( 1, 0 );
+	Pad_Open(0, 0);
+	Pad_Open(1, 0);
 }
 
+/*
+==================
+Pad_QueueActuators
+==================
+*/
 void Pad_QueueActuators( int localClient, unsigned char small, unsigned char large, float duration )
 {
-	actuator_effect_t *effect;
+	actuator_effect_t* effect;
 	int i;
 
-	if ( localClient < 0 || localClient >= PAD_PORTS || vibratePlayer[localClient].value != 1.0f )
+	if (localClient < 0 || localClient >= PAD_PORTS || vibratePlayer[localClient].value != 1.0f)
 		return;
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 	{
 		effect = &padActuatorEffects[i];
 
-		if ( effect->state == ACTUATOR_FREE )
+		if (effect->state == ACTUATOR_FREE)
 		{
 			effect->port = localClient;
 			effect->slot = 0;
@@ -436,45 +485,60 @@ void Pad_QueueActuators( int localClient, unsigned char small, unsigned char lar
 	}
 }
 
-int MsgFunc_SetActuator( int localClient, const char *name, int size, void *buffer )
+/*
+===================
+MsgFunc_SetActuator
+===================
+*/
+int MsgFunc_SetActuator( int localClient, const char* name, int size, void* buffer )
 {
-	unsigned char *data = buffer;
+	unsigned char* data = buffer;
 	unsigned int duration;
 
-	if ( !data || size != 4 )
+	if (!data || size != 4)
 		return 0;
 
 	duration = data[2] | (data[3] << 8);
-	Pad_QueueActuators( localClient, data[0], data[1], duration * 0.001f );
+	Pad_QueueActuators(localClient, data[0], data[1], duration * 0.001f);
 	return 1;
 }
 
+/*
+==================
+Pad_ClearActuators
+==================
+*/
 void Pad_ClearActuators( void )
 {
 	int i;
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 		padActuatorEffects[i].state = ACTUATOR_FREE;
 
-	Pad_SetActuators( padSlots[0][0].handle, 0, 0 );
-	Pad_SetActuators( padSlots[1][0].handle, 0, 0 );
+	Pad_SetActuators(padSlots[0][0].handle, 0, 0);
+	Pad_SetActuators(padSlots[1][0].handle, 0, 0);
 }
 
+/*
+==================
+Pad_PauseActuators
+==================
+*/
 void Pad_PauseActuators( void )
 {
-	actuator_effect_t *effect;
+	actuator_effect_t* effect;
 	float time;
 	int i;
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 	{
 		effect = &padActuatorEffects[i];
 
-		if ( effect->state == ACTUATOR_PLAYING )
+		if (effect->state == ACTUATOR_PLAYING)
 		{
 			time = Sys_FloatTime();
 
-			if ( effect->endtime <= time )
+			if (effect->endtime <= time)
 				effect->state = ACTUATOR_FREE;
 			else
 			{
@@ -482,25 +546,30 @@ void Pad_PauseActuators( void )
 				effect->duration = effect->endtime - time;
 			}
 		}
-		else if ( effect->state == ACTUATOR_PENDING )
+		else if (effect->state == ACTUATOR_PENDING)
 			effect->state = ACTUATOR_PAUSED;
 	}
 
-	Pad_SetActuators( padSlots[0][0].handle, 0, 0 );
-	Pad_SetActuators( padSlots[1][0].handle, 0, 0 );
+	Pad_SetActuators(padSlots[0][0].handle, 0, 0);
+	Pad_SetActuators(padSlots[1][0].handle, 0, 0);
 }
 
+/*
+===================
+Pad_ResumeActuators
+===================
+*/
 void Pad_ResumeActuators( void )
 {
-	actuator_effect_t *effect;
+	actuator_effect_t* effect;
 	float time;
 	int i;
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 	{
 		effect = &padActuatorEffects[i];
 
-		if ( effect->state == ACTUATOR_PAUSED )
+		if (effect->state == ACTUATOR_PAUSED)
 		{
 			time = Sys_FloatTime();
 			effect->state = ACTUATOR_PENDING;
@@ -509,23 +578,28 @@ void Pad_ResumeActuators( void )
 	}
 }
 
+/*
+===================
+Pad_UpdateActuators
+===================
+*/
 void Pad_UpdateActuators( void )
 {
 	int small[PAD_PORTS][PAD_SLOTS] = { { 0 } };
 	int large[PAD_PORTS][PAD_SLOTS] = { { 0 } };
 	float time = Sys_FloatTime();
-	actuator_effect_t *effect;
+	actuator_effect_t* effect;
 	int i;
 
-	for ( i = 0; i < PAD_ACTUATOR_EFFECTS; i++ )
+	for (i = 0; i < PAD_ACTUATOR_EFFECTS; i++)
 	{
 		effect = &padActuatorEffects[i];
 
-		if ( effect->state == ACTUATOR_PLAYING && effect->endtime <= time )
+		if (effect->state == ACTUATOR_PLAYING && effect->endtime <= time)
 			effect->state = ACTUATOR_FREE;
-		else if ( effect->state == ACTUATOR_PLAYING || effect->state == ACTUATOR_PENDING )
+		else if (effect->state == ACTUATOR_PLAYING || effect->state == ACTUATOR_PENDING)
 		{
-			if ( effect->state == ACTUATOR_PENDING )
+			if (effect->state == ACTUATOR_PENDING)
 			{
 				effect->state = ACTUATOR_PLAYING;
 				effect->endtime = time + effect->duration;
@@ -536,32 +610,47 @@ void Pad_UpdateActuators( void )
 		}
 	}
 
-	for ( i = 0; i < PAD_PORTS; i++ )
+	for (i = 0; i < PAD_PORTS; i++)
 	{
-		if ( vibratePlayer[i].value != 1.0f )
+		if (vibratePlayer[i].value != 1.0f)
 		{
 			small[i][0] = 0;
 			large[i][0] = 0;
 		}
 
-		Pad_SetActuators( padSlots[i][0].handle, small[i][0], large[i][0] );
+		Pad_SetActuators(padSlots[i][0].handle, small[i][0], large[i][0]);
 	}
 }
 
+/*
+=============
+Pad_StickAxis
+=============
+*/
 float Pad_StickAxis( unsigned char value )
 {
 	return (value - 127.0f) * 0.0078740157f;
 }
 
+/*
+=================
+Pad_StickDeadZone
+=================
+*/
 float Pad_StickDeadZone( float axis )
 {
-	if ( axis > -0.33f && axis < 0.33f )
+	if (axis > -0.33f && axis < 0.33f)
 		axis = 0;
 
 	return axis;
 }
 
-void Pad_DecodeReport( pad_input_t *input, struct padButtonStatus *buttons )
+/*
+================
+Pad_DecodeReport
+================
+*/
+void Pad_DecodeReport( pad_input_t* input, struct padButtonStatus* buttons )
 {
 	unsigned short pressed = ~buttons->btns;
 
@@ -580,54 +669,64 @@ void Pad_DecodeReport( pad_input_t *input, struct padButtonStatus *buttons )
 	input->down = (pressed & PAD_DOWN) != 0;
 	input->l3 = (pressed & PAD_L3) != 0;
 	input->r3 = (pressed & PAD_R3) != 0;
-	input->leftX = Pad_StickAxis( buttons->ljoy_h );
-	input->leftY = Pad_StickAxis( buttons->ljoy_v );
-	input->rightX = Pad_StickAxis( buttons->rjoy_h );
-	input->rightY = Pad_StickAxis( buttons->rjoy_v );
+	input->leftX = Pad_StickAxis(buttons->ljoy_h);
+	input->leftY = Pad_StickAxis(buttons->ljoy_v);
+	input->rightX = Pad_StickAxis(buttons->rjoy_h);
+	input->rightY = Pad_StickAxis(buttons->rjoy_v);
 	input->start = (pressed & PAD_START) != 0;
 	input->select = (pressed & PAD_SELECT) != 0;
 }
 
-int Pad_InputActive( pad_input_t *input )
+/*
+===============
+Pad_InputActive
+===============
+*/
+int Pad_InputActive( pad_input_t* input )
 {
 	float activity;
 
 	activity = input->triangle + input->circle + input->cross + input->square +
 		input->l1 + input->r1 + input->l2 + input->r2 + input->left + input->right +
 		input->up + input->down + input->l3 + input->r3;
-	if ( input->leftX < -0.33f || input->leftX > 0.33f )
+	if (input->leftX < -0.33f || input->leftX > 0.33f)
 		activity += 1;
 
-	if ( input->leftY < -0.33f || input->leftY > 0.33f )
+	if (input->leftY < -0.33f || input->leftY > 0.33f)
 		activity += 1;
 
-	if ( input->rightX < -0.33f || input->rightX > 0.33f )
+	if (input->rightX < -0.33f || input->rightX > 0.33f)
 		activity += 1;
 
-	if ( input->rightY < -0.33f || input->rightY > 0.33f )
+	if (input->rightY < -0.33f || input->rightY > 0.33f)
 		activity += 1;
 
 	return activity + input->start + input->select != 0;
 }
 
-int Pad_ReadReport( pad_port_t *pad )
+/*
+==============
+Pad_ReadReport
+==============
+*/
+int Pad_ReadReport( pad_port_t* pad )
 {
 	struct padButtonStatus buttons;
 	int setup = PAD_SETUP_DETECT;
 
-	if ( padInfoMode( pad->port, pad->slot, PAD_MODECURID, -1 ) == PAD_ANALOG_ID &&
-		padRead( pad->port, pad->slot, &buttons ) )
+	if (padInfoMode(pad->port, pad->slot, PAD_MODECURID, -1) == PAD_ANALOG_ID &&
+		padRead(pad->port, pad->slot, &buttons))
 	{
 		setup = PAD_SETUP_READY;
 		pad->reports[pad->nextReport] = pad->input;
 		pad->nextReport = (pad->nextReport + 1) % PAD_REPORT_HISTORY;
 
-		if ( pad->reportCount < PAD_REPORT_HISTORY )
+		if (pad->reportCount < PAD_REPORT_HISTORY)
 			pad->reportCount++;
 
-		Pad_DecodeReport( &pad->input, &buttons );
+		Pad_DecodeReport(&pad->input, &buttons);
 
-		if ( Pad_InputActive( &pad->input ) )
+		if (Pad_InputActive(&pad->input))
 			pad->lastInput = Sys_Milliseconds();
 	}
 
@@ -635,18 +734,22 @@ int Pad_ReadReport( pad_port_t *pad )
 	return setup;
 }
 
+/*
+=============
+Pad_LastInput
+=============
+*/
 uint64_t Pad_LastInput( void )
 {
 	uint64_t lastInput = 0;
 	int port, slot, handle;
 
-	for ( port = 0; port < PAD_PORTS; port++ )
+	for (port = 0; port < PAD_PORTS; port++)
 	{
-		for ( slot = 0; slot < PAD_SLOTS; slot++ )
+		for (slot = 0; slot < PAD_SLOTS; slot++)
 		{
 			handle = padSlots[port][slot].handle;
-
-			if ( handle != -1 && lastInput < ps2Pads[handle].lastInput )
+			if (handle != -1 && lastInput < ps2Pads[handle].lastInput)
 				lastInput = ps2Pads[handle].lastInput;
 		}
 	}
@@ -654,18 +757,28 @@ uint64_t Pad_LastInput( void )
 	return lastInput;
 }
 
+/*
+=================
+Pad_ResetIdleTime
+=================
+*/
 void Pad_ResetIdleTime( void )
 {
 	uint64_t now = Sys_Milliseconds();
 	int i;
 
-	for ( i = 0; i < PAD_PORTS; i++ )
+	for (i = 0; i < PAD_PORTS; i++)
 	{
-		if ( ps2Pads[i].open )
+		if (ps2Pads[i].open)
 			ps2Pads[i].lastInput = now;
 	}
 }
 
+/*
+==================
+Pad_HasRecentInput
+==================
+*/
 int Pad_HasRecentInput( uint64_t milliseconds )
 {
 	uint64_t now = Sys_Milliseconds();
@@ -673,22 +786,22 @@ int Pad_HasRecentInput( uint64_t milliseconds )
 	int foundPad = 0;
 	int i;
 
-	for ( i = 0; i < PAD_PORTS; i++ )
+	for (i = 0; i < PAD_PORTS; i++)
 	{
 		uint64_t lastInput;
 		uint64_t difference;
 
-		if ( !ps2Pads[i].open )
+		if (!ps2Pads[i].open)
 			continue;
 
 		lastInput = ps2Pads[i].lastInput;
 
-		if ( now < lastInput )
+		if (now < lastInput)
 			difference = now + 0xffffffffU - lastInput;
 		else
 			difference = now - lastInput;
 
-		if ( !foundPad || difference < elapsed )
+		if (!foundPad || difference < elapsed)
 			elapsed = difference;
 
 		foundPad = 1;
@@ -697,244 +810,271 @@ int Pad_HasRecentInput( uint64_t milliseconds )
 	return elapsed <= milliseconds;
 }
 
-unsigned int Pad_ReadKeys( pad_slot_t *slot, pad_input_t *input, int port )
+/*
+============
+Pad_ReadKeys
+============
+*/
+unsigned int Pad_ReadKeys( pad_slot_t* slot, pad_input_t* input, int port )
 {
 	unsigned int keys = 0;
 	float x, y, radius;
 
-	if ( input->up )
+	if (input->up)
 		keys |= 1U << 0;
 
-	if ( input->down )
+	if (input->down)
 		keys |= 1U << 1;
 
-	if ( input->left )
+	if (input->left)
 		keys |= 1U << 2;
 
-	if ( input->right )
+	if (input->right)
 		keys |= 1U << 3;
 
-	if ( input->triangle )
+	if (input->triangle)
 		keys |= 1U << 4;
 
-	if ( input->cross )
+	if (input->cross)
 		keys |= 1U << 5;
 
-	if ( input->square )
+	if (input->square)
 		keys |= 1U << 6;
 
-	if ( input->circle )
+	if (input->circle)
 		keys |= 1U << 7;
 
-	if ( input->l1 )
+	if (input->l1)
 		keys |= 1U << 8;
 
-	if ( input->l2 )
+	if (input->l2)
 		keys |= 1U << 9;
 
-	if ( input->l3 )
+	if (input->l3)
 		keys |= 1U << 10;
 
-	if ( input->r1 )
+	if (input->r1)
 		keys |= 1U << 11;
 
-	if ( input->r2 )
+	if (input->r2)
 		keys |= 1U << 12;
 
-	if ( input->r3 )
+	if (input->r3)
 		keys |= 1U << 13;
 
-	if ( input->select )
+	if (input->select)
 		keys |= 1U << 14;
 
-	if ( input->start )
+	if (input->start)
 		keys |= 1U << 15;
 
-	if ( cl[0].intermission )
+	if (cl[0].intermission)
 		return keys;
 
-	x = Pad_StickDeadZone( input->leftX );
-	y = Pad_StickDeadZone( input->leftY );
+	x = Pad_StickDeadZone(input->leftX);
+	y = Pad_StickDeadZone(input->leftY);
 	radius = x * x + y * y;
-
-	if ( radius > 0.0f && radius < smallAnalogZone[port].value )
+	if (radius > 0.0f && radius < smallAnalogZone[port].value)
 		keys |= 1U << PAD_LEFTSTICK_SMALL_MOVE;
 
-	if ( in_leftStickXLook[port].state & KB_DOWN )
+	if (in_leftStickXLook[port].state & KB_DOWN)
 		slot->lookX = x;
 
-	if ( in_leftStickYLook[port].state & KB_DOWN )
+	if (in_leftStickYLook[port].state & KB_DOWN)
 		slot->lookY = y;
 
-	if ( in_leftStickForwardMove[port].state & KB_DOWN )
+	if (in_leftStickForwardMove[port].state & KB_DOWN)
 		padForwardMove[port] = fabsf(y) * fabsf(y);
 
-	if ( in_leftStickSideMove[port].state & KB_DOWN )
+	if (in_leftStickSideMove[port].state & KB_DOWN)
 		padSideMove[port] = fabsf(x) * fabsf(x);
 
-	if ( x > 0.0f )
+	if (x > 0.0f)
 		keys |= 1U << PAD_LEFTSTICK_RIGHT;
 
-	if ( x < 0.0f )
+	if (x < 0.0f)
 		keys |= 1U << PAD_LEFTSTICK_LEFT;
 
-	if ( y > 0.0f )
+	if (y > 0.0f)
 		keys |= 1U << PAD_LEFTSTICK_DOWN;
 
-	if ( y < 0.0f )
+	if (y < 0.0f)
 		keys |= 1U << PAD_LEFTSTICK_UP;
 
-	x = Pad_StickDeadZone( input->rightX );
-	y = Pad_StickDeadZone( input->rightY );
+	x = Pad_StickDeadZone(input->rightX);
+	y = Pad_StickDeadZone(input->rightY);
 	radius = x * x + y * y;
-
-	if ( radius > 0.0f && radius < smallAnalogZone[port].value )
+	if (radius > 0.0f && radius < smallAnalogZone[port].value)
 		keys |= 1U << PAD_RIGHTSTICK_SMALL_MOVE;
 
-	if ( in_rightStickXLook[port].state & KB_DOWN )
+	if (in_rightStickXLook[port].state & KB_DOWN)
 		slot->lookX = x;
 
-	if ( in_rightStickYLook[port].state & KB_DOWN )
+	if (in_rightStickYLook[port].state & KB_DOWN)
 		slot->lookY = y;
 
-	if ( in_rightStickForwardMove[port].state & KB_DOWN )
+	if (in_rightStickForwardMove[port].state & KB_DOWN)
 		padForwardMove[port] = fabsf(y) * fabsf(y);
 
-	if ( in_rightStickSideMove[port].state & KB_DOWN )
+	if (in_rightStickSideMove[port].state & KB_DOWN)
 		padSideMove[port] = fabsf(x) * fabsf(x);
 
-	if ( x > 0.0f )
+	if (x > 0.0f)
 		keys |= 1U << PAD_RIGHTSTICK_RIGHT;
 
-	if ( x < 0.0f )
+	if (x < 0.0f)
 		keys |= 1U << PAD_RIGHTSTICK_LEFT;
 
-	if ( y > 0.0f )
+	if (y > 0.0f)
 		keys |= 1U << PAD_RIGHTSTICK_DOWN;
 
-	if ( y < 0.0f )
+	if (y < 0.0f)
 		keys |= 1U << PAD_RIGHTSTICK_UP;
 
 	return keys;
 }
 
-void Pad_UpdateKeys( pad_slot_t *slot, int port, unsigned int keys )
+/*
+==============
+Pad_UpdateKeys
+==============
+*/
+void Pad_UpdateKeys( pad_slot_t* slot, int port, unsigned int keys )
 {
-	pad_key_t *key;
+	pad_key_t* key;
 	unsigned int i;
 
 	key = slot->keys + (port * PAD_NUM_KEYS);
 
-	for ( i = 0; i < PAD_NUM_KEYS; i++, key++ )
+	for (i = 0; i < PAD_NUM_KEYS; i++, key++)
 	{
-		if ( keys & (1U << i) )
+		if (keys & (1U << i))
 		{
-			if ( key->state == PAD_KEY_UP )
+			if (key->state == PAD_KEY_UP)
 				key->state = PAD_KEY_PRESSED;
-			else if ( key->state == PAD_KEY_HELD )
+			else if (key->state == PAD_KEY_HELD)
 				key->state = PAD_KEY_REPEAT;
 		}
 	}
 
-	for ( i = 0; i < slot->numKeys; i++ )
+	for (i = 0; i < slot->numKeys; i++)
 	{
 		key = &slot->keys[i];
 
-		if ( key->state == PAD_KEY_PRESSED || key->state == PAD_KEY_REPEAT )
+		if (key->state == PAD_KEY_PRESSED || key->state == PAD_KEY_REPEAT)
 		{
 			key->state = PAD_KEY_HELD;
-			Key_Event( key->key, 1 );
+			Key_Event(key->key, 1);
 		}
-		else if ( key->state == PAD_KEY_HELD )
+		else if (key->state == PAD_KEY_HELD)
 		{
 			key->state = PAD_KEY_UP;
-			Key_Event( key->key, 0 );
+			Key_Event(key->key, 0);
 		}
 	}
 }
 
+/*
+================
+Pad_Disconnected
+================
+*/
 void Pad_Disconnected( int port, int inputMode )
 {
-	if ( port != 1 || host_numclients < 2 )
+	if (port != 1 || host_numclients < 2)
 		return;
 
-	if ( inputMode == 1 )
+	if (inputMode == 1)
 		padGameNotice[port] = 2;
-	else if ( inputMode > 0 && inputMode < 5 && padFrontendNotice[port] != 3 )
+	else if (inputMode > 0 && inputMode < 5 && padFrontendNotice[port] != 3)
 		padFrontendNotice[port] = 2;
 }
 
+/*
+=============
+Pad_Connected
+=============
+*/
 void Pad_Connected( int port, int inputMode )
 {
-	if ( port != 1 || host_numclients < 2 )
+	if (port != 1 || host_numclients < 2)
 		return;
 
-	if ( inputMode == 1 )
+	if (inputMode == 1)
 		padGameNotice[port] = 1;
-	else if ( inputMode > 0 && inputMode < 5 && padFrontendNotice[port] == 2 )
+	else if (inputMode > 0 && inputMode < 5 && padFrontendNotice[port] == 2)
 		padFrontendNotice[port] = 1;
 }
 
+/*
+============
+Pad_Update
+============
+*/
 void Pad_Update( int inputMode )
 {
-	pad_slot_t *current;
-	pad_port_t *pad;
+	pad_slot_t* current;
+	pad_port_t* pad;
 	unsigned int keys;
 	int port, slot;
 
-	for ( port = 0; port < PAD_PORTS; port++ )
+	for (port = 0; port < PAD_PORTS; port++)
 	{
-		for ( slot = 0; slot < PAD_SLOTS; slot++ )
+		for (slot = 0; slot < PAD_SLOTS; slot++)
 		{
 			current = &padSlots[port][slot];
 
-			if ( current->handle == -1 || !current->keysInitialized )
+			if (current->handle == -1 || !current->keysInitialized)
 				continue;
 
 			pad = &ps2Pads[current->handle];
 
-			if ( current->setup == PAD_SETUP_READY )
+			if (current->setup == PAD_SETUP_READY)
 			{
 				current->lookX = current->lookY = 0;
 				padSideMove[port] = padForwardMove[port] = 1;
-				current->setup = Pad_ReadReport( pad );
+				current->setup = Pad_ReadReport(pad);
 				keys = 0;
 
-				if ( current->setup == PAD_SETUP_READY &&
+				if (current->setup == PAD_SETUP_READY &&
 					!(inputMode == 2 && port == 1) &&
 					!(inputMode == 3 && port == 0) &&
-					!(inputMode == 4 && port == 1 && host_numclients == 1) )
-					keys = Pad_ReadKeys( current, &pad->input, port );
-				Pad_UpdateKeys( current, port, keys );
+					!(inputMode == 4 && port == 1 && host_numclients == 1))
+					keys = Pad_ReadKeys(current, &pad->input, port);
+				Pad_UpdateKeys(current, port, keys);
 
-				if ( current->setup != PAD_SETUP_READY )
-					Pad_Disconnected( port, inputMode );
+				if (current->setup != PAD_SETUP_READY)
+					Pad_Disconnected(port, inputMode);
 			}
 			else
 			{
-				current->setup = Pad_UpdatePort( pad );
-
-				if ( current->setup == PAD_SETUP_READY )
-					Pad_Connected( port, inputMode );
+				current->setup = Pad_UpdatePort(pad);
+				if (current->setup == PAD_SETUP_READY)
+					Pad_Connected(port, inputMode);
 			}
 		}
 	}
 
-	for ( port = 0; port < PAD_PORTS; port++ )
+	for (port = 0; port < PAD_PORTS; port++)
 		padReady[port] = padSlots[port][0].setup == PAD_SETUP_READY;
 
 	Pad_UpdateActuators();
 }
 
+/*
+============
+Pad_Move
+============
+*/
 void Pad_Move( int localClient )
 {
 	float x = 0.0f, y = 0.0f;
 	float speed = host_frametime;
 	float scale;
-	float *angles;
-	pad_slot_t *slot;
+	float* angles;
+	pad_slot_t* slot;
 
-	if ( sv_paused || (unsigned int)localClient >= PAD_PORTS )
+	if (sv_paused || (unsigned int)localClient >= PAD_PORTS)
 		return;
 
 	angles = cl[localClient].viewangles;
@@ -942,26 +1082,26 @@ void Pad_Move( int localClient )
 	x = slot->lookX;
 	y = slot->lookY;
 
-	if ( joyyawthreshold.value < fabsf(x) )
+	if (joyyawthreshold.value < fabsf(x))
 		angles[YAW] += ((x * x) * x) * ((padYawScale[localClient] * speed) * cl_yawspeed.value);
 
-	if ( joypitchthreshold.value < fabsf(y) )
+	if (joypitchthreshold.value < fabsf(y))
 	{
 		scale = ((y * y) * y) * ((padPitchScale[localClient] * speed) * cl_pitchspeed.value);
 
-		if ( m_pitch[localClient].value >= 0.0f )
+		if (m_pitch[localClient].value >= 0.0f)
 			angles[PITCH] += scale;
 		else
 			angles[PITCH] -= scale;
 
-		V_StopPitchDrift( localClient );
+		V_StopPitchDrift(localClient);
 	}
-	else if ( !lookspring.value )
-		V_StopPitchDrift( localClient );
+	else if (!lookspring.value)
+		V_StopPitchDrift(localClient);
 
-	if ( angles[PITCH] > cl_pitchdown.value )
+	if (angles[PITCH] > cl_pitchdown.value)
 		angles[PITCH] = cl_pitchdown.value;
 
-	if ( angles[PITCH] < -cl_pitchup.value )
+	if (angles[PITCH] < -cl_pitchup.value)
 		angles[PITCH] = -cl_pitchup.value;
 }

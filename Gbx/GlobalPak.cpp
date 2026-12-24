@@ -27,8 +27,8 @@ extern "C"
 {
 	void S_InitSentences( void );
 	void TextMessageInit( void );
-	void S_AddGlobalSound( const char *name, void *data );
-	void S_AddGameSound( const char *name, void *data );
+	void S_AddGlobalSound( const char* name, void* data );
+	void S_AddGameSound( const char* name, void* data );
 	void S_ClearGameSounds( void );
 	void S_InitGameSounds( void );
 	void S_InitLevelSounds( void );
@@ -48,25 +48,28 @@ int globalpak_initialized;
 int gamepak_state;
 int systempak_initialized;
 
+/*
+==============
+GlobalPak_Init
+==============
+*/
 int GlobalPak_Init( void )
 {
 	unsigned char header[CD_SECTOR_SIZE] __attribute__((aligned(64)));
 	unsigned int expanded;
 	int length, sector, sectors;
 
-	if ( !CD_FindFile( GLOBAL_PAK_PATH, &length, &sector, &sectors )
-		|| length < 4 || !CD_TryReadSectors( sector, 1, header ) )
+	if (!CD_FindFile(GLOBAL_PAK_PATH, &length, &sector, &sectors)
+		|| length < 4 || !CD_TryReadSectors(sector, 1, header))
 		return 0;
-	expanded = CD_ReadWord( header );
-
-	if ( expanded < 12 || expanded > INT_MAX )
+	expanded = CD_ReadWord(header);
+	if (expanded < 12 || expanded > INT_MAX)
 		return 0;
 
-	HLPak_Init( &globalpak );
+	HLPak_Init(&globalpak);
 	globalpak.mode = HLPAK_FIXED;
-	globalpak.data = (unsigned char *)memalign( 64, expanded );
-
-	if ( !globalpak.data )
+	globalpak.data = (unsigned char*)memalign(64, expanded);
+	if (!globalpak.data)
 		return 0;
 
 	globalpak.length = expanded;
@@ -75,53 +78,65 @@ int GlobalPak_Init( void )
 	return 1;
 }
 
+/*
+==============
+GlobalPak_Load
+==============
+*/
 int GlobalPak_Load( void )
 {
-	return HLPak_Load( &globalpak, GLOBAL_PAK_PATH );
+	return HLPak_Load(&globalpak, GLOBAL_PAK_PATH);
 }
 
+/*
+==================
+GlobalPak_Precache
+==================
+*/
 void GlobalPak_Precache( void )
 {
 	int i;
-	const char *name;
-	const char *path;
-	void *data;
+	const char* name;
+	const char* path;
+	void* data;
 
-	for ( i = 0; i < globalpak.numfiles; i++ )
+	for (i = 0; i < globalpak.numfiles; i++)
 	{
 		name = globalpak.files[i].name;
 		data = globalpak.data + globalpak.files[i].filepos;
 
-		path = strstr( name, "models/" );
+		path = strstr(name, "models/");
+		if (path)
+			Mod_AddGlobalModel(path, data);
 
-		if ( path )
-			Mod_AddGlobalModel( path, data );
+		path = strstr(name, "sprites/");
+		if (path && !strstr(name, ".txt"))
+			Mod_AddGlobalModel(path, data);
 
-		path = strstr( name, "sprites/" );
-
-		if ( path && !strstr( name, ".txt" ) )
-			Mod_AddGlobalModel( path, data );
-
-		path = strstr( name, "sound/" );
-
-		if ( path )
-			S_AddGlobalSound( path + sizeof("sound/") - 1, data );
+		path = strstr(name, "sound/");
+		if (path)
+			S_AddGlobalSound(path + sizeof("sound/") - 1, data);
 	}
 
 	Mod_InitGame();
 	S_InitGameSounds();
 }
 
-int GlobalPak_FindFile( const char *name, void **data, int *length )
+/*
+==================
+GlobalPak_FindFile
+==================
+*/
+int GlobalPak_FindFile( const char* name, void** data, int* length )
 {
 	int i;
 
-	if ( !globalpak.data )
+	if (!globalpak.data)
 		return 0;
 
-	for ( i = 0; i < globalpak.numfiles; i++ )
+	for (i = 0; i < globalpak.numfiles; i++)
 	{
-		if ( HLPak_NameMatches( globalpak.files[i].name, name ) )
+		if (HLPak_NameMatches(globalpak.files[i].name, name))
 		{
 			*data = globalpak.data + globalpak.files[i].filepos;
 			*length = globalpak.files[i].filelen;
@@ -132,62 +147,87 @@ int GlobalPak_FindFile( const char *name, void **data, int *length )
 	return 0;
 }
 
-void *GlobalPak_Borrow( void )
+/*
+================
+GlobalPak_Borrow
+================
+*/
+void* GlobalPak_Borrow( void )
 {
 	globalpak_borrowed = 1;
 	return globalpak.data;
 }
 
+/*
+=================
+GlobalPak_Restore
+=================
+*/
 int GlobalPak_Restore( void )
 {
 	unsigned char header[CD_SECTOR_SIZE] __attribute__((aligned(64)));
 	int length, sector, sectors;
-	void *data;
+	void* data;
 
-	if ( !globalpak.data || !CD_FindFile( "PAKS\\GRESTORE.PAK;1", &length, &sector, &sectors )
-		|| length < 4 || !CD_TryReadSectors( sector, 1, header )
-		|| CD_ReadWord( header ) > (unsigned int)globalpak.length )
+	if (!globalpak.data || !CD_FindFile("PAKS\\GRESTORE.PAK;1", &length, &sector, &sectors)
+		|| length < 4 || !CD_TryReadSectors(sector, 1, header)
+		|| CD_ReadWord(header) > (unsigned int)globalpak.length)
 		return 0;
-	data = StreamZip_LoadSectors( sector, sectors, STREAMZIP_FIXED, length, &length, globalpak.data );
+	data = StreamZip_LoadSectors(sector, sectors, STREAMZIP_FIXED, length, &length, globalpak.data);
 	globalpak_borrowed = 0;
 	return data != NULL;
 }
 
+/*
+============
+GamePak_Init
+============
+*/
 void GamePak_Init( void )
 {
 	gamepak_loaded[0] = 0;
 
-	strcpy( gamepak_directory, "valve" );
+	strcpy(gamepak_directory, "valve");
 
-	HLPak_Init( &gamepak );
-	Hunk_AllocName( 0, "-GAME_PAK-" );
+	HLPak_Init(&gamepak);
+	Hunk_AllocName(0, "-GAME_PAK-");
 	gamepak_hunkmark = Hunk_LowMark();
 	gamepak_state = GAMEPAK_UNLOADED;
 }
 
-int GamePak_SetDirectory( const char *name )
+/*
+====================
+GamePak_SetDirectory
+====================
+*/
+int GamePak_SetDirectory( const char* name )
 {
-	if ( strlen(name) >= sizeof(gamepak_directory) )
+	if (strlen(name) >= sizeof(gamepak_directory))
 		return 0;
 
-	strcpy( gamepak_directory, name );
+	strcpy(gamepak_directory, name);
 	return 1;
 }
 
 void GamePak_Precache( void );
 void GamePak_ClearAssets( void );
 
+/*
+==============
+GamePak_Update
+==============
+*/
 void GamePak_Update( void )
 {
-	if ( !strcasecmp( gamepak_loaded, gamepak_directory ) )
+	if (!strcasecmp(gamepak_loaded, gamepak_directory))
 		return;
 
 	CD_ResumeRPC();
 	R_ClearPlayerModels();
 	COM_ResetGameDirectory();
 
-	if ( strcasecmp( gamepak_directory, "VALVE" ) )
-		COM_SetGameDirectory( gamepak_directory );
+	if (strcasecmp(gamepak_directory, "VALVE"))
+		COM_SetGameDirectory(gamepak_directory);
 
 	HUD_ResetWeaponResources();
 	S_InitSentences();
@@ -195,7 +235,7 @@ void GamePak_Update( void )
 
 	GamePak_Release();
 
-	if ( !GamePak_Load( gamepak_directory ) )
+	if (!GamePak_Load(gamepak_directory))
 	{
 		gamepak_loaded[0] = 0;
 		return;
@@ -205,54 +245,74 @@ void GamePak_Update( void )
 	ExtraPrecache_Init();
 	GameSave_InitIconPak();
 
-	strcpy( gamepak_loaded, gamepak_directory );
+	strcpy(gamepak_loaded, gamepak_directory);
 }
 
+/*
+=================
+GamePak_SetGame_f
+=================
+*/
 void GamePak_SetGame_f( void )
 {
-	if ( Cmd_Argc() == 2 )
-		GamePak_SetDirectory( Cmd_Argv( 1 ) );
+	if (Cmd_Argc() == 2)
+		GamePak_SetDirectory(Cmd_Argv(1));
 	else
-		Con_Printf( "Loaded game: [%s], Current game [%s]\n", gamepak_loaded, gamepak_directory );
+		Con_Printf("Loaded game: [%s], Current game [%s]\n", gamepak_loaded, gamepak_directory);
 }
 
+/*
+==================
+GamePak_SyncGame_f
+==================
+*/
 void GamePak_SyncGame_f( void )
 {
 	GamePak_Update();
 }
 
+/*
+====================
+GamePak_InitCommands
+====================
+*/
 void GamePak_InitCommands( void )
 {
-	Cmd_AddCommand( "setgame", GamePak_SetGame_f );
-	Cmd_AddCommand( "syncgame", GamePak_SyncGame_f );
+	Cmd_AddCommand("setgame", GamePak_SetGame_f);
+	Cmd_AddCommand("syncgame", GamePak_SyncGame_f);
 }
 
-int GamePak_Load( const char *name )
+/*
+============
+GamePak_Load
+============
+*/
+int GamePak_Load( const char* name )
 {
 	char path[112];
-	char *p;
+	char* p;
 	int length;
 
-	length = snprintf( path, sizeof(path), "%s\\%s.PAK;1", name, name );
+	length = snprintf(path, sizeof(path), "%s\\%s.PAK;1", name, name);
 
-	if ( length < 0 || length >= (int)sizeof(path) )
+	if (length < 0 || length >= (int)sizeof(path))
 		return 0;
 
-	for ( p = path; *p; p++ )
+	for (p = path; *p; p++)
 	{
-		if ( *p >= 'a' && *p <= 'z' )
+		if (*p >= 'a' && *p <= 'z')
 			*p -= 'a' - 'A';
 
-		if ( *p == '/' )
+		if (*p == '/')
 			*p = '\\';
 	}
 
 	gamepak.mode = HLPAK_HUNK;
 
-	if ( !HLPak_Load( &gamepak, path ) )
+	if (!HLPak_Load(&gamepak, path))
 	{
-		Hunk_FreeToLowMark( gamepak_hunkmark );
-		HLPak_Init( &gamepak );
+		Hunk_FreeToLowMark(gamepak_hunkmark);
+		HLPak_Init(&gamepak);
 		return 0;
 	}
 
@@ -261,30 +321,40 @@ int GamePak_Load( const char *name )
 	return 1;
 }
 
+/*
+===============
+GamePak_Release
+===============
+*/
 void GamePak_Release( void )
 {
-	if ( gamepak_state == GAMEPAK_REGISTERED )
+	if (gamepak_state == GAMEPAK_REGISTERED)
 		GamePak_ClearAssets();
 
-	if ( gamepak_state == GAMEPAK_LOADED || gamepak_state == GAMEPAK_REGISTERED )
+	if (gamepak_state == GAMEPAK_LOADED || gamepak_state == GAMEPAK_REGISTERED)
 	{
-		Hunk_FreeToLowMark( gamepak_hunkmark );
-		HLPak_Init( &gamepak );
+		Hunk_FreeToLowMark(gamepak_hunkmark);
+		HLPak_Init(&gamepak);
 	}
 
 	gamepak_state = GAMEPAK_UNLOADED;
 }
 
-int GamePak_FindFile( const char *name, void **data, int *length )
+/*
+================
+GamePak_FindFile
+================
+*/
+int GamePak_FindFile( const char* name, void** data, int* length )
 {
 	int i;
 
-	if ( !gamepak.data )
+	if (!gamepak.data)
 		return 0;
 
-	for ( i = 0; i < gamepak.numfiles; i++ )
+	for (i = 0; i < gamepak.numfiles; i++)
 	{
-		if ( HLPak_NameMatches( gamepak.files[i].name, name ) )
+		if (HLPak_NameMatches(gamepak.files[i].name, name))
 		{
 			*data = gamepak.data + gamepak.files[i].filepos;
 			*length = gamepak.files[i].filelen;
@@ -295,32 +365,34 @@ int GamePak_FindFile( const char *name, void **data, int *length )
 	return 0;
 }
 
+/*
+================
+GamePak_Precache
+================
+*/
 void GamePak_Precache( void )
 {
 	int i;
-	const char *name;
-	const char *path;
-	void *data;
+	const char* name;
+	const char* path;
+	void* data;
 
-	for ( i = 0; i < gamepak.numfiles; i++ )
+	for (i = 0; i < gamepak.numfiles; i++)
 	{
 		name = gamepak.files[i].name;
 		data = gamepak.data + gamepak.files[i].filepos;
 
-		path = strstr( name, "models/" );
+		path = strstr(name, "models/");
+		if (path)
+			Mod_AddGameModel(path, data);
 
-		if ( path )
-			Mod_AddGameModel( path, data );
+		path = strstr(name, "sprites/");
+		if (path && !strstr(name, ".txt"))
+			Mod_AddGameModel(path, data);
 
-		path = strstr( name, "sprites/" );
-
-		if ( path && !strstr( name, ".txt" ) )
-			Mod_AddGameModel( path, data );
-
-		path = strstr( name, "sound/" );
-
-		if ( path )
-			S_AddGameSound( path + sizeof("sound/") - 1, data );
+		path = strstr(name, "sound/");
+		if (path)
+			S_AddGameSound(path + sizeof("sound/") - 1, data);
 	}
 
 	Mod_InitLevel();
@@ -328,25 +400,40 @@ void GamePak_Precache( void )
 	gamepak_state = GAMEPAK_REGISTERED;
 }
 
+/*
+===================
+GamePak_ClearAssets
+===================
+*/
 void GamePak_ClearAssets( void )
 {
 	Mod_ClearGameModels();
 	S_ClearGameSounds();
 }
 
+/*
+==============
+SystemPak_Init
+==============
+*/
 int SystemPak_Init( void )
 {
-	HLPak_Init( &systempak );
+	HLPak_Init(&systempak);
 	systempak.mode = HLPAK_HEAP;
 
-	if ( !HLPak_Load( &systempak, "PAKS\\SYSTEM.PAK;1" ) )
+	if (!HLPak_Load(&systempak, "PAKS\\SYSTEM.PAK;1"))
 		return 0;
 
 	systempak_initialized = 1;
 	return 1;
 }
 
-void SystemPak_GetFile( const char *name, void **data, int *length )
+/*
+=================
+SystemPak_GetFile
+=================
+*/
+void SystemPak_GetFile( const char* name, void** data, int* length )
 {
-	HLPak_GetFile( &systempak, name, data, length );
+	HLPak_GetFile(&systempak, name, data, length);
 }

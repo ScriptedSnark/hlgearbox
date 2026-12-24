@@ -27,12 +27,12 @@ typedef struct
 	char szPath[256];
 	int iPort;
 	int iSlot;
-	sceMcTblGetDir *pEntries;
+	sceMcTblGetDir* pEntries;
 	int iCount;
 	int iCurrent;
 } memory_card_search_t;
 
-memory_card_info_t *g_pMemoryCardInfo;
+memory_card_info_t* g_pMemoryCardInfo;
 memory_card_search_t g_MemoryCardSearch[MEMORYCARD_SEARCHES];
 sceMcTblGetDir g_MemoryCardFileInfo;
 cvar_t memoryCardInSlot1 = { "memoryCardInSlot1", "0" };
@@ -40,34 +40,49 @@ cvar_t memoryCardInSlot2 = { "memoryCardInSlot2", "0" };
 int g_fMemoryCardInitialized;
 char g_szMemoryCardDirectory[16];
 
+/*
+===============
+MemoryCard_Wait
+===============
+*/
 inline int MemoryCard_Wait( void )
 {
 	int iCommand, iResult;
 
-	mcSync( MC_WAIT, &iCommand, &iResult );
+	mcSync(MC_WAIT, &iCommand, &iResult);
 	return iResult;
 }
 
+/*
+=====================
+MemoryCard_PathResult
+=====================
+*/
 inline int MemoryCard_PathResult( int iResult )
 {
-	if ( iResult < -9 )
+	if (iResult < -9)
 		return MEMORYCARD_NO_CARD;
 
-	if ( iResult == -2 )
+	if (iResult == -2)
 		return MEMORYCARD_NOT_FORMATTED;
 
-	if ( iResult == -4 )
+	if (iResult == -4)
 		return MEMORYCARD_NOT_FOUND;
 
-	if ( !iResult )
+	if (!iResult)
 		return MEMORYCARD_SUCCESS;
 
 	return MEMORYCARD_ERROR;
 }
 
+/*
+======================
+MemoryCard_ConvertType
+======================
+*/
 int MemoryCard_ConvertType( int iType )
 {
-	switch ( iType )
+	switch (iType)
 	{
 	case MC_TYPE_PS2:
 		return MEMORYCARD_TYPE_PS2;
@@ -80,150 +95,215 @@ int MemoryCard_ConvertType( int iType )
 	}
 }
 
+/*
+========================
+MemoryCard_ConvertFormat
+========================
+*/
 int MemoryCard_ConvertFormat( int iFormat )
 {
 	return iFormat == MC_FORMATTED ? MEMORYCARD_FORMATTED : MEMORYCARD_UNFORMATTED;
 }
 
+/*
+=====================
+MemoryCard_UpdateSlot
+=====================
+*/
 void MemoryCard_UpdateSlot( int iSlot )
 {
-	if ( !g_fMemoryCardInitialized )
+	if (!g_fMemoryCardInitialized)
 		return;
 
 	int iType, iFreeClusters, iFormat;
 
-	if ( mcGetInfo( iSlot, 0, &iType, &iFreeClusters, &iFormat ) )
+	if (mcGetInfo(iSlot, 0, &iType, &iFreeClusters, &iFormat))
 		return;
 
 	int iResult = MemoryCard_Wait();
-	memory_card_info_t *pInfo = &g_pMemoryCardInfo[iSlot];
+	memory_card_info_t* pInfo = &g_pMemoryCardInfo[iSlot];
 
-	if ( iResult < -9 )
+	if (iResult < -9)
 	{
 		pInfo->fPresent = 0;
 		pInfo->iType = MEMORYCARD_TYPE_NONE;
 		pInfo->iFormat = MEMORYCARD_FORMAT_UNKNOWN;
 		pInfo->iFreeClusters = 0;
 	}
-	else if ( iResult == -2 || iResult == -1 || iResult == 0 )
+	else if (iResult == -2 || iResult == -1 || iResult == 0)
 	{
 		pInfo->fPresent = 1;
-		pInfo->iType = MemoryCard_ConvertType( iType );
-		pInfo->iFormat = MemoryCard_ConvertFormat( iFormat );
+		pInfo->iType = MemoryCard_ConvertType(iType);
+		pInfo->iFormat = MemoryCard_ConvertFormat(iFormat);
 		pInfo->iFreeClusters = iFreeClusters;
 	}
 }
 
+/*
+=================
+MemoryCard_Update
+=================
+*/
 void MemoryCard_Update( void )
 {
-	MemoryCard_UpdateSlot( 0 );
-	MemoryCard_UpdateSlot( 1 );
+	MemoryCard_UpdateSlot(0);
+	MemoryCard_UpdateSlot(1);
 }
 
+/*
+======================
+MemoryCard_CardChanged
+======================
+*/
 int MemoryCard_CardChanged( int iSlot )
 {
-	if ( !g_fMemoryCardInitialized )
+	if (!g_fMemoryCardInitialized)
 		return 0;
 
-	if ( mcGetInfo( iSlot, 0, NULL, NULL, NULL ) )
+	if (mcGetInfo(iSlot, 0, NULL, NULL, NULL))
 		return 1;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult < -9 )
-		return MemoryCard_HasCard( iSlot ) != 0;
+	if (iResult < -9)
+		return MemoryCard_HasCard(iSlot) != 0;
 
 	return iResult != 0;
 }
 
+/*
+==================
+MemoryCard_HasCard
+==================
+*/
 int MemoryCard_HasCard( int iSlot )
 {
 	return g_fMemoryCardInitialized && g_pMemoryCardInfo[iSlot].fPresent;
 }
 
+/*
+==================
+MemoryCard_GetType
+==================
+*/
 int MemoryCard_GetType( int iSlot )
 {
 	return g_pMemoryCardInfo[iSlot].iType;
 }
 
+/*
+====================
+MemoryCard_GetFormat
+====================
+*/
 int MemoryCard_GetFormat( int iSlot )
 {
 	return g_pMemoryCardInfo[iSlot].iFormat;
 }
 
+/*
+====================
+MemoryCard_FreeSpace
+====================
+*/
 int MemoryCard_FreeSpace( int iSlot )
 {
 	return g_pMemoryCardInfo[iSlot].iFreeClusters * MEMORYCARD_CLUSTER_SIZE;
 }
 
+/*
+========================
+MemoryCard_AllocatedFileBytes
+========================
+*/
 int MemoryCard_AllocatedFileBytes( int iLength )
 {
-	return ( (iLength + MEMORYCARD_CLUSTER_SIZE - 1) / MEMORYCARD_CLUSTER_SIZE + 1 ) * MEMORYCARD_CLUSTER_SIZE;
+	return ((iLength + MEMORYCARD_CLUSTER_SIZE - 1) / MEMORYCARD_CLUSTER_SIZE + 1) * MEMORYCARD_CLUSTER_SIZE;
 }
 
+/*
+====================
+MemoryCard_IsPS2Card
+====================
+*/
 int MemoryCard_IsPS2Card( int iSlot )
 {
-	return MemoryCard_HasCard( iSlot ) == 1 && MemoryCard_GetType( iSlot ) == MEMORYCARD_TYPE_PS2;
+	return MemoryCard_HasCard(iSlot) == 1 && MemoryCard_GetType(iSlot) == MEMORYCARD_TYPE_PS2;
 }
 
+/*
+=================
+MemoryCard_Format
+=================
+*/
 int MemoryCard_Format( int iSlot )
 {
-	if ( mcFormat( iSlot, 0 ) )
+	if (mcFormat(iSlot, 0))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult < 0 )
+	if (iResult < 0)
 		return MEMORYCARD_CANNOT_FORMAT;
 
-	if ( iResult )
+	if (iResult)
 		return MEMORYCARD_ERROR;
 
 	g_pMemoryCardInfo[iSlot].iFormat = MEMORYCARD_FORMATTED;
 	return MEMORYCARD_SUCCESS;
 }
 
+/*
+===================
+MemoryCard_Unformat
+===================
+*/
 int MemoryCard_Unformat( int iSlot )
 {
-	if ( mcUnformat( iSlot, 0 ) )
+	if (mcUnformat(iSlot, 0))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult < 0 )
+	if (iResult < 0)
 		return MEMORYCARD_CANNOT_UNFORMAT;
 
-	if ( iResult )
+	if (iResult)
 		return MEMORYCARD_ERROR;
 
 	g_pMemoryCardInfo[iSlot].iFormat = MEMORYCARD_UNFORMATTED;
 	return MEMORYCARD_SUCCESS;
 }
 
-int MemoryCard_Open( int iSlot, const char *pszPath, int fCreate, int iAccess, int *pFile )
+/*
+===============
+MemoryCard_Open
+===============
+*/
+int MemoryCard_Open( int iSlot, const char* pszPath, int fCreate, int iAccess, int* pFile )
 {
 	int iFlags = 1;
 
-	if ( iAccess == MEMORYCARD_WRITE )
+	if (iAccess == MEMORYCARD_WRITE)
 		iFlags = 2;
-	else if ( iAccess == MEMORYCARD_READWRITE )
+	else if (iAccess == MEMORYCARD_READWRITE)
 		iFlags = 3;
 
-	if ( fCreate == 1 )
+	if (fCreate == 1)
 		iFlags |= MEMORYCARD_OPEN_CREATE;
 
-	if ( mcOpen( iSlot, 0, pszPath, iFlags ) )
+	if (mcOpen(iSlot, 0, pszPath, iFlags))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult >= 0 )
+	if (iResult >= 0)
 	{
 		*pFile = iResult;
 		return MEMORYCARD_SUCCESS;
 	}
 
-	switch ( iResult )
+	switch (iResult)
 	{
 	case -2: return MEMORYCARD_NOT_FORMATTED;
 	case -3: return MEMORYCARD_NO_SPACE;
@@ -235,33 +315,43 @@ int MemoryCard_Open( int iSlot, const char *pszPath, int fCreate, int iAccess, i
 	return iResult < -9 ? MEMORYCARD_NO_CARD : MEMORYCARD_ERROR;
 }
 
+/*
+================
+MemoryCard_Close
+================
+*/
 int MemoryCard_Close( int iFile )
 {
-	if ( mcClose( iFile ) )
+	if (mcClose(iFile))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult == -4 || iResult == -5 )
+	if (iResult == -4 || iResult == -5)
 		return MEMORYCARD_CANNOT_CLOSE;
 
-	if ( !iResult )
+	if (!iResult)
 		return MEMORYCARD_SUCCESS;
 
-	if ( iResult == -2 )
+	if (iResult == -2)
 		return MEMORYCARD_NOT_FORMATTED;
 
 	return iResult < -9 ? MEMORYCARD_NO_CARD : MEMORYCARD_ERROR;
 }
 
-int MemoryCard_Delete( int iSlot, const char *pszPath )
+/*
+=================
+MemoryCard_Delete
+=================
+*/
+int MemoryCard_Delete( int iSlot, const char* pszPath )
 {
-	if ( mcDelete( iSlot, 0, pszPath ) )
+	if (mcDelete(iSlot, 0, pszPath))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	switch ( iResult )
+	switch (iResult)
 	{
 	case  0: return MEMORYCARD_SUCCESS;
 	case -2: return MEMORYCARD_NOT_FORMATTED;
@@ -273,20 +363,25 @@ int MemoryCard_Delete( int iSlot, const char *pszPath )
 	return iResult < -9 ? MEMORYCARD_NO_CARD : MEMORYCARD_ERROR;
 }
 
-int MemoryCard_Read( int iFile, void *pBuffer, int iLength, int *pRead )
+/*
+===============
+MemoryCard_Read
+===============
+*/
+int MemoryCard_Read( int iFile, void* pBuffer, int iLength, int* pRead )
 {
-	if ( mcRead( iFile, pBuffer, iLength ) )
+	if (mcRead(iFile, pBuffer, iLength))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult >= 0 )
+	if (iResult >= 0)
 	{
 		*pRead = iResult;
 		return MEMORYCARD_SUCCESS;
 	}
 
-	switch ( iResult )
+	switch (iResult)
 	{
 	case -2: return MEMORYCARD_NOT_FORMATTED;
 	case -4: return MEMORYCARD_IO_DENIED;
@@ -296,20 +391,25 @@ int MemoryCard_Read( int iFile, void *pBuffer, int iLength, int *pRead )
 	return iResult < -9 ? MEMORYCARD_NO_CARD : MEMORYCARD_ERROR;
 }
 
-int MemoryCard_Write( int iFile, const void *pBuffer, int iLength, int *pWritten )
+/*
+================
+MemoryCard_Write
+================
+*/
+int MemoryCard_Write( int iFile, const void* pBuffer, int iLength, int* pWritten )
 {
-	if ( mcWrite( iFile, pBuffer, iLength ) )
+	if (mcWrite(iFile, pBuffer, iLength))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult >= 0 )
+	if (iResult >= 0)
 	{
 		*pWritten = iResult;
 		return MEMORYCARD_SUCCESS;
 	}
 
-	switch ( iResult )
+	switch (iResult)
 	{
 	case -1: return MEMORYCARD_CHANGED;
 	case -2: return MEMORYCARD_NOT_FORMATTED;
@@ -322,220 +422,275 @@ int MemoryCard_Write( int iFile, const void *pBuffer, int iLength, int *pWritten
 	return iResult < -9 ? MEMORYCARD_NO_CARD : MEMORYCARD_ERROR;
 }
 
-int MemoryCard_MakeDirectory( int iSlot, const char *pszPath )
+/*
+========================
+MemoryCard_MakeDirectory
+========================
+*/
+int MemoryCard_MakeDirectory( int iSlot, const char* pszPath )
 {
-	if ( mcMkDir( iSlot, 0, pszPath ) )
+	if (mcMkDir(iSlot, 0, pszPath))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult == -3 )
+	if (iResult == -3)
 		return MEMORYCARD_NO_SPACE;
 
-	return MemoryCard_PathResult( iResult );
+	return MemoryCard_PathResult(iResult);
 }
 
-int MemoryCard_Rename( int iSlot, const char *pszPath, const char *pszName )
+/*
+=================
+MemoryCard_Rename
+=================
+*/
+int MemoryCard_Rename( int iSlot, const char* pszPath, const char* pszName )
 {
-	if ( mcRename( iSlot, 0, pszPath, pszName ) )
+	if (mcRename(iSlot, 0, pszPath, pszName))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult < -9 )
+	if (iResult < -9)
 		return MEMORYCARD_NO_CARD;
 
-	if ( iResult == -2 )
+	if (iResult == -2)
 		return MEMORYCARD_NOT_FORMATTED;
 
-	if ( iResult == -4 )
+	if (iResult == -4)
 		return MEMORYCARD_DENIED;
 
 	return iResult == 0 ? MEMORYCARD_SUCCESS : MEMORYCARD_ERROR;
 }
 
-int MemoryCard_FindFirst( int iSlot, const char *pszPath, int *pSearch, char *pszName )
+/*
+====================
+MemoryCard_FindFirst
+====================
+*/
+int MemoryCard_FindFirst( int iSlot, const char* pszPath, int* pSearch, char* pszName )
 {
 	int iSearch;
 
-	for ( iSearch = 0; iSearch < MEMORYCARD_SEARCHES; iSearch++ )
+	for (iSearch = 0; iSearch < MEMORYCARD_SEARCHES; iSearch++)
 	{
-		if ( g_MemoryCardSearch[iSearch].fFree == 1 )
+		if (g_MemoryCardSearch[iSearch].fFree == 1)
 			break;
 	}
 
-	if ( iSearch == MEMORYCARD_SEARCHES )
+	if (iSearch == MEMORYCARD_SEARCHES)
 		return MEMORYCARD_NO_SEARCH;
 
-	memory_card_search_t *pEntry = &g_MemoryCardSearch[iSearch];
+	memory_card_search_t* pEntry = &g_MemoryCardSearch[iSearch];
 
-	if ( mcGetDir( iSlot, 0, pszPath, 0, MEMORYCARD_SEARCH_ENTRIES, pEntry->pEntries ) )
+	if (mcGetDir(iSlot, 0, pszPath, 0, MEMORYCARD_SEARCH_ENTRIES, pEntry->pEntries))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 
-	if ( iResult > 0 )
+	if (iResult > 0)
 	{
 		pEntry->fFree = 0;
 		pEntry->iPort = iSlot;
 		pEntry->iSlot = 0;
-		strcpy( pEntry->szPath, pszPath );
+		strcpy(pEntry->szPath, pszPath);
 		pEntry->iCount = iResult;
 		pEntry->iCurrent = 0;
 		*pSearch = iSearch;
-		strcpy( pszName, (const char *)pEntry->pEntries[0].EntryName );
+		strcpy(pszName, (const char*)pEntry->pEntries[0].EntryName);
 		return MEMORYCARD_SUCCESS;
 	}
 
-	if ( !iResult )
+	if (!iResult)
 		*pSearch = -1;
 
-	return MemoryCard_PathResult( iResult );
+	return MemoryCard_PathResult(iResult);
 }
 
-int MemoryCard_FindNext( int iSearch, int *pFound, char *pszName )
+/*
+===================
+MemoryCard_FindNext
+===================
+*/
+int MemoryCard_FindNext( int iSearch, int* pFound, char* pszName )
 {
-	memory_card_search_t *pEntry = &g_MemoryCardSearch[iSearch];
+	memory_card_search_t* pEntry = &g_MemoryCardSearch[iSearch];
 
 	*pFound = 0;
 	pEntry->iCurrent++;
 
-	if ( pEntry->iCurrent >= pEntry->iCount )
+	if (pEntry->iCurrent >= pEntry->iCount)
 	{
-		if ( pEntry->iCount != MEMORYCARD_SEARCH_ENTRIES )
+		if (pEntry->iCount != MEMORYCARD_SEARCH_ENTRIES)
 			return MEMORYCARD_SUCCESS;
 
-		if ( mcGetDir( pEntry->iPort, pEntry->iSlot, pEntry->szPath, 1, MEMORYCARD_SEARCH_ENTRIES, pEntry->pEntries ) )
+		if (mcGetDir(pEntry->iPort, pEntry->iSlot, pEntry->szPath, 1, MEMORYCARD_SEARCH_ENTRIES, pEntry->pEntries))
 			return MEMORYCARD_ERROR;
 
 		int iResult = MemoryCard_Wait();
 
-		if ( iResult <= 0 )
-			return MemoryCard_PathResult( iResult );
+		if (iResult <= 0)
+			return MemoryCard_PathResult(iResult);
 
 		pEntry->iCount = iResult;
 		pEntry->iCurrent = 0;
 	}
 
-	strcpy( pszName, (const char *)pEntry->pEntries[pEntry->iCurrent].EntryName );
+	strcpy(pszName, (const char*)pEntry->pEntries[pEntry->iCurrent].EntryName);
 	*pFound = 1;
 	return MEMORYCARD_SUCCESS;
 }
 
+/*
+====================
+MemoryCard_FindClose
+====================
+*/
 void MemoryCard_FindClose( int iSearch )
 {
 	g_MemoryCardSearch[iSearch].fFree = 1;
 }
 
-int MemoryCard_GetFileSize( int iSlot, const char *pszPath, int *pLength )
+/*
+======================
+MemoryCard_GetFileSize
+======================
+*/
+int MemoryCard_GetFileSize( int iSlot, const char* pszPath, int* pLength )
 {
-	if ( mcGetDir( iSlot, 0, pszPath, 0, 1, &g_MemoryCardFileInfo ) )
+	if (mcGetDir(iSlot, 0, pszPath, 0, 1, &g_MemoryCardFileInfo))
 		return MEMORYCARD_ERROR;
 
 	int iResult = MemoryCard_Wait();
 	*pLength = iResult > 0 ? g_MemoryCardFileInfo.FileSizeByte : 0;
-	return iResult > 0 ? MEMORYCARD_SUCCESS : MemoryCard_PathResult( iResult );
+	return iResult > 0 ? MEMORYCARD_SUCCESS : MemoryCard_PathResult(iResult);
 }
 
-int MemoryCard_FileExists( int iSlot, const char *pszPath )
+/*
+=====================
+MemoryCard_FileExists
+=====================
+*/
+int MemoryCard_FileExists( int iSlot, const char* pszPath )
 {
 	int iLength;
 
-	return MemoryCard_GetFileSize( iSlot, pszPath, &iLength ) == MEMORYCARD_SUCCESS;
+	return MemoryCard_GetFileSize(iSlot, pszPath, &iLength) == MEMORYCARD_SUCCESS;
 }
 
-int MemoryCard_ReadFile( int iSlot, const char *pszPath, int iLength, void *pBuffer )
+/*
+===================
+MemoryCard_ReadFile
+===================
+*/
+int MemoryCard_ReadFile( int iSlot, const char* pszPath, int iLength, void* pBuffer )
 {
 	int iFile, iRead;
 
-	if ( MemoryCard_Open( iSlot, pszPath, 0, MEMORYCARD_READ, &iFile ) || iFile == -1 )
+	if (MemoryCard_Open(iSlot, pszPath, 0, MEMORYCARD_READ, &iFile) || iFile == -1)
 		return 0;
 
-	int fRead = !MemoryCard_Read( iFile, pBuffer, iLength, &iRead ) && iRead == iLength;
+	int fRead = !MemoryCard_Read(iFile, pBuffer, iLength, &iRead) && iRead == iLength;
 
-	if ( MemoryCard_Close( iFile ) )
+	if (MemoryCard_Close(iFile))
 		fRead = 0;
 
 	return fRead;
 }
 
-int MemoryCard_WriteFile( int iSlot, const char *pszPath, int iLength, const void *pBuffer )
+/*
+====================
+MemoryCard_WriteFile
+====================
+*/
+int MemoryCard_WriteFile( int iSlot, const char* pszPath, int iLength, const void* pBuffer )
 {
 	int iFile, iWritten;
 
-	if ( MemoryCard_Open( iSlot, pszPath, 1, MEMORYCARD_WRITE, &iFile ) || iFile == -1 )
+	if (MemoryCard_Open(iSlot, pszPath, 1, MEMORYCARD_WRITE, &iFile) || iFile == -1)
 		return 0;
 
-	int fWritten = !MemoryCard_Write( iFile, pBuffer, iLength, &iWritten ) && iWritten == iLength;
+	int fWritten = !MemoryCard_Write(iFile, pBuffer, iLength, &iWritten) && iWritten == iLength;
 
-	if ( MemoryCard_Close( iFile ) )
+	if (MemoryCard_Close(iFile))
 		fWritten = 0;
 
 	return fWritten;
 }
 
-void MemoryCard_SetDirectory( const char *pszExecutable )
+/*
+=======================
+MemoryCard_SetDirectory
+=======================
+*/
+void MemoryCard_SetDirectory( const char* pszExecutable )
 {
-	if ( !pszExecutable )
+	if (!pszExecutable)
 		pszExecutable = "";
 
 	char szExecutable[256];
-	strncpy( szExecutable, pszExecutable, sizeof(szExecutable) - 1 );
+	strncpy(szExecutable, pszExecutable, sizeof(szExecutable) - 1);
 	szExecutable[sizeof(szExecutable) - 1] = 0;
 
-	for ( char *p = szExecutable; *p; p++ )
-		*p = tolower( (unsigned char)*p );
+	for (char* p = szExecutable; *p; p++)
+		*p = tolower((unsigned char)*p);
 
-	if ( strstr( pszExecutable, ".elf" ) )
+	if (strstr(pszExecutable, ".elf"))
 	{
-		strcpy( g_szMemoryCardDirectory, "BASLUS-20066" );
+		strcpy(g_szMemoryCardDirectory, "BASLUS-20066");
 		return;
 	}
 
-	const char *pszPrefix = "BASLUS-";
-	char *pszSerial = strstr( szExecutable, "slus" );
+	const char* pszPrefix = "BASLUS-";
+	char* pszSerial = strstr(szExecutable, "slus");
 
-	if ( !pszSerial )
+	if (!pszSerial)
 	{
 		pszPrefix = "BESLES-";
-		pszSerial = strstr( szExecutable, "sles" );
+		pszSerial = strstr(szExecutable, "sles");
 	}
 
-	if ( !pszSerial )
+	if (!pszSerial)
 	{
 		pszPrefix = "BISLPS-";
-		pszSerial = strstr( szExecutable, "slps" );
+		pszSerial = strstr(szExecutable, "slps");
 	}
 
-	if ( !pszSerial || strlen( pszSerial ) < 11 )
+	if (!pszSerial || strlen(pszSerial) < 11)
 	{
-		strcpy( g_szMemoryCardDirectory, "BASLUS-20066" );
+		strcpy(g_szMemoryCardDirectory, "BASLUS-20066");
 		return;
 	}
 
-	strcpy( g_szMemoryCardDirectory, pszPrefix );
-	strncat( g_szMemoryCardDirectory, pszSerial + 5, 3 );
-	strncat( g_szMemoryCardDirectory, pszSerial + 9, 2 );
+	strcpy(g_szMemoryCardDirectory, pszPrefix);
+	strncat(g_szMemoryCardDirectory, pszSerial + 5, 3);
+	strncat(g_szMemoryCardDirectory, pszSerial + 9, 2);
 }
 
-void MemoryCard_Init( const char *pszExecutable )
+/*
+===============
+MemoryCard_Init
+===============
+*/
+void MemoryCard_Init( const char* pszExecutable )
 {
 	g_fMemoryCardInitialized = 0;
 
-	if ( mcInit( MC_TYPE_MC ) >= 0 )
+	if (mcInit(MC_TYPE_MC) >= 0)
 	{
-		for ( int i = 0; i < MEMORYCARD_SEARCHES; i++ )
+		for (int i = 0; i < MEMORYCARD_SEARCHES; i++)
 		{
-			g_MemoryCardSearch[i].pEntries = (sceMcTblGetDir *)memalign( MEMORYCARD_DIRECTORY_ALIGN, MEMORYCARD_SEARCH_ENTRIES * sizeof(sceMcTblGetDir) );
+			g_MemoryCardSearch[i].pEntries = (sceMcTblGetDir*)memalign(MEMORYCARD_DIRECTORY_ALIGN, MEMORYCARD_SEARCH_ENTRIES * sizeof(sceMcTblGetDir));
 			g_MemoryCardSearch[i].fFree = g_MemoryCardSearch[i].pEntries != NULL;
 		}
 
-		g_pMemoryCardInfo = (memory_card_info_t *)calloc( MEMORYCARD_SLOTS, sizeof(memory_card_info_t) );
+		g_pMemoryCardInfo = (memory_card_info_t*)calloc(MEMORYCARD_SLOTS, sizeof(memory_card_info_t));
 		g_fMemoryCardInitialized = g_pMemoryCardInfo != NULL;
 		MemoryCard_Update();
 	}
 
-	Cvar_RegisterVariable( &memoryCardInSlot1 );
-	Cvar_RegisterVariable( &memoryCardInSlot2 );
-	MemoryCard_SetDirectory( pszExecutable );
+	Cvar_RegisterVariable(&memoryCardInSlot1);
+	Cvar_RegisterVariable(&memoryCardInSlot2);
+	MemoryCard_SetDirectory(pszExecutable);
 }

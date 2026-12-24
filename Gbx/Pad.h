@@ -35,7 +35,7 @@ void Pad_PauseActuators( void );
 void Pad_ResumeActuators( void );
 void Pad_UpdateActuators( void );
 void Pad_QueueActuators( int localClient, unsigned char small, unsigned char large, float duration );
-int MsgFunc_SetActuator( int localClient, const char *name, int size, void *buffer );
+int MsgFunc_SetActuator( int localClient, const char* name, int size, void* buffer );
 
 #ifdef __cplusplus
 }

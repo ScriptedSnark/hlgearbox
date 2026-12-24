@@ -12,7 +12,7 @@ extern int g_fMouseConnected;
 int USBMouse_Init( void );
 void USBMouse_Update( int refresh );
 void USBMouse_Dispatch( void );
-void USBMouse_GetMovement( signed char *x, signed char *y );
+void USBMouse_GetMovement( signed char* x, signed char* y );
 uint64_t USBMouse_LastInput( void );
 
 #ifdef __cplusplus

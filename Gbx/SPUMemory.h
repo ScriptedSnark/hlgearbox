@@ -6,11 +6,11 @@ struct SPUMemoryTrack;
 struct SPUMemoryAddress
 {
 	unsigned int iAddress;
-	SPUMemoryTrack *pTrack;
+	SPUMemoryTrack* pTrack;
 };
 
 void SPUMemory_Init( void );
 SPUMemoryAddress SPUMemory_Alloc( unsigned int iSize );
-void SPUMemory_Free( SPUMemoryAddress *pAddress );
+void SPUMemory_Free( SPUMemoryAddress* pAddress );
 
 #endif

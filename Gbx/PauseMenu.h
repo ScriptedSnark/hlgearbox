@@ -5,10 +5,10 @@ extern char g_szPauseMenuPack[56];
 extern char g_szPauseMenuDefinition[56];
 extern char g_szPauseMenuScreen[56];
 
-void PauseMenu_SetPack( const char *pack );
-void PauseMenu_SetDefinition( const char *definition );
-void PauseMenu_SetScreen( const char *screen );
-void PauseMenu_Set( const char *pack, const char *definition, const char *screen );
+void PauseMenu_SetPack( const char* pack );
+void PauseMenu_SetDefinition( const char* definition );
+void PauseMenu_SetScreen( const char* screen );
+void PauseMenu_Set( const char* pack, const char* definition, const char* screen );
 
 #ifdef __cplusplus
 extern "C" {

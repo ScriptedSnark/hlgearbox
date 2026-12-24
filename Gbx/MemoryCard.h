@@ -49,7 +49,7 @@ enum
 extern char g_szMemoryCardDirectory[16];
 extern int g_fMemoryCardInitialized;
 
-void MemoryCard_Init( const char *pszExecutable );
+void MemoryCard_Init( const char* pszExecutable );
 void MemoryCard_Update( void );
 void MemoryCard_UpdateSlot( int iSlot );
 int MemoryCard_HasCard( int iSlot );
@@ -61,19 +61,19 @@ int MemoryCard_AllocatedFileBytes( int iLength );
 int MemoryCard_IsPS2Card( int iSlot );
 int MemoryCard_Format( int iSlot );
 int MemoryCard_Unformat( int iSlot );
-int MemoryCard_MakeDirectory( int iSlot, const char *pszPath );
-int MemoryCard_Delete( int iSlot, const char *pszPath );
-int MemoryCard_Rename( int iSlot, const char *pszPath, const char *pszName );
-int MemoryCard_Open( int iSlot, const char *pszPath, int fCreate, int iAccess, int *pFile );
+int MemoryCard_MakeDirectory( int iSlot, const char* pszPath );
+int MemoryCard_Delete( int iSlot, const char* pszPath );
+int MemoryCard_Rename( int iSlot, const char* pszPath, const char* pszName );
+int MemoryCard_Open( int iSlot, const char* pszPath, int fCreate, int iAccess, int* pFile );
 int MemoryCard_Close( int iFile );
-int MemoryCard_Read( int iFile, void *pBuffer, int iLength, int *pRead );
-int MemoryCard_Write( int iFile, const void *pBuffer, int iLength, int *pWritten );
-int MemoryCard_FindFirst( int iSlot, const char *pszPath, int *pSearch, char *pszName );
-int MemoryCard_FindNext( int iSearch, int *pFound, char *pszName );
+int MemoryCard_Read( int iFile, void* pBuffer, int iLength, int* pRead );
+int MemoryCard_Write( int iFile, const void* pBuffer, int iLength, int* pWritten );
+int MemoryCard_FindFirst( int iSlot, const char* pszPath, int* pSearch, char* pszName );
+int MemoryCard_FindNext( int iSearch, int* pFound, char* pszName );
 void MemoryCard_FindClose( int iSearch );
-int MemoryCard_GetFileSize( int iSlot, const char *pszPath, int *pLength );
-int MemoryCard_FileExists( int iSlot, const char *pszPath );
-int MemoryCard_ReadFile( int iSlot, const char *pszPath, int iLength, void *pBuffer );
-int MemoryCard_WriteFile( int iSlot, const char *pszPath, int iLength, const void *pBuffer );
+int MemoryCard_GetFileSize( int iSlot, const char* pszPath, int* pLength );
+int MemoryCard_FileExists( int iSlot, const char* pszPath );
+int MemoryCard_ReadFile( int iSlot, const char* pszPath, int iLength, void* pBuffer );
+int MemoryCard_WriteFile( int iSlot, const char* pszPath, int iLength, const void* pBuffer );
 
 #endif
