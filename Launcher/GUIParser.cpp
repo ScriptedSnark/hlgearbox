@@ -3,11 +3,11 @@
 #include <zlib.h>
 #include "GUI.h"
 
-#define GUI_TOKEN_SIZE 10240
-#define GUI_SUBSTITUTION_DEPTH 10
-#define GUI_SUBSTITUTION_COUNT 11
-#define GUI_SUBSTITUTION_LENGTH 100
-#define GUI_DECOMPRESS_SIZE 2048
+#define GUI_TOKEN_SIZE			10240
+#define GUI_SUBSTITUTION_DEPTH	10
+#define GUI_SUBSTITUTION_COUNT	11
+#define GUI_SUBSTITUTION_LENGTH	100
+#define GUI_DECOMPRESS_SIZE		2048
 
 struct GUISubstitution
 {
@@ -36,9 +36,14 @@ struct GUICompressedText
 
 char g_szGUIToken[GUI_TOKEN_SIZE];
 
+/*
+======================
+CGUIParser::CGUIParser
+======================
+*/
 CGUIParser::CGUIParser()
 {
-	m_pSubstitutions = (GUISubstitutions *)malloc( sizeof( GUISubstitutions ) );
+	m_pSubstitutions = (GUISubstitutions*)malloc(sizeof(GUISubstitutions));
 	m_fInitialized = 1;
 	m_iPosition = 0;
 	m_pText = 0;
@@ -46,13 +51,13 @@ CGUIParser::CGUIParser()
 
 	m_pSubstitutions->depth = 0;
 
-	for ( int i = 0; i < GUI_SUBSTITUTION_DEPTH; i++ )
+	for (int i = 0; i < GUI_SUBSTITUTION_DEPTH; i++)
 	{
 		GUISubstitutionFrame &frame = m_pSubstitutions->frames[i];
 
 		frame.count = 0;
 
-		for ( int j = 0; j < GUI_SUBSTITUTION_COUNT; j++ )
+		for (int j = 0; j < GUI_SUBSTITUTION_COUNT; j++)
 		{
 			frame.entries[j].szName[0] = 0;
 			frame.entries[j].szValue[0] = 0;
@@ -60,17 +65,27 @@ CGUIParser::CGUIParser()
 	}
 }
 
+/*
+=======================
+CGUIParser::~CGUIParser
+=======================
+*/
 CGUIParser::~CGUIParser()
 {
 	m_fInitialized = 0;
-	free( m_pSubstitutions );
+	free(m_pSubstitutions);
 	m_pSubstitutions = 0;
 	Close();
 }
 
-void CGUIParser::Open( const char *pData, int size )
+/*
+================
+CGUIParser::Open
+================
+*/
+void CGUIParser::Open( const char* pData, int size )
 {
-	if ( strncmp( pData, "COMPRESSED", sizeof( "COMPRESSED" ) - 1 ) )
+	if (strncmp(pData, "COMPRESSED", sizeof("COMPRESSED") - 1))
 	{
 		m_pText = pData;
 		m_iPosition = 0;
@@ -78,56 +93,71 @@ void CGUIParser::Open( const char *pData, int size )
 		return;
 	}
 
-	if ( m_pCompressed )
-		inflateEnd( &m_pCompressed->stream );
+	if (m_pCompressed)
+		inflateEnd(&m_pCompressed->stream);
 	else
-		m_pCompressed = (GUICompressedText *)malloc( sizeof( GUICompressedText ) );
+		m_pCompressed = (GUICompressedText*)malloc(sizeof(GUICompressedText));
 
 	m_iPosition = 0;
 	m_pText = 0;
 	z_stream &stream = m_pCompressed->stream;
-	stream.avail_in = size - ( sizeof( "COMPRESSED" ) - 1 );
-	stream.next_in = (Bytef *)(pData + sizeof( "COMPRESSED" ) - 1);
+	stream.avail_in = size - (sizeof("COMPRESSED") - 1);
+	stream.next_in = (Bytef*)(pData + sizeof("COMPRESSED") - 1);
 	stream.zalloc = 0;
 	stream.zfree = 0;
 	stream.opaque = 0;
 	stream.avail_out = GUI_DECOMPRESS_SIZE;
 	stream.next_out = m_pCompressed->text;
-	inflateInit( &stream );
-	inflate( &stream, Z_SYNC_FLUSH );
+	inflateInit(&stream);
+	inflate(&stream, Z_SYNC_FLUSH);
 	m_pCompressed->position = 0;
 }
 
+/*
+=================
+CGUIParser::Close
+=================
+*/
 void CGUIParser::Close( void )
 {
-	if ( m_pCompressed )
+	if (m_pCompressed)
 	{
-		inflateEnd( &m_pCompressed->stream );
-		free( m_pCompressed );
+		inflateEnd(&m_pCompressed->stream);
+		free(m_pCompressed);
 		m_pCompressed = 0;
 	}
-	else if ( m_pText )
+	else if (m_pText)
 	{
 		m_iPosition = 0;
 		m_pText = 0;
 	}
 }
 
+/*
+================
+CGUIParser::Peek
+================
+*/
 char CGUIParser::Peek( void )
 {
-	if ( m_pCompressed )
+	if (m_pCompressed)
 		return m_pCompressed->text[m_pCompressed->position];
 
 	return m_pText[m_iPosition];
 }
 
+/*
+===================
+CGUIParser::Advance
+===================
+*/
 void CGUIParser::Advance( void )
 {
-	if ( m_pCompressed )
+	if (m_pCompressed)
 	{
 		m_pCompressed->position++;
 
-		if ( m_pCompressed->position == GUI_DECOMPRESS_SIZE )
+		if (m_pCompressed->position == GUI_DECOMPRESS_SIZE)
 		{
 			z_stream &stream = m_pCompressed->stream;
 
@@ -135,31 +165,36 @@ void CGUIParser::Advance( void )
 			m_pCompressed->position = 0;
 			stream.next_out = m_pCompressed->text;
 
-			if ( inflate( &stream, Z_SYNC_FLUSH ) == Z_STREAM_END )
-				inflateEnd( &stream );
+			if (inflate(&stream, Z_SYNC_FLUSH) == Z_STREAM_END)
+				inflateEnd(&stream);
 		}
 	}
 	else
 		m_iPosition++;
 }
 
-char *CGUIParser::GetToken( const char *pDelimiters, int fRaw )
+/*
+====================
+CGUIParser::GetToken
+====================
+*/
+char* CGUIParser::GetToken( const char* pDelimiters, int fRaw )
 {
-	if ( !pDelimiters )
+	if (!pDelimiters)
 		pDelimiters = " \t\n\r";
 
 	int length = 0;
 	int fStarted = 0;
 
-	if ( fRaw == 1 )
+	if (fRaw == 1)
 	{
 		char c;
 
-		while ( (c = Peek()) != 0 )
+		while ((c = Peek()) != 0)
 		{
-			if ( strchr( pDelimiters, c ) )
+			if (strchr(pDelimiters, c))
 			{
-				if ( fStarted )
+				if (fStarted)
 					break;
 			}
 			else
@@ -177,28 +212,28 @@ char *CGUIParser::GetToken( const char *pDelimiters, int fRaw )
 		int fQuoted = 0;
 		char c;
 
-		while ( (c = Peek()) != 0 )
+		while ((c = Peek()) != 0)
 		{
-			if ( c == '#' )
+			if (c == '#')
 			{
 				fComment = 1;
 
-				if ( fStarted )
+				if (fStarted)
 					break;
 			}
-			else if ( c == '"' )
+			else if (c == '"')
 				fQuoted = !fQuoted;
 
-			const char *pDelimiter = strchr( pDelimiters, c );
+			const char* pDelimiter = strchr(pDelimiters, c);
 
-			if ( fComment )
+			if (fComment)
 			{
-				if ( pDelimiter && (c == '\n' || c == '\r') )
+				if (pDelimiter && (c == '\n' || c == '\r'))
 					fComment = 0;
 			}
-			else if ( (pDelimiter && !fQuoted) || c == '"' )
+			else if ((pDelimiter && !fQuoted) || c == '"')
 			{
-				if ( !fQuoted && c != '"' && fStarted )
+				if (!fQuoted && c != '"' && fStarted)
 					break;
 			}
 			else
@@ -213,62 +248,92 @@ char *CGUIParser::GetToken( const char *pDelimiters, int fRaw )
 
 	g_szGUIToken[length] = 0;
 
-	if ( Peek() == '"' )
+	if (Peek() == '"')
 		Advance();
 
-	char *pToken = g_szGUIToken[0] ? g_szGUIToken : 0;
-	ApplySubstitutions( g_szGUIToken );
+	char* pToken = g_szGUIToken[0] ? g_szGUIToken : 0;
+	ApplySubstitutions(g_szGUIToken);
 	return pToken;
 }
 
-void CGUIParser::GetVector( float *x, float *y, float *z, float *w )
+/*
+=====================
+CGUIParser::GetVector
+=====================
+*/
+void CGUIParser::GetVector( float* x, float* y, float* z, float* w )
 {
-	*x = atof( GetToken() );
-	*y = atof( GetToken() );
-	*z = atof( GetToken() );
-	*w = atof( GetToken() );
+	*x = atof(GetToken());
+	*y = atof(GetToken());
+	*z = atof(GetToken());
+	*w = atof(GetToken());
 }
 
+/*
+=============================
+CGUIParser::PushSubstitutions
+=============================
+*/
 void CGUIParser::PushSubstitutions( void )
 {
 	m_pSubstitutions->depth++;
 	m_pSubstitutions->frames[m_pSubstitutions->depth].count = 0;
 }
 
+/*
+============================
+CGUIParser::PopSubstitutions
+============================
+*/
 void CGUIParser::PopSubstitutions( void )
 {
 	m_pSubstitutions->depth--;
 }
 
-void CGUIParser::AddSubstitution( const char *pName, const char *pValue )
+/*
+===========================
+CGUIParser::AddSubstitution
+===========================
+*/
+void CGUIParser::AddSubstitution( const char* pName, const char* pValue )
 {
 	GUISubstitutionFrame &frame = m_pSubstitutions->frames[m_pSubstitutions->depth];
 
-	strcpy( frame.entries[frame.count].szName, pName );
-	strcpy( frame.entries[frame.count].szValue, pValue );
+	strcpy(frame.entries[frame.count].szName, pName);
+	strcpy(frame.entries[frame.count].szValue, pValue);
 	frame.count++;
 }
 
-void CGUIParser::ApplySubstitutions( char *pText )
+/*
+==============================
+CGUIParser::ApplySubstitutions
+==============================
+*/
+void CGUIParser::ApplySubstitutions( char* pText )
 {
 	GUISubstitutionFrame &frame = m_pSubstitutions->frames[m_pSubstitutions->depth];
 
-	for ( int i = 0; i < frame.count; i++ )
-		Substitute( pText, frame.entries[i].szName, frame.entries[i].szValue );
+	for (int i = 0; i < frame.count; i++)
+		Substitute(pText, frame.entries[i].szName, frame.entries[i].szValue);
 }
 
-void CGUIParser::Substitute( char *pText, const char *pName, const char *pValue )
+/*
+======================
+CGUIParser::Substitute
+======================
+*/
+void CGUIParser::Substitute( char* pText, const char* pName, const char* pValue )
 {
-	char *pMatch;
+	char* pMatch;
 
-	while ( (pMatch = strstr( pText, pName )) != 0 )
+	while ((pMatch = strstr(pText, pName)) != 0)
 	{
 		char szText[GUI_SUBSTITUTION_LENGTH * 2];
 
-		strncpy( szText, pText, pMatch - pText );
+		strncpy(szText, pText, pMatch - pText);
 		szText[pMatch - pText] = 0;
-		strcat( szText, pValue );
-		strcat( szText, pMatch + strlen( pName ) );
-		strcpy( pText, szText );
+		strcat(szText, pValue);
+		strcat(szText, pMatch + strlen(pName));
+		strcpy(pText, szText);
 	}
 }

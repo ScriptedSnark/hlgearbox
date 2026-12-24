@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void HalfLife_SetFrontendScreen( const char *screen );
+void HalfLife_SetFrontendScreen( const char* screen );
 extern "C" void Draw_ReloadDecals( void );
 
 cvar_t AddOnSwapState = { "AddOnSwapState", "0", 0, 0, 0 };
@@ -36,8 +36,8 @@ public:
 	CGUIActionAddOnDisc();
 	virtual ~CGUIActionAddOnDisc();
 
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 
 private:
 	void Start( void );
@@ -47,10 +47,15 @@ private:
 	int ApplyManifest( void );
 
 	unsigned int m_iState;
-	char *m_pszManifest;
+	char* m_pszManifest;
 	int m_iManifestLength;
 };
 
+/*
+========================================
+CGUIActionAddOnDisc::CGUIActionAddOnDisc
+========================================
+*/
 CGUIActionAddOnDisc::CGUIActionAddOnDisc()
 {
 	m_iState = ADDON_SWAP_IDLE;
@@ -58,60 +63,85 @@ CGUIActionAddOnDisc::CGUIActionAddOnDisc()
 	m_iManifestLength = 0;
 }
 
+/*
+=========================================
+CGUIActionAddOnDisc::~CGUIActionAddOnDisc
+=========================================
+*/
 CGUIActionAddOnDisc::~CGUIActionAddOnDisc()
 {
-	free( m_pszManifest );
+	free(m_pszManifest);
 }
 
-void CGUIActionAddOnDisc::Parse( CGUIParser *pParser )
+/*
+==========================
+CGUIActionAddOnDisc::Parse
+==========================
+*/
+void CGUIActionAddOnDisc::Parse( CGUIParser* pParser )
 {
-	if ( g_fRegisterAddOnCvars )
+	if (g_fRegisterAddOnCvars)
 	{
-		Cvar_RegisterVariable( &AddOnSwapState );
-		Cvar_RegisterVariable( &AddOnErrorMessage );
+		Cvar_RegisterVariable(&AddOnSwapState);
+		Cvar_RegisterVariable(&AddOnErrorMessage);
 		g_fRegisterAddOnCvars = 0;
 	}
 
 	m_iState = ADDON_SWAP_IDLE;
-	m_pszName = strdup( "GUI_ACTION_ADD_ON_STATE" );
+	m_pszName = strdup("GUI_ACTION_ADD_ON_STATE");
 	m_fInitialized = 1;
 }
 
-void CGUIActionAddOnDisc::Execute( CGUI *pGUI )
+/*
+============================
+CGUIActionAddOnDisc::Execute
+============================
+*/
+void CGUIActionAddOnDisc::Execute( CGUI* pGUI )
 {
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open( "$param0 $param1", -1 );
+	pParser->Open("$param0 $param1", -1);
 
-	char *pCommand = pParser->GetToken();
+	char* pCommand = pParser->GetToken();
 
-	if ( !pCommand )
+	if (!pCommand)
 		return;
 
-	if ( !strcmp( pCommand, "Initialize" ) )
+	if (!strcmp(pCommand, "Initialize"))
 		Start();
-	else if ( !strcmp( pCommand, "Run" ) )
+	else if (!strcmp(pCommand, "Run"))
 		Run();
-	else if ( !strcmp( pCommand, "Set" ) )
+	else if (!strcmp(pCommand, "Set"))
 		pParser->GetToken();
 }
 
+/*
+==========================
+CGUIActionAddOnDisc::Start
+==========================
+*/
 void CGUIActionAddOnDisc::Start( void )
 {
-	SetState( ADDON_SWAP_BEGIN );
+	SetState(ADDON_SWAP_BEGIN);
 }
 
+/*
+========================
+CGUIActionAddOnDisc::Run
+========================
+*/
 void CGUIActionAddOnDisc::Run( void )
 {
 	unsigned int nextState = ADDON_SWAP_IDLE;
 
-	switch ( m_iState )
+	switch (m_iState)
 	{
 	case ADDON_SWAP_IDLE:
 		break;
 
 	case ADDON_SWAP_BEGIN:
-		HalfLife_SetFrontendScreen( 0 );
+		HalfLife_SetFrontendScreen(0);
 		nextState = ADDON_SWAP_BUSY;
 		CD_BeginSwap();
 		break;
@@ -119,7 +149,7 @@ void CGUIActionAddOnDisc::Run( void )
 	case ADDON_SWAP_BUSY:
 	case ADDON_SWAP_OPEN:
 	case ADDON_SWAP_WAIT_DISC:
-		switch ( CD_PollSwap() )
+		switch (CD_PollSwap())
 		{
 		case CD_SWAP_BUSY:
 			nextState = ADDON_SWAP_BUSY;
@@ -128,7 +158,7 @@ void CGUIActionAddOnDisc::Run( void )
 			nextState = ADDON_SWAP_OPEN;
 			break;
 		case CD_SWAP_WAIT_DISC:
-			Cvar_SetValue( "AddOnErrorMessage", 0 );
+			Cvar_SetValue("AddOnErrorMessage", 0);
 			nextState = ADDON_SWAP_WAIT_DISC;
 			break;
 		case CD_SWAP_READY:
@@ -157,7 +187,7 @@ void CGUIActionAddOnDisc::Run( void )
 		break;
 
 	case ADDON_SWAP_FAILED:
-		Cvar_SetValue( "AddOnErrorMessage", 1 );
+		Cvar_SetValue("AddOnErrorMessage", 1);
 		nextState = ADDON_SWAP_BEGIN;
 		Start();
 		break;
@@ -168,75 +198,94 @@ void CGUIActionAddOnDisc::Run( void )
 		break;
 
 	case ADDON_SWAP_WRONG_DISC:
-		Cvar_SetValue( "AddOnErrorMessage", 1 );
+		Cvar_SetValue("AddOnErrorMessage", 1);
 		nextState = ADDON_SWAP_BUSY;
 		break;
 	}
 
-	SetState( nextState );
+	SetState(nextState);
 }
 
+/*
+=============================
+CGUIActionAddOnDisc::SetState
+=============================
+*/
 void CGUIActionAddOnDisc::SetState( unsigned int state )
 {
 	m_iState = state;
-	Cvar_SetValue( "AddOnSwapState", state );
+	Cvar_SetValue("AddOnSwapState", state);
 }
 
+/*
+=================================
+CGUIActionAddOnDisc::LoadManifest
+=================================
+*/
 int CGUIActionAddOnDisc::LoadManifest( void )
 {
 	CD_ResumeRPC();
 
-	if ( !CD_Init() )
+	if (!CD_Init())
 		return 0;
 
 	int length, sector, sectors;
 
-	if ( !CD_FindAddon( &length, &sector, &sectors ) || length <= 0 || sectors <= 0
-		|| sectors > (INT_MAX - 1) / CD_SECTOR_SIZE || length > sectors * CD_SECTOR_SIZE )
+	if (!CD_FindAddon(&length, &sector, &sectors) || length <= 0 || sectors <= 0
+		|| sectors > (INT_MAX - 1) / CD_SECTOR_SIZE || length > sectors * CD_SECTOR_SIZE)
 		return 0;
 
-	char *pManifest = (char *)memalign( 64, (size_t)sectors * CD_SECTOR_SIZE + 1 );
+	char* pManifest = (char*)memalign(64, (size_t)sectors * CD_SECTOR_SIZE + 1);
 
-	if ( !pManifest )
+	if (!pManifest)
 		return 0;
 
-	if ( !CD_TryReadSectors( sector, sectors, pManifest ) )
+	if (!CD_TryReadSectors(sector, sectors, pManifest))
 	{
-		free( pManifest );
+		free(pManifest);
 		return 0;
 	}
 
-	free( m_pszManifest );
+	free(m_pszManifest);
 	m_pszManifest = pManifest;
 	m_iManifestLength = length;
 	return ApplyManifest();
 }
 
+/*
+==================================
+CGUIActionAddOnDisc::ApplyManifest
+==================================
+*/
 int CGUIActionAddOnDisc::ApplyManifest( void )
 {
 	CGUIParser parser;
 
 	m_pszManifest[m_iManifestLength] = 0;
-	parser.Open( m_pszManifest, -1 );
+	parser.Open(m_pszManifest, -1);
 
-	char *pToken = parser.GetToken();
+	char* pToken = parser.GetToken();
 
-	if ( !pToken || strcmp( pToken, "SDJ" ) || !parser.GetToken() )
+	if (!pToken || strcmp(pToken, "SDJ") || !parser.GetToken())
 		return 0;
 
 	pToken = parser.GetToken();
-
-	if ( !pToken )
+	if (!pToken)
 		return 0;
 
-	CD_SetDirectory( pToken );
+	CD_SetDirectory(pToken);
 	COM_ResetGameDirectory();
 	Draw_ReloadDecals();
 	HL1_ReloadDictionaries();
 	return 1;
 }
 
-CGUIAction *GUI_CreateAddOnStateAction()
+/*
+==========================
+GUI_CreateAddOnStateAction
+==========================
+*/
+CGUIAction* GUI_CreateAddOnStateAction()
 {
 	return new CGUIActionAddOnDisc;
 }

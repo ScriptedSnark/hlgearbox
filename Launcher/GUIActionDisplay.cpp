@@ -24,36 +24,36 @@ int g_iGUIMinimumHeight;
 class CGUIActionSetFocus : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
 class CGUIActionAppString : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
 class CGUIActionExit : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
 class CGUIActionRefresh : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
 class CGUIActionModifyViewport : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 
 private:
 	void SetViewport( int width, int height );
@@ -62,164 +62,219 @@ private:
 class CGUIActionPrintf : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
 class CGUIActionCopyAttribute : public CGUIAction
 {
 public:
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 };
 
-void CGUIActionSetFocus::Parse( CGUIParser * )
+/*
+=========================
+CGUIActionSetFocus::Parse
+=========================
+*/
+void CGUIActionSetFocus::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_SET_FOCUS" );
+	m_pszName = strdup("GUI_ACTION_SET_FOCUS");
 }
 
-void CGUIActionSetFocus::Execute( CGUI *pGUI )
+/*
+===========================
+CGUIActionSetFocus::Execute
+===========================
+*/
+void CGUIActionSetFocus::Execute( CGUI* pGUI )
 {
 	char szParameter[GUI_ACTION_TEXT_LENGTH] = "$param0";
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open( szParameter, -1 );
+	pParser->Open(szParameter, -1);
 
-	const char *pszFocus = pParser->GetToken();
+	const char* pszFocus = pParser->GetToken();
 
-	if ( pGUI->GetVariableManager()->HasVariable( pszFocus ) )
+	if (pGUI->GetVariableManager()->HasVariable(pszFocus))
 	{
-		CGUIVariable *pVariable = pGUI->GetVariableManager()->GetVariable( pszFocus );
+		CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pszFocus);
 
-		if ( pVariable->IsType( "String" ) )
-			pszFocus = ((CGUIStringVariable *)pVariable)->GetValue();
+		if (pVariable->IsType("String"))
+			pszFocus = ((CGUIStringVariable*)pVariable)->GetValue();
 		else
 			pszFocus = NULL;
 	}
 
-	pGUI->SetScreen( pszFocus );
+	pGUI->SetScreen(pszFocus);
 }
 
-void CGUIActionAppString::Parse( CGUIParser * )
+/*
+==========================
+CGUIActionAppString::Parse
+==========================
+*/
+void CGUIActionAppString::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_APP_STRING" );
+	m_pszName = strdup("GUI_ACTION_APP_STRING");
 }
 
-void CGUIActionAppString::Execute( CGUI *pGUI )
+/*
+============================
+CGUIActionAppString::Execute
+============================
+*/
+void CGUIActionAppString::Execute( CGUI* pGUI )
 {
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 	char szCommand[GUI_ACTION_TEXT_LENGTH];
 
 	szCommand[0] = '\0';
 
-	for ( int i = 0; ; i++ )
+	for (int i = 0; ; i++)
 	{
 		char szParameter[16];
 		char szText[GUI_ACTION_TEXT_LENGTH];
 
-		sprintf( szParameter, "$param%d", i );
-		strcpy( szText, szParameter );
-		pParser->Open( szText, -1 );
+		sprintf(szParameter, "$param%d", i);
+		strcpy(szText, szParameter);
+		pParser->Open(szText, -1);
 
-		const char *pszToken = pParser->GetToken();
+		const char* pszToken = pParser->GetToken();
 
-		if ( !strcmp( pszToken, szParameter ) )
+		if (!strcmp(pszToken, szParameter))
 			break;
 
-		strcat( szCommand, pszToken );
-		strcat( szCommand, " " );
+		strcat(szCommand, pszToken);
+		strcat(szCommand, " ");
 	}
 
-	Cbuf_AddText( szCommand );
-	Cbuf_AddText( "\n" );
+	Cbuf_AddText(szCommand);
+	Cbuf_AddText("\n");
 }
 
-void CGUIActionExit::Parse( CGUIParser * )
+/*
+=====================
+CGUIActionExit::Parse
+=====================
+*/
+void CGUIActionExit::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_EXIT" );
+	m_pszName = strdup("GUI_ACTION_EXIT");
 }
 
-void CGUIActionExit::Execute( CGUI *pGUI )
+/*
+=======================
+CGUIActionExit::Execute
+=======================
+*/
+void CGUIActionExit::Execute( CGUI* pGUI )
 {
-	pGUI->SetExit( 1 );
+	pGUI->SetExit(1);
 }
 
-void CGUIActionRefresh::Parse( CGUIParser * )
-{
-	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_REFRESH" );
-}
-
-void CGUIActionRefresh::Execute( CGUI *pGUI )
-{
-	pGUI->SetRestart( 1 );
-	pGUI->SetExit( 1 );
-}
-
-void CGUIActionModifyViewport::Parse( CGUIParser * )
+/*
+========================
+CGUIActionRefresh::Parse
+========================
+*/
+void CGUIActionRefresh::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_MODIFY_VIEWPORT" );
+	m_pszName = strdup("GUI_ACTION_REFRESH");
 }
 
-void CGUIActionModifyViewport::Execute( CGUI *pGUI )
+/*
+==========================
+CGUIActionRefresh::Execute
+==========================
+*/
+void CGUIActionRefresh::Execute( CGUI* pGUI )
+{
+	pGUI->SetRestart(1);
+	pGUI->SetExit(1);
+}
+
+/*
+===============================
+CGUIActionModifyViewport::Parse
+===============================
+*/
+void CGUIActionModifyViewport::Parse( CGUIParser* )
+{
+	m_fInitialized = 1;
+	m_pszName = strdup("GUI_ACTION_MODIFY_VIEWPORT");
+}
+
+/*
+=================================
+CGUIActionModifyViewport::Execute
+=================================
+*/
+void CGUIActionModifyViewport::Execute( CGUI* pGUI )
 {
 	char szParameter[GUI_ACTION_TEXT_LENGTH] = "$param0";
 
-	if ( !g_fGUIOriginalWidth )
+	if (!g_fGUIOriginalWidth)
 	{
 		g_fGUIOriginalWidth = 1;
 		g_iGUIOriginalWidth = glwidth;
 	}
 
-	if ( !g_fGUIOriginalHeight )
+	if (!g_fGUIOriginalHeight)
 	{
 		g_fGUIOriginalHeight = 1;
 		g_iGUIOriginalHeight = glheight;
 	}
 
-	if ( !g_fGUIMinimumWidth )
+	if (!g_fGUIMinimumWidth)
 	{
 		g_fGUIMinimumWidth = 1;
 		g_iGUIMinimumWidth = glwidth / 10;
 	}
 
-	if ( !g_fGUIMinimumHeight )
+	if (!g_fGUIMinimumHeight)
 	{
 		g_fGUIMinimumHeight = 1;
 		g_iGUIMinimumHeight = glheight / 10;
 	}
 
-	CGUIParser *pParser = pGUI->GetParser();
-	pParser->Open( szParameter, -1 );
+	CGUIParser* pParser = pGUI->GetParser();
+	pParser->Open(szParameter, -1);
 
-	CGUIVariable *pVariable = pGUI->GetVariableManager()->GetVariable( pParser->GetToken() );
+	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pParser->GetToken());
 	float scale = 1;
 
-	if ( pVariable->IsType( "Float" ) )
-		scale = ((CGUIFloatVariable *)pVariable)->GetValue();
+	if (pVariable->IsType("Float"))
+		scale = ((CGUIFloatVariable*)pVariable)->GetValue();
 
-	if ( scale > 0.99f )
+	if (scale > 0.99f)
 	{
-		SetViewport( g_iGUIOriginalWidth, g_iGUIOriginalHeight );
+		SetViewport(g_iGUIOriginalWidth, g_iGUIOriginalHeight);
 	}
 	else
 	{
 		int width = g_iGUIMinimumWidth + (g_iGUIOriginalWidth - g_iGUIMinimumWidth) * scale;
 		int height = g_iGUIMinimumHeight + (g_iGUIOriginalHeight - g_iGUIMinimumHeight) * scale;
 
-		SetViewport( width, height );
+		SetViewport(width, height);
 	}
 
-	if ( g_iGUIViewportX < 0 || g_iGUIViewportY < 0 )
-		SetViewport( g_iGUIOriginalWidth, g_iGUIOriginalHeight );
-	else if ( g_iGUIViewportX > glwidth / 2 || g_iGUIViewportY > glheight / 2 )
-		SetViewport( g_iGUIMinimumWidth, g_iGUIMinimumHeight );
+	if (g_iGUIViewportX < 0 || g_iGUIViewportY < 0)
+		SetViewport(g_iGUIOriginalWidth, g_iGUIOriginalHeight);
+	else if (g_iGUIViewportX > glwidth / 2 || g_iGUIViewportY > glheight / 2)
+		SetViewport(g_iGUIMinimumWidth, g_iGUIMinimumHeight);
 }
 
+/*
+=====================================
+CGUIActionModifyViewport::SetViewport
+=====================================
+*/
 void CGUIActionModifyViewport::SetViewport( int width, int height )
 {
 	g_iGUIViewportWidth = width;
@@ -228,74 +283,129 @@ void CGUIActionModifyViewport::SetViewport( int width, int height )
 	g_iGUIViewportY = glheight / 2 - height / 2;
 }
 
-void CGUIActionPrintf::Parse( CGUIParser * )
+/*
+=======================
+CGUIActionPrintf::Parse
+=======================
+*/
+void CGUIActionPrintf::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_PRINTF" );
+	m_pszName = strdup("GUI_ACTION_PRINTF");
 }
 
-void CGUIActionPrintf::Execute( CGUI *pGUI )
+/*
+=========================
+CGUIActionPrintf::Execute
+=========================
+*/
+void CGUIActionPrintf::Execute( CGUI* pGUI )
 {
 	char szParameter[GUI_ACTION_TEXT_LENGTH] = "$param0";
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open( szParameter, -1 );
+	pParser->Open(szParameter, -1);
 
-	const char *pszText = pParser->GetToken();
+	const char* pszText = pParser->GetToken();
 }
 
-void CGUIActionCopyAttribute::Parse( CGUIParser * )
+/*
+==============================
+CGUIActionCopyAttribute::Parse
+==============================
+*/
+void CGUIActionCopyAttribute::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup( "GUI_ACTION_COPY_ATTRIBUTE" );
+	m_pszName = strdup("GUI_ACTION_COPY_ATTRIBUTE");
 }
 
-void CGUIActionCopyAttribute::Execute( CGUI *pGUI )
+/*
+================================
+CGUIActionCopyAttribute::Execute
+================================
+*/
+void CGUIActionCopyAttribute::Execute( CGUI* pGUI )
 {
 	char szParameters[GUI_ACTION_TEXT_LENGTH] = "$param0 $param1 $param2";
 	char szAttribute[GUI_VARIABLE_NAME_LENGTH];
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open( szParameters, -1 );
+	pParser->Open(szParameters, -1);
 
-	CGUIElement *pDestination = pGUI->FindElement( pParser->GetToken() );
-	CGUIElement *pSource = pGUI->FindElement( pParser->GetToken() );
+	CGUIElement* pDestination = pGUI->FindElement(pParser->GetToken());
+	CGUIElement* pSource = pGUI->FindElement(pParser->GetToken());
 
-	strcpy( szAttribute, pParser->GetToken() );
-	pDestination->CopyProperty( szAttribute, pSource );
+	strcpy(szAttribute, pParser->GetToken());
+	pDestination->CopyProperty(szAttribute, pSource);
 }
 
-CGUIAction *GUI_CreateSetFocusAction( void )
+/*
+========================
+GUI_CreateSetFocusAction
+========================
+*/
+CGUIAction* GUI_CreateSetFocusAction( void )
 {
 	return new CGUIActionSetFocus;
 }
 
-CGUIAction *GUI_CreateAppStringAction( void )
+/*
+=========================
+GUI_CreateAppStringAction
+=========================
+*/
+CGUIAction* GUI_CreateAppStringAction( void )
 {
 	return new CGUIActionAppString;
 }
 
-CGUIAction *GUI_CreateExitAction( void )
+/*
+====================
+GUI_CreateExitAction
+====================
+*/
+CGUIAction* GUI_CreateExitAction( void )
 {
 	return new CGUIActionExit;
 }
 
-CGUIAction *GUI_CreateRefreshAction( void )
+/*
+=======================
+GUI_CreateRefreshAction
+=======================
+*/
+CGUIAction* GUI_CreateRefreshAction( void )
 {
 	return new CGUIActionRefresh;
 }
 
-CGUIAction *GUI_CreateModifyViewportAction( void )
+/*
+==============================
+GUI_CreateModifyViewportAction
+==============================
+*/
+CGUIAction* GUI_CreateModifyViewportAction( void )
 {
 	return new CGUIActionModifyViewport;
 }
 
-CGUIAction *GUI_CreatePrintfAction( void )
+/*
+======================
+GUI_CreatePrintfAction
+======================
+*/
+CGUIAction* GUI_CreatePrintfAction( void )
 {
 	return new CGUIActionPrintf;
 }
 
-CGUIAction *GUI_CreateCopyAttributeAction( void )
+/*
+=============================
+GUI_CreateCopyAttributeAction
+=============================
+*/
+CGUIAction* GUI_CreateCopyAttributeAction( void )
 {
 	return new CGUIActionCopyAttribute;
 }

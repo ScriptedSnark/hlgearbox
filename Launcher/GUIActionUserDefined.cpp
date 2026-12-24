@@ -4,29 +4,44 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define GUI_USER_COMMAND_GROWTH 3
-#define GUI_USER_COMMAND_LENGTH 200
+#define GUI_USER_COMMAND_GROWTH	3
+#define GUI_USER_COMMAND_LENGTH	200
 
+/*
+============================================
+CGUIUserDefinedAction::CGUIUserDefinedAction
+============================================
+*/
 CGUIUserDefinedAction::CGUIUserDefinedAction()
 {
 }
 
+/*
+=============================================
+CGUIUserDefinedAction::~CGUIUserDefinedAction
+=============================================
+*/
 CGUIUserDefinedAction::~CGUIUserDefinedAction()
 {
-	if ( !m_fInitialized )
+	if (!m_fInitialized)
 		return;
 
-	for ( int i = 0; i < m_iCount; i++ )
+	for (int i = 0; i < m_iCount; i++)
 	{
-		free( m_ppCommands[i] );
+		free(m_ppCommands[i]);
 		m_ppCommands[i] = 0;
 	}
 
-	free( m_ppCommands );
+	free(m_ppCommands);
 	m_ppCommands = 0;
 }
 
-void CGUIUserDefinedAction::Parse( CGUIParser *pParser )
+/*
+============================
+CGUIUserDefinedAction::Parse
+============================
+*/
+void CGUIUserDefinedAction::Parse( CGUIParser* pParser )
 {
 	m_iCapacity = 0;
 	m_iCount = 0;
@@ -34,67 +49,76 @@ void CGUIUserDefinedAction::Parse( CGUIParser *pParser )
 	m_fInitialized = 1;
 
 	pParser->GetToken();
-	m_pszName = strdup( pParser->GetToken() );
+	m_pszName = strdup(pParser->GetToken());
 
-	char *pToken;
+	char* pToken;
 
-	while ( (pToken = pParser->GetToken()) != 0 && strcmp( pToken, "END" ) )
+	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
 	{
 		char szCommand[GUI_USER_COMMAND_LENGTH];
 
-		if ( strlen( pToken ) + 1 >= sizeof( szCommand ) )
+		if (strlen(pToken) + 1 >= sizeof(szCommand))
 		{
-			Sys_Error( "GUI command is too long in action %s", m_pszName );
+			Sys_Error("GUI command is too long in action %s", m_pszName);
 			return;
 		}
 
-		strcpy( szCommand, pToken );
-		strcat( szCommand, " " );
+		strcpy(szCommand, pToken);
+		strcat(szCommand, " ");
 
-		pToken = pParser->GetToken( "\r\n", 1 );
-
-		if ( pToken )
+		pToken = pParser->GetToken("\r\n", 1);
+		if (pToken)
 		{
-			if ( strlen( szCommand ) + strlen( pToken ) >= sizeof( szCommand ) )
+			if (strlen(szCommand) + strlen(pToken) >= sizeof(szCommand))
 			{
-				Sys_Error( "GUI command is too long in action %s", m_pszName );
+				Sys_Error("GUI command is too long in action %s", m_pszName);
 				return;
 			}
 
-			strcat( szCommand, pToken );
+			strcat(szCommand, pToken);
 		}
 
-		AddCommand( szCommand );
+		AddCommand(szCommand);
 	}
 }
 
-void CGUIUserDefinedAction::Execute( CGUI *pGUI )
+/*
+==============================
+CGUIUserDefinedAction::Execute
+==============================
+*/
+void CGUIUserDefinedAction::Execute( CGUI* pGUI )
 {
-	CGUIParser *pParser = pGUI->GetParser();
+	CGUIParser* pParser = pGUI->GetParser();
 
-	for ( int i = 0; i < m_iCount; i++ )
+	for (int i = 0; i < m_iCount; i++)
 	{
-		pParser->Open( m_ppCommands[i], -1 );
+		pParser->Open(m_ppCommands[i], -1);
 
-		char *pToken = pParser->GetToken();
+		char* pToken = pParser->GetToken();
 
-		if ( pToken && !strcmp( pToken, "GUI_COMMAND" ) )
+		if (pToken && !strcmp(pToken, "GUI_COMMAND"))
 		{
 			CGUICommand command;
 
-			command.Parse( pParser );
-			command.Execute( pGUI );
+			command.Parse(pParser);
+			command.Execute(pGUI);
 		}
 	}
 }
 
-void CGUIUserDefinedAction::AddCommand( const char *pCommand )
+/*
+=================================
+CGUIUserDefinedAction::AddCommand
+=================================
+*/
+void CGUIUserDefinedAction::AddCommand( const char* pCommand )
 {
-	if ( m_iCount == m_iCapacity )
+	if (m_iCount == m_iCapacity)
 	{
 		m_iCapacity += GUI_USER_COMMAND_GROWTH;
-		m_ppCommands = (char **)realloc( m_ppCommands, m_iCapacity * sizeof( char * ) );
+		m_ppCommands = (char**)realloc(m_ppCommands, m_iCapacity * sizeof(char*));
 	}
 
-	m_ppCommands[m_iCount++] = strdup( pCommand );
+	m_ppCommands[m_iCount++] = strdup(pCommand);
 }

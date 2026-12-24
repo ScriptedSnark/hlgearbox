@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-#define GUI_VARIABLE_NAME_LENGTH 100
-#define GUI_VARIABLE_STRING_LENGTH 256
+#define GUI_VARIABLE_NAME_LENGTH	100
+#define GUI_VARIABLE_STRING_LENGTH	256
 
 struct GUISubstitutions;
 struct GUICompressedText;
@@ -16,25 +16,25 @@ public:
 
 	~CGUIParser();
 
-	void Open( const char *pData, int size );
+	void Open( const char* pData, int size );
 	void Close( void );
-	char *GetToken( const char *pDelimiters = 0, int fRaw = 0 );
-	void GetVector( float *x, float *y, float *z, float *w );
+	char* GetToken( const char* pDelimiters = 0, int fRaw = 0 );
+	void GetVector( float* x, float* y, float* z, float* w );
 	void PushSubstitutions( void );
 	void PopSubstitutions( void );
-	void AddSubstitution( const char *pName, const char *pValue );
+	void AddSubstitution( const char* pName, const char* pValue );
 
 private:
 	int m_fInitialized;
-	GUISubstitutions *m_pSubstitutions;
-	const char *m_pText;
+	GUISubstitutions* m_pSubstitutions;
+	const char* m_pText;
 	int m_iPosition;
-	GUICompressedText *m_pCompressed;
+	GUICompressedText* m_pCompressed;
 
 	char Peek( void );
 	void Advance( void );
-	void ApplySubstitutions( char *pText );
-	void Substitute( char *pText, const char *pName, const char *pValue );
+	void ApplySubstitutions( char* pText );
+	void Substitute( char* pText, const char* pName, const char* pValue );
 };
 
 class CGUIVariable
@@ -43,11 +43,11 @@ public:
 	CGUIVariable();
 	virtual ~CGUIVariable();
 
-	const char *GetName( void );
-	virtual int IsType( const char *pType );
-	virtual int ReadField( const char *pField, CGUIParser *pParser );
-	virtual void SetValue( const char *pValue ) = 0;
-	virtual void SetValue( CGUIVariable *pVariable ) = 0;
+	const char* GetName( void );
+	virtual int IsType( const char* pType );
+	virtual int ReadField( const char* pField, CGUIParser* pParser );
+	virtual void SetValue( const char* pValue ) = 0;
+	virtual void SetValue( CGUIVariable* pVariable ) = 0;
 	virtual void Initialize( void ) = 0;
 
 protected:
@@ -60,11 +60,11 @@ public:
 	CGUINumericVariable();
 	virtual ~CGUINumericVariable();
 
-	virtual int IsType( const char *pType );
-	virtual int ReadField( const char *pField, CGUIParser *pParser );
+	virtual int IsType( const char* pType );
+	virtual int ReadField( const char* pField, CGUIParser* pParser );
 	virtual void Initialize( void );
 	virtual void Reset( void ) = 0;
-	virtual void AddValue( const char *pValue ) = 0;
+	virtual void AddValue( const char* pValue ) = 0;
 
 	void SetStartTime( void );
 	void Restart( void );
@@ -88,12 +88,12 @@ public:
 	CGUIFloatVariable();
 	virtual ~CGUIFloatVariable();
 
-	virtual int IsType( const char *pType );
-	virtual int ReadField( const char *pField, CGUIParser *pParser );
-	virtual void SetValue( const char *pValue );
-	virtual void SetValue( CGUIVariable *pVariable );
+	virtual int IsType( const char* pType );
+	virtual int ReadField( const char* pField, CGUIParser* pParser );
+	virtual void SetValue( const char* pValue );
+	virtual void SetValue( CGUIVariable* pVariable );
 	virtual void Reset( void );
-	virtual void AddValue( const char *pValue );
+	virtual void AddValue( const char* pValue );
 
 	float GetValue( void );
 	void SetValue( float value );
@@ -119,12 +119,12 @@ public:
 	CGUIIntegerVariable();
 	virtual ~CGUIIntegerVariable();
 
-	virtual int IsType( const char *pType );
-	virtual int ReadField( const char *pField, CGUIParser *pParser );
-	virtual void SetValue( const char *pValue );
-	virtual void SetValue( CGUIVariable *pVariable );
+	virtual int IsType( const char* pType );
+	virtual int ReadField( const char* pField, CGUIParser* pParser );
+	virtual void SetValue( const char* pValue );
+	virtual void SetValue( CGUIVariable* pVariable );
 	virtual void Reset( void );
-	virtual void AddValue( const char *pValue );
+	virtual void AddValue( const char* pValue );
 
 	int GetValue( void );
 	void SetValue( int value );
@@ -149,14 +149,14 @@ public:
 	CGUIStringVariable();
 	virtual ~CGUIStringVariable();
 
-	virtual int IsType( const char *pType );
-	virtual int ReadField( const char *pField, CGUIParser *pParser );
-	virtual void SetValue( const char *pValue );
-	virtual void SetValue( CGUIVariable *pVariable );
+	virtual int IsType( const char* pType );
+	virtual int ReadField( const char* pField, CGUIParser* pParser );
+	virtual void SetValue( const char* pValue );
+	virtual void SetValue( CGUIVariable* pVariable );
 	virtual void Initialize( void );
-	virtual void AddValue( const char *pValue );
+	virtual void AddValue( const char* pValue );
 
-	const char *GetValue( void );
+	const char* GetValue( void );
 
 private:
 	char m_szValue[GUI_VARIABLE_STRING_LENGTH];
@@ -169,19 +169,19 @@ public:
 	~CGUIVariableManager();
 
 	int Initialize( void );
-	void Parse( const char *pType, CGUIParser *pParser );
-	void Add( CGUIVariable *pVariable );
-	CGUIVariable *GetVariable( const char *pName );
-	int HasVariable( const char *pName );
+	void Parse( const char* pType, CGUIParser* pParser );
+	void Add( CGUIVariable* pVariable );
+	CGUIVariable* GetVariable( const char* pName );
+	int HasVariable( const char* pName );
 
 private:
 	uint32_t m_iShutdownTime;
 	int m_fInitialized;
 	int m_iCapacity;
 	int m_iCount;
-	CGUIVariable **m_pVariables;
+	CGUIVariable** m_pVariables;
 
-	CGUIVariable *Find( const char *pName );
+	CGUIVariable* Find( const char* pName );
 	void Grow( void );
 };
 
@@ -200,25 +200,25 @@ class CGUICommand
 {
 public:
 	CGUICommand();
-	CGUICommand( const CGUICommand &command );
+	CGUICommand( const CGUICommand& command );
 	~CGUICommand();
 
-	void Parse( CGUIParser *pParser );
-	void Execute( CGUI *pGUI );
-	const char *GetArgument( int index );
+	void Parse( CGUIParser* pParser );
+	void Execute( CGUI* pGUI );
+	const char* GetArgument( int index );
 
 	int m_fInitialized;
-	const char *m_pszAction;
-	const char *m_pszLeft;
-	const char *m_pszRight;
+	const char* m_pszAction;
+	const char* m_pszLeft;
+	const char* m_pszRight;
 	GUIComparison m_iComparison;
 	int m_iArgumentCount;
 	int m_iArgumentCapacity;
-	const char **m_ppArguments;
+	const char** m_ppArguments;
 	int m_iFlags;
 
 private:
-	int EvaluateOperand( CGUI *pGUI, const char *pOperand, float *pValue );
+	int EvaluateOperand( CGUI* pGUI, const char* pOperand, float* pValue );
 };
 
 class CGUIAction
@@ -227,14 +227,14 @@ public:
 	CGUIAction();
 	virtual ~CGUIAction();
 
-	virtual void Parse( CGUIParser *pParser ) = 0;
-	virtual void Execute( CGUI *pGUI ) = 0;
+	virtual void Parse( CGUIParser* pParser ) = 0;
+	virtual void Execute( CGUI* pGUI ) = 0;
 
-	int IsNamed( const char *pName );
-	int IsNamed( CGUIAction *pAction );
+	int IsNamed( const char* pName );
+	int IsNamed( CGUIAction* pAction );
 
 protected:
-	char *m_pszName;
+	char* m_pszName;
 	int m_fInitialized;
 };
 
@@ -244,18 +244,18 @@ public:
 	CGUIActionTable();
 	~CGUIActionTable();
 
-	void Initialize( CGUI *pGUI );
-	void Add( CGUIAction *pAction );
-	CGUIAction *GetAction( const char *pName );
-	CGUI *GetGUI( void );
-	int HasAction( CGUIAction *pAction );
+	void Initialize( CGUI* pGUI );
+	void Add( CGUIAction* pAction );
+	CGUIAction* GetAction( const char* pName );
+	CGUI* GetGUI( void );
+	int HasAction( CGUIAction* pAction );
 
 private:
 	int m_fInitialized;
 	int m_iCapacity;
 	int m_iCount;
-	CGUIAction **m_ppActions;
-	CGUI *m_pGUI;
+	CGUIAction** m_ppActions;
+	CGUI* m_pGUI;
 };
 
 class CGUIUserDefinedAction : public CGUIAction
@@ -264,18 +264,18 @@ public:
 	CGUIUserDefinedAction();
 	virtual ~CGUIUserDefinedAction();
 
-	virtual void Parse( CGUIParser *pParser );
-	virtual void Execute( CGUI *pGUI );
+	virtual void Parse( CGUIParser* pParser );
+	virtual void Execute( CGUI* pGUI );
 
 private:
-	void AddCommand( const char *pCommand );
+	void AddCommand( const char* pCommand );
 
 	int m_iCapacity;
 	int m_iCount;
-	char **m_ppCommands;
+	char** m_ppCommands;
 };
 
-const char *GUI_InternString( const char *pText );
+const char* GUI_InternString( const char* pText );
 void GUI_ClearStrings( void );
 
 #endif
