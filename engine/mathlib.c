@@ -26,7 +26,7 @@ float anglemod( float a )
 	else
 		a += 360 * (1 + (int)(-a / 360));
 #endif
-	a = (360.0f / 65536) * ((int)(a * (65536 / 360.0f)) & 65535);
+	a = (360.0f / 65536) * ((int)(a * ANGLE_TO_SHORT) & 65535);
 	return a;
 }
 

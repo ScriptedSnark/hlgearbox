@@ -67,6 +67,10 @@ int GreatestCommonDivisor( int i1, int i2 );
 
 void BOPS_Error( void );
 int BoxOnPlaneSide( const vec_t* emins, const vec_t* emaxs, const mplane_t* p );
+
+// 65536 / 360 rounded up
+#define ANGLE_TO_SHORT	182.04445f
+
 float	anglemod( float a );
 
 #ifdef __cplusplus

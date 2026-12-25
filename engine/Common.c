@@ -4,6 +4,7 @@
 #include "cmd.h"
 #include "console.h"
 #include "cvar.h"
+#include "mathlib.h"
 #include "protocol.h"
 #include "sys.h"
 #include "zone.h"
@@ -802,7 +803,7 @@ MSG_WriteHiresAngle
 */
 void MSG_WriteHiresAngle( sizebuf_t* sb, float f )
 {
-	MSG_WriteShort(sb, (int)(f * 65536 / 360.0f));
+	MSG_WriteShort(sb, (int)(f * ANGLE_TO_SHORT) & 65535);
 }
 
 /*
