@@ -175,7 +175,7 @@ char* ED_NewString( const char* string )
 	int		i, l;
 
 	l = strlen(string) + 1;
-	newstr = Hunk_AllocName(l, "ED_NewString");
+	newstr = Hunk_AllocSloppy(l);
 	new_p = newstr;
 
 	for (i = 0; i < l; i++)
