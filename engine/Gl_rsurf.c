@@ -711,9 +711,6 @@ void R_DrawVL( msurface_t* fa )
 	}
 
 	colorscale = 0.75f / 1023;
-#if HLGBX_PS2SDK_OSS
-	colorscale *= 255.0f / 128;
-#endif
 
 	smax = (fa->extents[0] >> 4) + 1;
 	size = smax * ((fa->extents[1] >> 4) + 1) * 3;

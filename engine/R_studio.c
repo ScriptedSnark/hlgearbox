@@ -177,12 +177,6 @@ int				r_smodels_total;				// cookie
 #endif
 
 
-#if HLGBX_PS2SDK_OSS
-#define STUDIO_COLORSCALE	(255.0f / 128)
-#else
-#define STUDIO_COLORSCALE	1.0f
-#endif
-
 extern cvar_t	sv_clienttrace;
 extern cvar_t	cl_skycolor_r, cl_skycolor_g, cl_skycolor_b;
 extern cvar_t	cl_skyvec_x, cl_skyvec_y, cl_skyvec_z;
@@ -3784,7 +3778,7 @@ void R_StudioDrawPoints( void )
 					glTexCoord2f(chrome[ptricmds[1]][0] * s, chrome[ptricmds[1]][1] * t);
 
 					lv = pvlightvalues[ptricmds[1]];
-					glColor4f(lv[0] * STUDIO_COLORSCALE, lv[1] * STUDIO_COLORSCALE, lv[2] * STUDIO_COLORSCALE, r_blend);
+					glColor4f(lv[0], lv[1], lv[2], r_blend);
 
 					av = &pauxverts[ptricmds[0]];
 					glVertex3f(av->fv[0], av->fv[1], av->fv[2]);
@@ -3819,7 +3813,7 @@ void R_StudioDrawPoints( void )
 						R_LightLambert(lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], lv, fl);
 						lv = fl;
 					}
-					glColor4f(lv[0] * STUDIO_COLORSCALE, lv[1] * STUDIO_COLORSCALE, lv[2] * STUDIO_COLORSCALE, r_blend);
+					glColor4f(lv[0], lv[1], lv[2], r_blend);
 
 					av = &pauxverts[ptricmds[0]];
 					glVertex3f(av->fv[0], av->fv[1], av->fv[2]);

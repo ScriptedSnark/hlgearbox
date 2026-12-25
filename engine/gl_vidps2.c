@@ -181,6 +181,10 @@ void GL_Init( void )
 
 	glShadeModel(GL_FLAT);
 
+#if HLGBX_PS2SDK_OSS
+	glCullFace(GL_FRONT);
+#endif
+
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
