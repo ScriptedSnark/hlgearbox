@@ -45,16 +45,6 @@ void GL_EndRendering( void );
 void VID_TakeSnapshot( const char* pFilename );
 void VID_WriteBuffer( const char* pFilename );
 
-#if HLGBX_PS2SDK_OSS
-int GL_SetFrontendTextureRGB( int enabled );
-#else
-static inline int GL_SetFrontendTextureRGB( int enabled )
-{
-	(void)enabled;
-	return 0;
-}
-#endif
-
 #ifdef __cplusplus
 }
 #endif

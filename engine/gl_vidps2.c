@@ -42,18 +42,6 @@ int			vid_pending_mode = -1;
 
 pgl_area_handle_t	vid_front, vid_back, vid_depth;
 
-#if HLGBX_PS2SDK_OSS
-/*
-=================
-GL_SetFrontendTextureRGB
-=================
-*/
-int GL_SetFrontendTextureRGB( int enabled )
-{
-	return pglSetHalfRangeTextureRGB(enabled);
-}
-#endif
-
 /*
 =================
 GL_AllocBuffer
@@ -94,6 +82,19 @@ void GL_InitTextureSlots( int page )
 
 /*
 =================
+GL_UpdateVidDef
+=================
+*/
+void GL_UpdateVidDef( void )
+{
+	vid.width = vid.conwidth = g_iDisplayWidth;
+	vid.height = vid.conheight = g_iDisplayHeight;
+	vid.numpages = 2;
+	vid.recalc_refdef = 1;
+}
+
+/*
+=================
 GL_ConfigureVideoBuffers
 =================
 */
@@ -121,11 +122,10 @@ void GL_ConfigureVideoBuffers( int pal )
 	pglSetDisplayBuffers(PGL_NONINTERLACED, vid_front, 0);
 	graph_disable_output();
 
-	vid.width = vid.conwidth = g_iDisplayWidth = glwidth = width;
-	vid.height = vid.conheight = g_iDisplayHeight = glheight = height;
-	vid.numpages = 2;
+	g_iDisplayWidth = glwidth = width;
+	g_iDisplayHeight = glheight = height;
 	vid_drawbuffer = 0;
-	vid.recalc_refdef = 1;
+	GL_UpdateVidDef();
 }
 
 /*
@@ -219,10 +219,8 @@ int GL_InitVideo( int pal )
 
 	GL_ConfigureVideoBuffers(pal);
 #if HLGBX_PS2SDK_OSS
-	pglDisable(PGL_CLIPPING);
+	pglSetHalfRangeTextureRGB(1);
 #endif
-
-	GL_Init();
 
 	vid_initialized = 1;
 	return 1;
@@ -347,6 +345,10 @@ int VID_Init( const unsigned short* palette )
 {
 	if (!GL_InitVideo(0))
 		return 0;
+
+	GL_UpdateVidDef();
+
+	GL_Init();
 
 	Cvar_RegisterVariable(&vid_mode);
 	Cvar_RegisterVariable(&vid_wait);

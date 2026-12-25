@@ -1,10 +1,6 @@
 // r_main.c
 
-#if HLGBX_PS2SDK_OSS
-#include <GL/ps2gl.h>
-#else
 #include <GL/gl.h>
-#endif
 #include <math.h>
 #include <string.h>
 
@@ -578,7 +574,6 @@ void R_DrawViewModel( int localClient )
 {
 	colorVec	c;
 	float		oldShadows;
-	int			previous;
 	client_state_t* pcl;
 
 	pcl = &cl[localClient];
@@ -624,9 +619,7 @@ void R_DrawViewModel( int localClient )
 		oldShadows = r_shadows.value;
 		r_shadows.value = 0.0f;
 
-		previous = GL_SetFrontendTextureRGB(1);
 		R_StudioDrawModel(STUDIO_RENDER, localClient, FALSE);
-		GL_SetFrontendTextureRGB(previous);
 
 		r_shadows.value = oldShadows;
 		break;
@@ -1102,8 +1095,6 @@ r_refdef must be set before the first call
 */
 void R_RenderScene( int localClient )
 {
-	int previous;
-
 	R_SetupFrame(localClient);
 
 	S_StoreListener(r_origin, vpn, vright, vup, localClient);
@@ -1113,8 +1104,6 @@ void R_RenderScene( int localClient )
 	R_SetupGL(localClient);
 
 	R_MarkLeaves(localClient);	// done here so we know if we're in water
-
-	previous = GL_SetFrontendTextureRGB(1);
 
 	R_DrawWorld(localClient);		// adds static entities to the list
 
@@ -1134,8 +1123,6 @@ void R_RenderScene( int localClient )
 	S_ExtraUpdate(localClient);	// don't let sound get messed up if going slow
 
 	R_DrawParticles(localClient);
-
-	GL_SetFrontendTextureRGB(previous);
 }
 
 
@@ -1175,10 +1162,6 @@ void R_RenderView( int localClient )
 
 	mirror = FALSE;
 
-#if HLGBX_PS2SDK_OSS
-	pglEnable(PGL_CLIPPING);
-#endif
-
 	R_Clear();
 
 	R_PreDrawViewModel(localClient);
@@ -1186,10 +1169,6 @@ void R_RenderView( int localClient )
 	R_RenderScene(localClient);
 
 	R_DrawViewModel(localClient);
-
-#if HLGBX_PS2SDK_OSS
-	pglDisable(PGL_CLIPPING);
-#endif
 
 	R_PolyBlend(localClient);
 

@@ -2,7 +2,6 @@
 #include "GUIElementInput.h"
 #include "GUIRuntime.h"
 #include "GUIScreen.h"
-#include "../engine/vid.h"
 #include <GL/gl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -641,8 +640,6 @@ CGUIScreen::Draw
 */
 void CGUIScreen::Draw( void )
 {
-	int previousTextureRGB = GL_SetFrontendTextureRGB(1);
-
 	DrawBackground();
 
 	for (int z = 0; z < GUI_SCREEN_Z_PLANES; z++)
@@ -658,7 +655,6 @@ void CGUIScreen::Draw( void )
 	extern int g_iGUIViewportX, g_iGUIViewportY, g_iGUIViewportWidth;
 	GUI_DrawBuildLabel(this, g_iGUIViewportX + g_iGUIViewportWidth / 2, g_iGUIViewportY + 3);
 #endif
-	GL_SetFrontendTextureRGB(previousTextureRGB);
 }
 
 /*
