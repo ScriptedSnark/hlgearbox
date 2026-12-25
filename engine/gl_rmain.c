@@ -23,6 +23,7 @@ typedef float vec3_t[3];
 #include "sound.h"
 #include "sys.h"
 #include "vid.h"
+#include "../Gbx/GsVideo.h"
 
 #define PLANE_ANYZ			5
 
@@ -945,6 +946,7 @@ void R_SetupGL( int localClient )
 	float	screenaspect;
 	float	yfov;
 	int		i, j, k;
+	gsViewport_t* view;
 
 	//
 	// set up viewpoint
@@ -968,6 +970,9 @@ void R_SetupGL( int localClient )
 	// Calculate the FOV value
 	if (host_numclients >= 2)
 	{
+		view = &g_GsViewports[(r_widescreen ? 6 : 2) + localClient];
+		glViewport(view->x, glheight - (view->y + view->height), view->width, view->height);
+
 		if (r_widescreen)
 		{
 			screenaspect = 8.0f / 9.0f;
@@ -981,33 +986,21 @@ void R_SetupGL( int localClient )
 	}
 	else if (r_widescreen)
 	{
+		glViewport(0, 0, glwidth, glheight);
+
 		screenaspect = 16.0f / 9.0f;
 		yfov = CalcFov(scr_fov_value[localClient], 16, 9);
 	}
 	else
 	{
+		glViewport(0, 0, glwidth, glheight);
+
 		screenaspect = 4.0f / 3.0f;
 		yfov = CalcFov(scr_fov_value[localClient], 4, 3);
 	}
 	MYgluPerspective(yfov, screenaspect, 4.0f, movevars.zmax);
 
 	glGetFloatv(GL_PROJECTION_MATRIX, gProjectionMatrix);
-
-	if (host_numclients >= 2)
-	{
-		glLoadIdentity();
-		if (r_widescreen)
-		{
-			glTranslatef(localClient - 0.5f, 0, 0);
-			glScalef(0.5f, 1, 1);
-		}
-		else
-		{
-			glTranslatef(0, 0.5f - localClient, 0);
-			glScalef(1, 0.5f, 1);
-		}
-		glMultMatrixf(gProjectionMatrix);
-	}
 
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();

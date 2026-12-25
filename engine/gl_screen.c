@@ -368,19 +368,15 @@ void SCR_DrawLoading( void )
 /*
 =================
 GL_SetHudViewport
+
 =================
 */
 void GL_SetHudViewport( int x, int y, int width, int height )
 {
-	float	sx, sy;
-
-	sx = (float)width / glwidth;
-	sy = (float)height / glheight;
+	glViewport(x, glheight - (y + height), width, height);
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glTranslatef((float)(2 * x + width) / glwidth - 1, 1 - (float)(2 * y + height) / glheight, 0);
-	glScalef(sx, sy, 1);
 	glOrtho(0, glwidth, glheight, 0, -99999, 99999);
 
 	glMatrixMode(GL_MODELVIEW);
