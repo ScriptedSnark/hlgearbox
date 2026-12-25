@@ -133,6 +133,7 @@ extern	int		allow_cheats;
 extern	cvar_t	developer;
 extern	cvar_t	coop;
 extern	cvar_t	deathmatch;
+extern	cvar_t	host_name;
 extern	cvar_t	skill;
 extern	cvar_t	sv_crouch_toggle[MAX_LOCAL_CLIENTS];
 extern	float	scr_centertime_off[MAX_LOCAL_CLIENTS];
@@ -1811,7 +1812,7 @@ void SVC_Info( qboolean bDetailed )
 	else
 		MSG_WriteString(&buf, NET_AdrToString(net_local_adr));
 
-	MSG_WriteString(&buf, Cvar_VariableString("hostname"));
+	MSG_WriteString(&buf, host_name.string);
 	MSG_WriteString(&buf, sv.name);
 
 	COM_FileBase(com_gamedir, szGameDir);
@@ -4183,7 +4184,7 @@ int SV_SpawnServer( const char* server, const char* startspot )
 	NET_Config(svs.maxclients > 1 ? TRUE : FALSE);
 
 	// let's not have any servers with no name
-	if (!*Cvar_VariableString("hostname"))
+	if (!host_name.string[0])
 		Cvar_Set("hostname", "Half-Life");
 
 	for (i = 0; i < MAX_LOCAL_CLIENTS; i++)

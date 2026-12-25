@@ -5,11 +5,14 @@ typedef float vec3_t[3];
 #include "net.h"
 #include "cmd.h"
 #include "console.h"
+#include "cvar.h"
 #include "host.h"
 #include "host_cmd.h"
 
 #include <stdio.h>
 #include <string.h>
+
+cvar_t host_name = { "hostname", "Half-Life" };
 
 int noip = 1;    // Disable IP Support
 int noipx;    // Disable IPX Support
