@@ -84,6 +84,8 @@ EE_OBJS := $(filter-out $(SDK_OBJS),$(sort $(SDK_ENGINE_OBJS) $(PLATFORM_OBJS)))
 # Compiler, linker flags, libraries
 EE_CFLAGS   := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAGS)
 EE_CXXFLAGS := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFLAGS)
+EE_CFLAGS   += -fsingle-precision-constant
+EE_CXXFLAGS += -fsingle-precision-constant
 EE_LDFLAGS  += -L$(PS2SDK)/ports/lib
 # GL library
 HLGBX_GL_LIBS ?= -lps2gl -lps2stuff
