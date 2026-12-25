@@ -348,8 +348,6 @@ int VID_Init( const unsigned short* palette )
 
 	GL_UpdateVidDef();
 
-	GL_Init();
-
 	Cvar_RegisterVariable(&vid_mode);
 	Cvar_RegisterVariable(&vid_wait);
 	Cvar_RegisterVariable(&gl_ztrick);

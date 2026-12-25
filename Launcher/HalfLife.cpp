@@ -19,6 +19,7 @@
 #include "../engine/cvar.h"
 #include "../engine/host.h"
 #include "../engine/keys.h"
+#include "../engine/model.h"
 #include "../engine/sys.h"
 #include "../engine/vid.h"
 #include <malloc.h>
@@ -212,6 +213,7 @@ int HalfLife_InitEngine( void )
 	g_fInGameFrame = 0;
 
 	IN_ActivateMouse();
+	GL_Init();
 
 	for (i = 0; i < 256; i++)
 		Key_Event(i, 0);
@@ -239,6 +241,8 @@ int HalfLife_InitEngine( void )
 #endif
 	parms.membase = g_pEngineHeap;
 	parms.memsize = g_iEngineHeapSize;
+
+	Sys_Printf("Host_Init\n");
 
 	if (!Host_Init(&parms) || !Sys_InitializeGameDLL())
 		return 0;
@@ -300,6 +304,7 @@ int HalfLife_Init( const char* executable )
 		return 0;
 
 	HL1_InitDictionaries();
+	Mod_Init();
 
 	if (!GlobalPak_Load() || !HalfLife_InitEngine())
 		return 0;

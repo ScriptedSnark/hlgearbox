@@ -1432,8 +1432,6 @@ int Host_Init( quakeparms_t* parms )
 
 	Key_Init();
 
-	Mod_Init();
-
 	Chase_Init();
 
 	COM_Init(parms->basedir);

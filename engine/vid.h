@@ -39,6 +39,7 @@ extern const char* gl_extensions;
 
 int VID_Init( const unsigned short* palette );
 int GL_InitVideo( int pal );
+void GL_Init( void );
 void GL_SetDisplayMode( int pal );
 int GL_BeginRendering( int* x, int* y, int* width, int* height );
 void GL_EndRendering( void );

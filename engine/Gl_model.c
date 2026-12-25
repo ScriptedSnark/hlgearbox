@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -64,7 +65,7 @@ Mod_Init
 */
 void Mod_Init( void )
 {
-	mod_known = (model_t*)Hunk_AllocName(MAX_MODELS * sizeof(model_t), "models");
+	mod_known = (model_t*)malloc(MAX_MODELS * sizeof(model_t));
 	memset(mod_known, 0, MAX_MODELS * sizeof(model_t));
 	mod_numknown = 0;
 
