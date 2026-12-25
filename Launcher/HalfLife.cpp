@@ -13,6 +13,7 @@
 #include "../Gbx/SPUMemory.h"
 #include "../Gbx/USBKeyboard.h"
 #include "../Gbx/USBMouse.h"
+#include "../engine/cmd.h"
 #include "../engine/common.h"
 #include "../engine/cl_input.h"
 #include "../engine/cvar.h"
@@ -48,6 +49,12 @@ int g_iInputGUIDepth;
 
 char g_szEngineBaseDirectory[] = "";
 char* g_pszEngineArgv[] = { g_szEngineBaseDirectory, NULL };
+
+#if HLGBX_DEBUG
+static int g_iDebugArgc = 1;
+static char** g_ppDebugArgv = g_pszEngineArgv;
+static const char* g_pszDebugMap;
+#endif
 
 cvar_t GravityCheat = { "GravityCheat", "0.0", FCVAR_SYSTEM, 0, NULL };
 cvar_t GodCheat = { "GodCheat", "0.0", FCVAR_SYSTEM, 0, NULL };
@@ -233,8 +240,13 @@ int HalfLife_InitEngine( void )
 
 	parms.basedir = g_szEngineBaseDirectory;
 	parms.cachedir = NULL;
+#if HLGBX_DEBUG
+	parms.argc = g_iDebugArgc;
+	parms.argv = g_ppDebugArgv;
+#else
 	parms.argc = 1;
 	parms.argv = g_pszEngineArgv;
+#endif
 	parms.membase = g_pEngineHeap;
 	parms.memsize = g_iEngineHeapSize;
 
@@ -647,6 +659,26 @@ int main( int argc, char** argv )
 
 	const char* executable = argc > 0 && argv && argv[0] ? argv[0] : "";
 
+#if HLGBX_DEBUG
+	if (argc > 1 && argv && argv[0])
+	{
+		for (int i = 1; i < argc - 1; i++)
+		{
+			if (!strcmp(argv[i], "+map"))
+			{
+				g_pszDebugMap = argv[i + 1];
+				argc -= 2;
+
+				for (; i < argc; i++)
+					argv[i] = argv[i + 2];
+			}
+		}
+
+		g_iDebugArgc = argc;
+		g_ppDebugArgv = argv;
+	}
+#endif
+
 	if (!HalfLife_Init(executable))
 		return 1;
 
@@ -657,11 +689,25 @@ int main( int argc, char** argv )
 		previousDestination = key_dest;
 		key_dest = key_frontend;
 
+#if HLGBX_DEBUG
+		if (!g_pszDebugMap && !HalfLife_RunFrontend())
+			return 1;
+#else
 		if (!HalfLife_RunFrontend())
 			return 1;
+#endif
 
 		GamePak_Update();
 		key_dest = previousDestination;
+#if HLGBX_DEBUG
+		if (g_pszDebugMap)
+		{
+			Cbuf_AddText("map ");
+			Cbuf_AddText(g_pszDebugMap);
+			Cbuf_AddText("\n");
+			g_pszDebugMap = NULL;
+		}
+#endif
 		HalfLife_RunGame();
 	}
 }
