@@ -328,7 +328,7 @@ void Cmd_CvarListPrintCvar( cvar_t* var, void* f )
 	char szOutstr[256];   // Ouput string
 	int len;
 
-	if ((double)var->value >= INT_MIN && (double)var->value <= INT_MAX && var->value == (int)var->value)   // Clean up integers
+	if (var->value == (int)var->value)   // Clean up integers
 		len = snprintf(szOutstr, sizeof(szOutstr) - 11, "%-15s : %8i", var->name, (int)var->value);
 	else
 		len = snprintf(szOutstr, sizeof(szOutstr) - 11, "%-15s : %8.3f", var->name, var->value);

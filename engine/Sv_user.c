@@ -62,8 +62,8 @@ void SV_SetIdealPitch( void )
 		return;
 
 	angleval = sv_player->v.angles[YAW] * M_PI * 2 / 360;
-	sinval = sin(angleval);
-	cosval = cos(angleval);
+	sinval = sinf(angleval);
+	cosval = cosf(angleval);
 
 	for (i = 0; i < MAX_FORWARD; i++)
 	{
@@ -281,7 +281,7 @@ SV_PlayerRunThink
 Runs the player's thinking code
 =============
 */
-qboolean SV_PlayerRunThink( edict_t* ent, float frametime, double clienttimebase )
+qboolean SV_PlayerRunThink( edict_t* ent, float frametime, float clienttimebase )
 {
 	float thinktime;
 
@@ -409,7 +409,7 @@ void SV_RunCmd( usercmd_t* ucmd, int localClient )
 		pmove[localClient].maxspeed = sv_maxspeed.value;
 	}
 
-	length = sqrt(sv_cmd.forwardmove * sv_cmd.forwardmove + sv_cmd.sidemove * sv_cmd.sidemove + sv_cmd.upmove * sv_cmd.upmove);
+	length = sqrtf(sv_cmd.forwardmove * sv_cmd.forwardmove + sv_cmd.sidemove * sv_cmd.sidemove + sv_cmd.upmove * sv_cmd.upmove);
 	if (length > pmove[localClient].maxspeed)
 	{
 		sv_cmd.forwardmove *= pmove[localClient].maxspeed / length;

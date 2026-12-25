@@ -600,7 +600,7 @@ GameSave_FindEmptyGroup
 */
 int GameSave_FindEmptyGroup( void )
 {
-	int iLimit = pow(10, 8 - (int)strlen(g_szGameSaveName)) - 1;
+	int iLimit = powf(10, 8 - (int)strlen(g_szGameSaveName)) - 1;
 
 	for (int i = 0; i < iLimit; i++)
 	{

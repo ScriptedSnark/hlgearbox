@@ -369,7 +369,7 @@ void CFocusEmitter::RotateThink( void )
 
 	float flController = m_flYaw - pev->angles.y;
 	if ( flController > 360 )
-		flController = fmod( flController, 360 );
+		flController = fmod( flController, 360.0 );
 
 	SetBoneController( 0, flController );
 

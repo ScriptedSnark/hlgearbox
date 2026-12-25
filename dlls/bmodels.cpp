@@ -317,12 +317,12 @@ void CFuncRotating :: KeyValue( KeyValueData* pkvd)
 {
 	if (FStrEq(pkvd->szKeyName, "fanfriction"))
 	{
-		m_flFanFriction = atof(pkvd->szValue)/100;
+		m_flFanFriction = (float)atof(pkvd->szValue)/100;
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "Volume"))
 	{
-		m_flVolume = atof(pkvd->szValue)/10.0;
+		m_flVolume = (float)atof(pkvd->szValue)/10.0;
 
 		if (m_flVolume > 1.0)
 			m_flVolume = 1.0;
@@ -779,7 +779,7 @@ void CPendulum :: KeyValue( KeyValueData *pkvd )
 	}
 	else if (FStrEq(pkvd->szKeyName, "damp"))
 	{
-		m_damp = atof(pkvd->szValue) * 0.001;
+		m_damp = (float)atof(pkvd->szValue) * 0.001;
 		pkvd->fHandled = TRUE;
 	}
 	else 
