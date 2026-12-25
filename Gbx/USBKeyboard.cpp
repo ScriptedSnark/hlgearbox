@@ -111,7 +111,12 @@ void USBKeyboard_InitKeys( void )
 	g_pKeyboardKeys->SetKey(65, 142);
 	g_pKeyboardKeys->SetKey(66, 143);
 	g_pKeyboardKeys->SetKey(67, 144);
+#if HLGBX_DEBUG
+	// no tilde in PCSX2
+	g_pKeyboardKeys->SetKey(68, '`');
+#else
 	g_pKeyboardKeys->SetKey(68, 145);
+#endif
 	g_pKeyboardKeys->SetKey(69, K_F12);
 	g_pKeyboardKeys->SetKey(70, 0);
 	g_pKeyboardKeys->SetKey(71, 0);
