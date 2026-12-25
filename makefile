@@ -35,6 +35,7 @@
 
 # Target
 EE_BIN = SLUS_200.66
+OBJ_DIR := obj
 
 # PS2 SDK stuff
 KERNEL_NOPATCH = 0
@@ -55,9 +56,6 @@ SDK_ENGINE_OBJS += engine/Gl_model.o engine/R_studio.o engine/Gl_rsurf.o engine/
 SDK_ENGINE_OBJS += engine/r_part.o engine/r_trans.o engine/r_triangle.o engine/gl_refrag.o
 SDK_ENGINE_OBJS += engine/snd_dma_gbx.o engine/snd_mix_gbx.o engine/Snd_mem.o engine/snd_win_gbx.o
 SDK_ENGINE_OBJS += Gbx/Kernel.o Gbx/Pad.o Gbx/CDRead.o
-SDK_OBJS := $(SDK_CLIENT_OBJS) $(SDK_GAME_OBJS)
-SDK_C_OBJS := engine/Host.o engine/Cl_main.o engine/gl_rmain.o engine/gl_rlight.o
-SDK_C_OBJS += $(filter-out Gbx/CDRead.o engine/gl_draw.o engine/snd_mix_gbx.o,$(SDK_ENGINE_OBJS))
 SDK_LIBS := libhl_client.a libhl_game.a
 
 GBX_OBJS := Gbx/CDRead.o Gbx/GlobalPak.o Gbx/HLPak.o Gbx/Jade/Buffer.o
@@ -75,11 +73,13 @@ LAUNCHER_OBJS += Launcher/GUIActionDisplay.o Launcher/GUIActionDisplayMode.o Lau
 LAUNCHER_OBJS += Launcher/GUIActionSave.o Launcher/GUIActionSetGame.o Launcher/GUIActionSound.o
 LAUNCHER_OBJS += Launcher/GUIActionVariables.o
 LAUNCHER_OBJS += Launcher/GUIElementInput.o Launcher/GUIElementDependency.o Launcher/GUIElementCaption.o
-PLATFORM_OBJS := $(GBX_OBJS) $(LAUNCHER_OBJS)
-PLATFORM_C_OBJS := Gbx/Kernel.o Gbx/Pad.o Gbx/StreamZip.o Gbx/Zutil.o
+
+SDK_CLIENT_OBJS := $(addprefix $(OBJ_DIR)/,$(SDK_CLIENT_OBJS))
+SDK_GAME_OBJS := $(addprefix $(OBJ_DIR)/,$(SDK_GAME_OBJS))
+SDK_ENGINE_OBJS := $(addprefix $(OBJ_DIR)/,$(SDK_ENGINE_OBJS))
+PLATFORM_OBJS := $(addprefix $(OBJ_DIR)/,$(GBX_OBJS) $(LAUNCHER_OBJS))
+SDK_OBJS := $(SDK_CLIENT_OBJS) $(SDK_GAME_OBJS)
 EE_OBJS := $(filter-out $(SDK_OBJS),$(sort $(SDK_ENGINE_OBJS) $(PLATFORM_OBJS)))
-EE_DEP_OBJS := $(sort $(SDK_OBJS) $(EE_OBJS))
-EE_DEP_C_OBJS := $(sort $(SDK_C_OBJS) $(PLATFORM_C_OBJS))
 
 # Compiler, linker flags, libraries
 EE_CFLAGS   := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAGS)
@@ -97,9 +97,7 @@ endif
 
 ifneq ($(HLGBX_PS2SDK_OSS),1)
 ifneq ($(findstring -lps2gl,$(HLGBX_GL_LIBS)),)
-  EE_OBJS += engine/gl_stubs.o
-  EE_DEP_OBJS += engine/gl_stubs.o
-  EE_DEP_C_OBJS += engine/gl_stubs.o
+  EE_OBJS += $(OBJ_DIR)/engine/gl_stubs.o
 endif
 endif
 
@@ -123,6 +121,8 @@ else
 endif
 
 # BUILD
+EE_DEP_OBJS := $(SDK_OBJS) $(EE_OBJS)
+
 .PHONY: all sdk platform clean
 all: $(EE_BIN)
 
@@ -132,8 +132,13 @@ platform: $(PLATFORM_OBJS)
 
 $(EE_BIN): $(SDK_LIBS)
 
-$(filter-out $(EE_DEP_C_OBJS),$(EE_DEP_OBJS)): EE_CXXFLAGS += -MMD -MP
-$(EE_DEP_C_OBJS): EE_CFLAGS += -std=gnu89 -MMD -MP
+$(OBJ_DIR)/%.o: %.c
+	$(DIR_GUARD)
+	$(EE_C_COMPILE) -std=gnu89 -MMD -MP -c $< -o $@
+
+$(OBJ_DIR)/%.o: %.cpp
+	$(DIR_GUARD)
+	$(EE_CXX_COMPILE) -MMD -MP -c $< -o $@
 
 libhl_client.a: $(SDK_CLIENT_OBJS)
 	rm -f $@
