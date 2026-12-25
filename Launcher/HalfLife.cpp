@@ -20,6 +20,7 @@
 #include "../engine/host.h"
 #include "../engine/keys.h"
 #include "../engine/sys.h"
+#include "../engine/vid.h"
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
@@ -306,7 +307,7 @@ int HalfLife_Init( const char* executable )
 	FrontendSound_Load();
 	PauseMenu_Init();
 
-	if (!SystemPak_Init())
+	if (!GL_InitVideo(0) || !SystemPak_Init())
 		return 0;
 
 	HL1_InitDictionaries();
