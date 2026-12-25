@@ -93,6 +93,14 @@ HLGBX_PS2SDK_OSS ?= 1
 ifeq ($(HLGBX_PS2SDK_OSS),1)
   EE_CFLAGS += -DHLGBX_PS2SDK_OSS=1
   EE_CXXFLAGS += -DHLGBX_PS2SDK_OSS=1
+  # Round float constants to nearest
+  EE_FLOAT_PLUGIN := $(wildcard $(shell mips64r5900el-ps2-elf-gcc -print-file-name=plugin)/ee_float.so)
+  ifneq ($(EE_FLOAT_PLUGIN),)
+    EE_CFLAGS += -fplugin=$(EE_FLOAT_PLUGIN)
+    EE_CXXFLAGS += -fplugin=$(EE_FLOAT_PLUGIN)
+  else
+    $(error Run setup script to build ee_float.so)
+  endif
 endif
 
 ifneq ($(HLGBX_PS2SDK_OSS),1)
