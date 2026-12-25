@@ -108,7 +108,7 @@ cvar_t	coop = { "coop", "0", FCVAR_SERVER };
 
 cvar_t	pausable = { "pausable", "1", FCVAR_SERVER };
 
-int HalfLife_GetBuildNumber( void );
+int build_number( void );
 void ClientDLL_Init( void );
 void ClientDLL_Shutdown( void );
 void ClientDLL_UpdateClientData( int localClient );
@@ -1392,7 +1392,7 @@ void Host_Version( void )
 	strcpy(gpszVersionString, "Playstation 2");
 
 	Con_DPrintf("Protocol version: %i\nExe version: %s\n", net_protocol, gpszVersionString);
-	Con_DPrintf("Exe build: " __TIME__ " " __DATE__ " (%i)\n", HalfLife_GetBuildNumber());
+	Con_DPrintf("Exe build: " __TIME__ " " __DATE__ " (%i)\n", build_number());
 }
 
 /*

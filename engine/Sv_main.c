@@ -138,7 +138,7 @@ extern	cvar_t	sv_crouch_toggle[MAX_LOCAL_CLIENTS];
 extern	float	scr_centertime_off[MAX_LOCAL_CLIENTS];
 
 char* CopyString( const char* in );
-int HalfLife_GetBuildNumber( void );
+int build_number( void );
 int RandomLong( long lLow, long lHigh );
 
 server_t		sv;
@@ -1076,7 +1076,7 @@ void SV_SendServerinfo( client_t* client )
 	if ((developer.value) || (svs.maxclients > 1))
 	{
 		MSG_WriteByte(&client->netchan.message, svc_print);
-		snprintf(message, sizeof(message), "%c\nBUILD %d SERVER (%i CRC)\nServer # %i\n", 0x2, HalfLife_GetBuildNumber(), 0, svs.spawncount);
+		snprintf(message, sizeof(message), "%c\nBUILD %d SERVER (%i CRC)\nServer # %i\n", 0x2, build_number(), 0, svs.spawncount);
 		MSG_WriteString(&client->netchan.message, message);
 	}
 

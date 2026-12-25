@@ -146,7 +146,7 @@ extern int g_bIsGameDllInitialized;
 extern model_t* mod_known, * mod_global, * mod_game, * mod_level;
 extern int mod_numknown, mod_numglobal, mod_numgame, mod_numlevel;
 
-int HalfLife_GetBuildNumber( void );
+int build_number( void );
 
 int DirectoryCount( const char* pPath );
 int DirectoryCopy( const char* pPath, MemFile* pFile );
@@ -431,7 +431,7 @@ void Host_Status_f( void )
 	// Server status information.
 	print("hostname:  %s\n", Cvar_VariableString("hostname"));
 	print("version :  %s\n", gpszVersionString);
-	print("build   :  %d\n", HalfLife_GetBuildNumber());
+	print("build   :  %d\n", build_number());
 	if (!noip)
 		print("tcp/ip  :  %s\n", NET_AdrToString(net_local_adr));
 	print(" map     :  %s\n", sv.name);
@@ -1821,7 +1821,7 @@ SAVERESTOREDATA* SaveGamestate( void )
 
 	// Write global data
 	memset(&header, 0, sizeof(header));
-	header.version = HalfLife_GetBuildNumber();
+	header.version = build_number();
 	header.skillLevel = skill.value;	// This is created from an int even though it's a float
 	header.entityCount = pSaveData->tableCount;
 	header.connectionCount = pSaveData->connectionCount;
@@ -2982,7 +2982,7 @@ Host_Version_f
 void Host_Version_f( void )
 {
 	Con_Printf("Protocol version %i\nExe version %s\n", net_protocol, gpszVersionString);
-	Con_Printf("Exe build: " __TIME__ " " __DATE__ " (%i)\n", HalfLife_GetBuildNumber());
+	Con_Printf("Exe build: " __TIME__ " " __DATE__ " (%i)\n", build_number());
 }
 
 /*

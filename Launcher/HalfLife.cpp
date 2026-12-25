@@ -26,7 +26,6 @@
 #include <string.h>
 
 #define ENGINE_HEAP_SIZE			18830848
-#define HALFLIFE_BUILD_NUMBER	2249
 #define FRONTEND_INPUT_DEPTH		10
 #define FRONTEND_PAD2_FIRST			310
 #define FRONTEND_PAD2_END			336
@@ -175,16 +174,6 @@ void HalfLife_GetCDKey( char* key, int* length, int* dedicated )
 	*dedicated = 0;
 	*length = 13;
 	memcpy(key, "2712128302580", 13);
-}
-
-/*
-=======================
-HalfLife_GetBuildNumber
-=======================
-*/
-int HalfLife_GetBuildNumber( void )
-{
-	return HALFLIFE_BUILD_NUMBER;
 }
 
 /*
