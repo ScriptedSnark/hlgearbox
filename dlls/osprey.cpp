@@ -108,17 +108,6 @@ public:
 
 LINK_ENTITY_TO_CLASS( monster_osprey, COsprey );
 
-void RegisterOspreyMethods()
-{
-	RegisterMethodPointer("212", &COsprey::DeployThink);
-	RegisterMethodPointer("213", &COsprey::FlyThink);
-	RegisterMethodPointer("214", &COsprey::DyingThink);
-	RegisterMethodPointer("215", &COsprey::FindAllThink);
-	RegisterMethodPointer("216", &COsprey::HoverThink);
-	RegisterMethodPointer("217", &COsprey::CrashTouch);
-	RegisterMethodPointer("218", &COsprey::CommandUse);
-}
-
 TYPEDESCRIPTION	COsprey::m_SaveData[] = 
 {
 	DEFINE_FIELD( COsprey, m_pGoalEnt, FIELD_CLASSPTR ),
@@ -780,6 +769,17 @@ void COsprey :: ShowDamage( void )
 	}
 }
 
+void RegisterOspreyMethods()
+{
+	RegisterMethodPointer("212", &COsprey::DeployThink);
+	RegisterMethodPointer("213", &COsprey::FlyThink);
+	RegisterMethodPointer("214", &COsprey::DyingThink);
+	RegisterMethodPointer("215", &COsprey::FindAllThink);
+	RegisterMethodPointer("216", &COsprey::HoverThink);
+	RegisterMethodPointer("217", &COsprey::CrashTouch);
+	RegisterMethodPointer("218", &COsprey::CommandUse);
+}
+
 
 void COsprey::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType)
 {
@@ -815,8 +815,3 @@ void COsprey::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 		UTIL_Sparks( ptr->vecEndPos );
 	}
 }
-
-
-
-
-

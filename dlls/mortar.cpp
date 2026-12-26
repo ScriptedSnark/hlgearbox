@@ -201,14 +201,6 @@ public:
 	int m_spriteTexture;
 };
 
-LINK_ENTITY_TO_CLASS( monster_mortar, CMortar );
-
-void RegisterMortarMethods()
-{
-	RegisterMethodPointer("192", &CMortar::MortarExplode);
-	RegisterMethodPointer("193", &CFuncMortarField::FieldUse);
-}
-
 void CMortar::Spawn( )
 {
 	pev->movetype	= MOVETYPE_NONE;
@@ -312,6 +304,14 @@ void CMortar::MortarExplode( void )
 #endif
 
 }
+
+void RegisterMortarMethods()
+{
+	RegisterMethodPointer("192", &CMortar::MortarExplode);
+	RegisterMethodPointer("193", &CFuncMortarField::FieldUse);
+}
+
+LINK_ENTITY_TO_CLASS( monster_mortar, CMortar );
 
 
 #if 0

@@ -51,7 +51,6 @@ public:
 	EHANDLE m_hTalkTarget;
 	float m_flTalkTime;
 };
-LINK_ENTITY_TO_CLASS( monster_gman, CGMan );
 
 
 TYPEDESCRIPTION	CGMan::m_SaveData[] = 
@@ -235,3 +234,5 @@ void CGMan::PlayScriptedSentence( const char *pszSentence, float duration, float
 	m_flTalkTime = gpGlobals->time + duration;
 	m_hTalkTarget = pListener;
 }
+
+LINK_ENTITY_TO_CLASS( monster_gman, CGMan );

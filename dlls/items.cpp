@@ -49,14 +49,6 @@ private:
 
 LINK_ENTITY_TO_CLASS(item_generic, CGenericItem);
 
-void RegisterItemMethods()
-{
-	RegisterMethodPointer( "117", &CGenericItem::StartThink );
-	RegisterMethodPointer( "119", &CGenericItem::AnimateThink );
-	RegisterMethodPointer( "165", &CItem::Materialize );
-	RegisterMethodPointer( "166", &CItem::ItemTouch );
-}
-
 void CGenericItem::KeyValue( KeyValueData *pkvd )
 {
 	if ( FStrEq( pkvd->szKeyName, "sequencename" ) )
@@ -305,6 +297,14 @@ void CItem::Materialize( void )
 	}
 
 	SetTouch( &CItem::ItemTouch );
+}
+
+void RegisterItemMethods()
+{
+	RegisterMethodPointer( "117", &CGenericItem::StartThink );
+	RegisterMethodPointer( "119", &CGenericItem::AnimateThink );
+	RegisterMethodPointer( "165", &CItem::Materialize );
+	RegisterMethodPointer( "166", &CItem::ItemTouch );
 }
 
 #define SF_SUIT_SHORTLOGON		0x0001

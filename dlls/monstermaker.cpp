@@ -65,15 +65,6 @@ public:
 	int m_iMonsterSpawnFlags;
 };
 
-LINK_ENTITY_TO_CLASS( monstermaker, CMonsterMaker );
-
-void RegisterMonsterMakerMethods()
-{
-	RegisterMethodPointer("184", &CMonsterMaker::MakerThink);
-	RegisterMethodPointer("186", &CMonsterMaker::CyclicUse);
-	RegisterMethodPointer("187", &CMonsterMaker::ToggleUse);
-}
-
 TYPEDESCRIPTION	CMonsterMaker::m_SaveData[] = 
 {
 	DEFINE_FIELD( CMonsterMaker, m_iszMonsterClassname, FIELD_STRING ),
@@ -266,6 +257,15 @@ void CMonsterMaker::MakeMonster( void )
 	}
 }
 
+void RegisterMonsterMakerMethods()
+{
+	RegisterMethodPointer("184", &CMonsterMaker::MakerThink);
+	RegisterMethodPointer("186", &CMonsterMaker::CyclicUse);
+	RegisterMethodPointer("187", &CMonsterMaker::ToggleUse);
+}
+
+LINK_ENTITY_TO_CLASS( monstermaker, CMonsterMaker );
+
 //=========================================================
 // CyclicUse - drops one monster from the monstermaker
 // each time we call this.
@@ -320,5 +320,3 @@ void CMonsterMaker :: DeathNotice ( entvars_t *pevChild )
 		pevChild->owner = NULL;
 	}
 }
-
-

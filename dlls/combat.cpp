@@ -34,17 +34,6 @@
 #include "func_break.h"
 #include "MethodPointerTable.h"
 
-void RegisterCombatMethods()
-{
-	RegisterMethodPointer("055", &CGib::BounceGibTouch);
-	RegisterMethodPointer("056", &CGib::StickyGibTouch);
-	RegisterMethodPointer("058", &CBaseEntity::SUB_FadeOut);
-	RegisterMethodPointer("060", &CGib::WaitTillLand);
-	RegisterMethodPointer("061", &CBaseEntity::SUB_StartFadeOut);
-	RegisterMethodPointer("401", &CBaseEntity::SUB_FastFadeOut);
-	RegisterMethodPointer("114", &CBaseEntity::SUB_FadeOut);
-}
-
 extern DLL_GLOBAL Vector		g_vecAttackDir;
 extern DLL_GLOBAL int			g_iSkillLevel;
 
@@ -1649,6 +1638,17 @@ void CBaseEntity::FireBullets(ULONG cShots, Vector vecSrc, Vector vecDirShooting
 		}
 	}
 	ApplyMultiDamage(pev, pevAttacker);
+}
+
+void RegisterCombatMethods()
+{
+	RegisterMethodPointer("055", &CGib::BounceGibTouch);
+	RegisterMethodPointer("056", &CGib::StickyGibTouch);
+	RegisterMethodPointer("058", &CBaseEntity::SUB_FadeOut);
+	RegisterMethodPointer("060", &CGib::WaitTillLand);
+	RegisterMethodPointer("061", &CBaseEntity::SUB_StartFadeOut);
+	RegisterMethodPointer("401", &CBaseEntity::SUB_FastFadeOut);
+	RegisterMethodPointer("114", &CBaseEntity::SUB_FadeOut);
 }
 
 

@@ -144,14 +144,6 @@ private:
 
 
 
-LINK_ENTITY_TO_CLASS( monster_leech, CLeech );
-
-void RegisterLeechMethods()
-{
-	RegisterMethodPointer("168", &CLeech::DeadThink);
-	RegisterMethodPointer("169", &CLeech::SwimThink);
-}
-
 TYPEDESCRIPTION	CLeech::m_SaveData[] = 
 {
 	DEFINE_FIELD( CLeech, m_flTurning, FIELD_FLOAT ),
@@ -727,4 +719,10 @@ void CLeech::Killed(entvars_t *pevAttacker, int iGib)
 	SetThink( &CLeech::DeadThink );
 }
 
+void RegisterLeechMethods()
+{
+	RegisterMethodPointer("168", &CLeech::DeadThink);
+	RegisterMethodPointer("169", &CLeech::SwimThink);
+}
 
+LINK_ENTITY_TO_CLASS( monster_leech, CLeech );

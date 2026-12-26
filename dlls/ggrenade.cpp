@@ -34,23 +34,6 @@
 
 LINK_ENTITY_TO_CLASS( grenade, CGrenade );
 
-void RegisterGrenadeMethods()
-{
-	RegisterMethodPointer("022", &CGrenade::ExplodeTouch);
-	RegisterMethodPointer("120", &CGrenade::Detonate);
-	RegisterMethodPointer("121", &CGrenade::DangerSoundThink);
-	RegisterMethodPointer("123", &CGrenade::TumbleThink);
-	RegisterMethodPointer("124", &CGrenade::ExplodeTouch);
-	RegisterMethodPointer("125", &CGrenade::SlideTouch);
-	RegisterMethodPointer("126", &CGrenade::DetonateUse);
-	RegisterMethodPointer("127", &CGrenade::Detonate);
-	RegisterMethodPointer("128", &CGrenade::Smoke);
-	RegisterMethodPointer("129", &CGrenade::TumbleThink);
-	RegisterMethodPointer("130", &CGrenade::BounceTouch);
-	RegisterMethodPointer("247", &CGrenade::ExplodeTouch);
-	RegisterMethodPointer("251", &CGrenade::DetonateUse);
-}
-
 // Grenades flagged with this will be triggered when the owner calls detonateSatchelCharges
 #define SF_DETONATE		0x0001
 
@@ -546,5 +529,21 @@ void CGrenade :: UseSatchelCharges( entvars_t *pevOwner, SATCHELCODE code )
 	}
 }
 
-//======================end grenade
+void RegisterGrenadeMethods()
+{
+	RegisterMethodPointer("022", &CGrenade::ExplodeTouch);
+	RegisterMethodPointer("120", &CGrenade::Detonate);
+	RegisterMethodPointer("121", &CGrenade::DangerSoundThink);
+	RegisterMethodPointer("123", &CGrenade::TumbleThink);
+	RegisterMethodPointer("124", &CGrenade::ExplodeTouch);
+	RegisterMethodPointer("125", &CGrenade::SlideTouch);
+	RegisterMethodPointer("126", &CGrenade::DetonateUse);
+	RegisterMethodPointer("127", &CGrenade::Detonate);
+	RegisterMethodPointer("128", &CGrenade::Smoke);
+	RegisterMethodPointer("129", &CGrenade::TumbleThink);
+	RegisterMethodPointer("130", &CGrenade::BounceTouch);
+	RegisterMethodPointer("247", &CGrenade::ExplodeTouch);
+	RegisterMethodPointer("251", &CGrenade::DetonateUse);
+}
 
+//======================end grenade

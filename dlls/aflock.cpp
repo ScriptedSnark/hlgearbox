@@ -110,15 +110,6 @@ public:
 LINK_ENTITY_TO_CLASS( monster_flyer, CFlockingFlyer );
 LINK_ENTITY_TO_CLASS( monster_flyer_flock, CFlockingFlyerFlock );
 
-void RegisterFlockingFlyerMethods()
-{
-	RegisterMethodPointer("001", &CFlockingFlyer::FallHack);
-	RegisterMethodPointer("002", &CFlockingFlyer::FlockLeaderThink);
-	RegisterMethodPointer("003", &CFlockingFlyer::FlockFollowerThink);
-	RegisterMethodPointer("004", &CFlockingFlyer::IdleThink);
-	RegisterMethodPointer("005", &CFlockingFlyer::Start);
-}
-
 TYPEDESCRIPTION	CFlockingFlyer::m_SaveData[] = 
 {
 	DEFINE_FIELD( CFlockingFlyer, m_pSquadLeader, FIELD_CLASSPTR ),
@@ -161,6 +152,15 @@ void CFlockingFlyerFlock :: Spawn( )
 	SpawnFlock();
 
 	REMOVE_ENTITY(ENT(pev));		// dump the spawn ent
+}
+
+//=========================================================
+//=========================================================
+void CFlockingFlyer :: Precache( )
+{
+	//PRECACHE_MODEL("models/aflock.mdl");
+	PRECACHE_MODEL("models/boid.dol");
+	CFlockingFlyerFlock::PrecacheFlockSounds();
 }
 
 //=========================================================
@@ -240,15 +240,6 @@ void CFlockingFlyer :: Spawn( )
 	pev->frame = 0;
 	pev->nextthink = gpGlobals->time + 0.1;
 	SetThink( &CFlockingFlyer::IdleThink );
-}
-
-//=========================================================
-//=========================================================
-void CFlockingFlyer :: Precache( )
-{
-	//PRECACHE_MODEL("models/aflock.mdl");
-	PRECACHE_MODEL("models/boid.dol");
-	CFlockingFlyerFlock::PrecacheFlockSounds();
 }
 
 //=========================================================
@@ -665,6 +656,15 @@ void CFlockingFlyer :: FlockLeaderThink( void )
 	BoidAdvanceFrame( );
 	
 	return;
+}
+
+void RegisterFlockingFlyerMethods()
+{
+	RegisterMethodPointer("001", &CFlockingFlyer::FallHack);
+	RegisterMethodPointer("002", &CFlockingFlyer::FlockLeaderThink);
+	RegisterMethodPointer("003", &CFlockingFlyer::FlockFollowerThink);
+	RegisterMethodPointer("004", &CFlockingFlyer::IdleThink);
+	RegisterMethodPointer("005", &CFlockingFlyer::Start);
 }
 
 //=========================================================

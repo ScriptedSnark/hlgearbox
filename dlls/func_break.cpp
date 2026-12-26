@@ -423,6 +423,19 @@ void CBreakable::DamageSound( void )
 		EMIT_SOUND_DYN(ENT(pev), CHAN_VOICE, rgpsz[RANDOM_LONG(0,i-1)], fvol, ATTN_NORM, 0, pitch);
 }
 
+// Break when triggered
+void CBreakable::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( IsBreakable() )
+	{
+		pev->angles.y = m_angle;
+		UTIL_MakeVectors(pev->angles);
+		g_vecAttackDir = gpGlobals->v_forward;
+
+		Die();
+	}
+}
+
 void CBreakable::BreakTouch( CBaseEntity *pOther )
 {
 	float flDamage;
@@ -472,19 +485,6 @@ void CBreakable::BreakTouch( CBaseEntity *pOther )
 //
 // Smash the our breakable object
 //
-
-// Break when triggered
-void CBreakable::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
-{
-	if ( IsBreakable() )
-	{
-		pev->angles.y = m_angle;
-		UTIL_MakeVectors(pev->angles);
-		g_vecAttackDir = gpGlobals->v_forward;
-
-		Die();
-	}
-}
 
 
 void CBreakable::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType )
@@ -1002,4 +1002,3 @@ void RegisterBreakableMethods()
 	RegisterMethodPointer("111", &CBreakable::Die);
 	RegisterMethodPointer("113", &CBreakable::BreakTouch);
 }
-

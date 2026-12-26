@@ -181,11 +181,6 @@ void CLight::SendEntityLight( void )
 	MESSAGE_END();
 }
 
-void RegisterLightMethods()
-{
-	RegisterMethodPointer("170", &CLight::DelayedLightThink);
-}
-
 //
 // shut up spawn functions for new spotlights
 //
@@ -254,4 +249,9 @@ void CEnvLight :: Spawn( void )
 	CVAR_SET_STRING( "cl_skyvec_z", szVector );
 
 	CLight::Spawn( );
+}
+
+void RegisterLightMethods()
+{
+	RegisterMethodPointer("170", &CLight::DelayedLightThink);
 }

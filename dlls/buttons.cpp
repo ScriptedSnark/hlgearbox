@@ -1330,19 +1330,6 @@ void CButtonToggleIndicator::Spawn( void )
 	pev->effects = EF_NODRAW;
 }
 
-void CButtonToggleIndicator::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
-{
-	CBaseEntity *pTarget = UTIL_FindEntityByTargetname( NULL, STRING(pev->target) );
-
-	if ( pTarget )
-	{
-		if ( FBitSet( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR ) )
-			ClearBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
-		else
-			SetBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
-	}
-}
-
 void RegisterButtonMethods()
 {
 	RegisterMethodPointer("040", &CBaseButton::ButtonBackHome);
@@ -1359,4 +1346,17 @@ void RegisterButtonMethods()
 	RegisterMethodPointer("052", &CBaseButton::ButtonUse);
 	RegisterMethodPointer("053", &CEnvSpark::SparkStart);
 	RegisterMethodPointer("054", &CEnvSpark::SparkStop);
+}
+
+void CButtonToggleIndicator::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	CBaseEntity *pTarget = UTIL_FindEntityByTargetname( NULL, STRING(pev->target) );
+
+	if ( pTarget )
+	{
+		if ( FBitSet( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR ) )
+			ClearBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
+		else
+			SetBits( pTarget->pev->spawnflags, SF_BUTTON_NO_INDICATOR );
+	}
 }

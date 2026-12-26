@@ -220,13 +220,6 @@ void CCorpse::FadeOut( void )
 	}
 }
 
-void RegisterWorldMethods()
-{
-	RegisterMethodPointer( "153", &CDecal::StaticDecal );
-	RegisterMethodPointer( "154", &CDecal::TriggerDecal );
-	RegisterMethodPointer( "155", &CCorpse::FadeOut );
-}
-
 void InitBodyQue( void )
 {
 	string_t	istrClassname = MAKE_STRING("bodyque");
@@ -765,4 +758,11 @@ void CWorld :: KeyValue( KeyValueData *pkvd )
 			}
 		}
 	}
+}
+
+void RegisterWorldMethods()
+{
+	RegisterMethodPointer( "153", &CDecal::StaticDecal );
+	RegisterMethodPointer( "154", &CDecal::TriggerDecal );
+	RegisterMethodPointer( "155", &CCorpse::FadeOut );
 }

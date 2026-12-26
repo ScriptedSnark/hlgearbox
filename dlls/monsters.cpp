@@ -37,14 +37,6 @@
 #include "doors.h"
 #include "MethodPointerTable.h"
 
-void RegisterMonsterMethods()
-{
-	RegisterMethodPointer("188", &CBaseMonster::CallMonsterThink);
-	RegisterMethodPointer("189", &CBaseMonster::CorpseFallThink);
-	RegisterMethodPointer("190", &CBaseMonster::MonsterInitThink);
-	RegisterMethodPointer("191", &CBaseMonster::MonsterUse);
-}
-
 #define MONSTER_CUT_CORNER_DIST		8 // 8 means the monster's bounding box is contained without the box of the node in WC
 
 
@@ -3542,4 +3534,12 @@ void CBaseMonster :: ResetAIEvents( void )
 		pEvent->m_fActive = 0;
 		m_hAIEvent = NULL;
 	}
+}
+
+void RegisterMonsterMethods()
+{
+	RegisterMethodPointer("188", &CBaseMonster::CallMonsterThink);
+	RegisterMethodPointer("189", &CBaseMonster::CorpseFallThink);
+	RegisterMethodPointer("190", &CBaseMonster::MonsterInitThink);
+	RegisterMethodPointer("191", &CBaseMonster::MonsterUse);
 }

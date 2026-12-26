@@ -79,15 +79,6 @@ void CFocusEmitter::KeyValue( KeyValueData *pkvd )
 	pkvd->fHandled = TRUE;
 }
 
-void CFocusEmitter::Precache( void )
-{
-	PRECACHE_MODEL( "models/focus_emitter.dol" );
-	PRECACHE_MODEL( "sprites/laserbeam.spz" );
-	PRECACHE_SOUND( "debris/beamstart5.wav" );
-
-	m_iExplosionSprite = PRECACHE_MODEL( "sprites/fexplo.spz" );
-}
-
 void CFocusEmitter::Spawn( void )
 {
 	Precache();
@@ -127,6 +118,15 @@ void CFocusEmitter::Spawn( void )
 	m_MonsterState = MONSTERSTATE_NONE;
 }
 
+void CFocusEmitter::Precache( void )
+{
+	PRECACHE_MODEL( "models/focus_emitter.dol" );
+	PRECACHE_MODEL( "sprites/laserbeam.spz" );
+	PRECACHE_SOUND( "debris/beamstart5.wav" );
+
+	m_iExplosionSprite = PRECACHE_MODEL( "sprites/fexplo.spz" );
+}
+
 void CFocusEmitter::SetObjectCollisionBox( void )
 {
 	pev->absmin = pev->origin + Vector( -240, -240, 0 );
@@ -141,39 +141,6 @@ void CFocusEmitter::DropThink( void )
 			pev->origin.x, pev->origin.y, pev->origin.z );
 		UTIL_Remove( this );
 	}
-}
-
-void CFocusEmitter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
-{
-	if ( value == 256 )
-	{
-		if ( pActivator && FClassnameIs( pActivator->pev, "info_emittertarget" ) )
-		{
-			m_hEmitterTarget = pActivator;
-			AimAtTarget();
-			m_flTurnCount = 5;
-		}
-	}
-	else if ( !m_fDeployed )
-	{
-		pev->sequence = LookupSequence( "deploy" );
-		pev->frame = 0;
-		ResetSequenceInfo();
-
-		SetThink( &CFocusEmitter::DeployThink );
-		pev->nextthink = gpGlobals->time + 0.1f;
-	}
-	else if ( !m_fRotating )
-	{
-		SetThink( &CFocusEmitter::RotateThink );
-		m_flNextTurn = 0;
-		pev->nextthink = gpGlobals->time + 0.1f;
-
-		m_fRotating = TRUE;
-		m_fUsedAgain = FALSE;
-	}
-	else
-		m_fUsedAgain = TRUE;
 }
 
 void CFocusEmitter::DeployThink( void )
@@ -388,6 +355,39 @@ void CFocusEmitter::RotateThink( void )
 	}
 
 	m_flTurnCount += 1;
+}
+
+void CFocusEmitter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( value == 256 )
+	{
+		if ( pActivator && FClassnameIs( pActivator->pev, "info_emittertarget" ) )
+		{
+			m_hEmitterTarget = pActivator;
+			AimAtTarget();
+			m_flTurnCount = 5;
+		}
+	}
+	else if ( !m_fDeployed )
+	{
+		pev->sequence = LookupSequence( "deploy" );
+		pev->frame = 0;
+		ResetSequenceInfo();
+
+		SetThink( &CFocusEmitter::DeployThink );
+		pev->nextthink = gpGlobals->time + 0.1f;
+	}
+	else if ( !m_fRotating )
+	{
+		SetThink( &CFocusEmitter::RotateThink );
+		m_flNextTurn = 0;
+		pev->nextthink = gpGlobals->time + 0.1f;
+
+		m_fRotating = TRUE;
+		m_fUsedAgain = FALSE;
+	}
+	else
+		m_fUsedAgain = TRUE;
 }
 
 void CFocusEmitter::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType )

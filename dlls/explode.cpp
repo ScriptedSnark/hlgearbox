@@ -261,11 +261,6 @@ void CEnvExplosion::Smoke( void )
 	}
 }
 
-void RegisterExplosionMethods()
-{
-	RegisterMethodPointer("105", &CEnvExplosion::Smoke);
-}
-
 
 // HACKHACK -- create one of these and fake a keyvalue to get the right explosion setup
 void ExplosionCreate( const Vector &center, const Vector &angles, edict_t *pOwner, int magnitude, BOOL doDamage )
@@ -283,4 +278,9 @@ void ExplosionCreate( const Vector &center, const Vector &angles, edict_t *pOwne
 
 	pExplosion->Spawn();
 	pExplosion->Use( NULL, NULL, USE_TOGGLE, 0 );
+}
+
+void RegisterExplosionMethods()
+{
+	RegisterMethodPointer("105", &CEnvExplosion::Smoke);
 }

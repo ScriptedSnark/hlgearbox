@@ -1405,15 +1405,6 @@ class CControllerZapBall : public CBaseMonster
 };
 LINK_ENTITY_TO_CLASS( controller_energy_ball, CControllerZapBall );
 
-void RegisterControllerMethods()
-{
-	RegisterMethodPointer("062", &CControllerHeadBall::DieThink);
-	RegisterMethodPointer("063", &CControllerHeadBall::HuntThink);
-	RegisterMethodPointer("064", &CControllerZapBall::AnimateThink);
-	RegisterMethodPointer("065", &CControllerHeadBall::BounceTouch);
-	RegisterMethodPointer("066", &CControllerZapBall::ExplodeTouch);
-}
-
 
 void CControllerZapBall :: Spawn( void )
 {
@@ -1489,6 +1480,15 @@ void CControllerZapBall::ExplodeTouch( CBaseEntity *pOther )
 	}
 
 	UTIL_Remove( this );
+}
+
+void RegisterControllerMethods()
+{
+	RegisterMethodPointer("062", &CControllerHeadBall::DieThink);
+	RegisterMethodPointer("063", &CControllerHeadBall::HuntThink);
+	RegisterMethodPointer("064", &CControllerZapBall::AnimateThink);
+	RegisterMethodPointer("065", &CControllerHeadBall::BounceTouch);
+	RegisterMethodPointer("066", &CControllerZapBall::ExplodeTouch);
 }
 
 

@@ -514,17 +514,17 @@ void CBabyCrab :: Spawn( void )
 	m_iObjectCaps = FStrEq( STRING(gpGlobals->mapname), "c4a2b" ) ? 0 : FCAP_ACROSS_TRANSITION;
 }
 
-void CBabyCrab :: Precache( void )
-{
-	PRECACHE_MODEL( "models/baby_headcrab.dol" );
-	CHeadCrab::Precache();
-}
-
 
 int CBabyCrab :: Restore( CRestore &restore )
 {
 	m_iObjectCaps = FStrEq( STRING(gpGlobals->mapname), "c4a2b" ) ? 0 : FCAP_ACROSS_TRANSITION;
 	return CHeadCrab::Restore( restore );
+}
+
+void CBabyCrab :: Precache( void )
+{
+	PRECACHE_MODEL( "models/baby_headcrab.dol" );
+	CHeadCrab::Precache();
 }
 
 

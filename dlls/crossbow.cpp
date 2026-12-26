@@ -51,13 +51,6 @@ public:
 };
 LINK_ENTITY_TO_CLASS( crossbow_bolt, CCrossbowBolt );
 
-void RegisterCrossbowMethods()
-{
-	RegisterMethodPointer("071", &CCrossbowBolt::BubbleThink);
-	RegisterMethodPointer("072", &CCrossbowBolt::ExplodeThink);
-	RegisterMethodPointer("074", &CCrossbowBolt::BoltTouch);
-}
-
 CCrossbowBolt *CCrossbowBolt::BoltCreate( void )
 {
 	// Create a new entity with CCrossbowBolt private data
@@ -606,6 +599,13 @@ void CCrossbow::WeaponIdle( void )
 			}
 		}
 	}
+}
+
+void RegisterCrossbowMethods()
+{
+	RegisterMethodPointer("071", &CCrossbowBolt::BubbleThink);
+	RegisterMethodPointer("072", &CCrossbowBolt::ExplodeThink);
+	RegisterMethodPointer("074", &CCrossbowBolt::BoltTouch);
 }
 
 

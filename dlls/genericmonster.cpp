@@ -317,8 +317,6 @@ public:
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 };
 
-LINK_ENTITY_TO_CLASS( trigger_resetgeneric, CTriggerResetGeneric );
-
 void CTriggerResetGeneric :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	CBaseEntity *pEntity = UTIL_FindEntityByTargetname( NULL, STRING(pev->target) );
@@ -351,3 +349,5 @@ void CTriggerResetGeneric :: Use( CBaseEntity *pActivator, CBaseEntity *pCaller,
 			pPlayer->ClearTarget();
 	}
 }
+
+LINK_ENTITY_TO_CLASS( trigger_resetgeneric, CTriggerResetGeneric );

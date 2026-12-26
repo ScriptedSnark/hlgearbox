@@ -215,24 +215,6 @@ public:
 	int m_nFrames;
 };
 
-LINK_ENTITY_TO_CLASS( nihilanth_energy_ball, CNihilanthHVR );
-
-void RegisterNihilanthMethods()
-{
-	RegisterMethodPointer("194", &CNihilanth::DyingThink);
-	RegisterMethodPointer("195", &CNihilanth::HuntThink);
-	RegisterMethodPointer("196", &CNihilanth::StartupThink);
-	RegisterMethodPointer("197", &CNihilanthHVR::DissipateThink);
-	RegisterMethodPointer("198", &CNihilanthHVR::HoverThink);
-	RegisterMethodPointer("199", &CNihilanthHVR::TeleportThink);
-	RegisterMethodPointer("200", &CNihilanthHVR::ZapThink);
-	RegisterMethodPointer("201", &CNihilanthHVR::BounceTouch);
-	RegisterMethodPointer("203", &CNihilanthHVR::RemoveTouch);
-	RegisterMethodPointer("204", &CNihilanthHVR::TeleportTouch);
-	RegisterMethodPointer("205", &CNihilanthHVR::ZapTouch);
-	RegisterMethodPointer("206", &CNihilanth::CommandUse);
-}
-
 
 TYPEDESCRIPTION	CNihilanthHVR::m_SaveData[] = 
 {
@@ -1838,6 +1820,24 @@ void CNihilanthHVR::RemoveTouch( CBaseEntity *pOther )
 	STOP_SOUND(edict(), CHAN_WEAPON, "x/x_teleattack1.wav" );
 	UTIL_Remove( this );
 }
+
+void RegisterNihilanthMethods()
+{
+	RegisterMethodPointer("194", &CNihilanth::DyingThink);
+	RegisterMethodPointer("195", &CNihilanth::HuntThink);
+	RegisterMethodPointer("196", &CNihilanth::StartupThink);
+	RegisterMethodPointer("197", &CNihilanthHVR::DissipateThink);
+	RegisterMethodPointer("198", &CNihilanthHVR::HoverThink);
+	RegisterMethodPointer("199", &CNihilanthHVR::TeleportThink);
+	RegisterMethodPointer("200", &CNihilanthHVR::ZapThink);
+	RegisterMethodPointer("201", &CNihilanthHVR::BounceTouch);
+	RegisterMethodPointer("203", &CNihilanthHVR::RemoveTouch);
+	RegisterMethodPointer("204", &CNihilanthHVR::TeleportTouch);
+	RegisterMethodPointer("205", &CNihilanthHVR::ZapTouch);
+	RegisterMethodPointer("206", &CNihilanth::CommandUse);
+}
+
+LINK_ENTITY_TO_CLASS( nihilanth_energy_ball, CNihilanthHVR );
 
 void CNihilanthHVR::BounceTouch( CBaseEntity *pOther )
 {

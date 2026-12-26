@@ -371,46 +371,6 @@ void CHalfLifeMultiplay :: InitHUD( CBasePlayer *pl )
 		pl->SendAmmoUpdate();
 }
 
-BOOL CHalfLifeMultiplay::ClientCommand( CBasePlayer *, const char *pcmd )
-{
-	if ( FStrEq( pcmd, "coopswitch" ) )
-	{
-		if ( CMD_ARGC() < 2 )
-			return FALSE;
-
-		int iClient = atoi( CMD_ARGV(1) );
-		if ( iClient >= 0 && iClient < gpGlobals->maxClients )
-		{
-			CBasePlayer *pClient = (CBasePlayer *)UTIL_PlayerByIndex( iClient + 1 );
-			if ( pClient )
-			{
-				char szCommand[32];
-				pClient->m_fShowScores = !pClient->m_fShowScores;
-				if ( pClient->m_fShowScores )
-					sprintf( szCommand, "+showscores %d\n", iClient );
-				else
-					sprintf( szCommand, "-showscores %d\n", iClient );
-				CLIENT_COMMAND( pClient->edict(), szCommand );
-			}
-		}
-		return TRUE;
-	}
-
-	if ( FStrEq( pcmd, "slowmo" ) )
-	{
-		cvar_t *pSlowmo = GetEngineCVar( "cheat_slowmo" );
-		if ( pSlowmo && pSlowmo->value > 0 && m_flNextSlowmoTime <= gpGlobals->time )
-		{
-			m_flSlowmoEndTime = gpGlobals->time + 4.0f;
-			m_flNextSlowmoTime = gpGlobals->time + 25.0f;
-			SERVER_COMMAND( "host_framerate 0.007\n" );
-		}
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
 //=========================================================
 //=========================================================
 void CHalfLifeMultiplay :: ClientDisconnected( edict_t *pClient )
@@ -470,6 +430,46 @@ void CHalfLifeMultiplay :: PlayerThink( CBasePlayer *pPlayer )
 		pPlayer->pev->button = 0;
 		pPlayer->m_afButtonReleased = 0;
 	}
+}
+
+BOOL CHalfLifeMultiplay::ClientCommand( CBasePlayer *, const char *pcmd )
+{
+	if ( FStrEq( pcmd, "coopswitch" ) )
+	{
+		if ( CMD_ARGC() < 2 )
+			return FALSE;
+
+		int iClient = atoi( CMD_ARGV(1) );
+		if ( iClient >= 0 && iClient < gpGlobals->maxClients )
+		{
+			CBasePlayer *pClient = (CBasePlayer *)UTIL_PlayerByIndex( iClient + 1 );
+			if ( pClient )
+			{
+				char szCommand[32];
+				pClient->m_fShowScores = !pClient->m_fShowScores;
+				if ( pClient->m_fShowScores )
+					sprintf( szCommand, "+showscores %d\n", iClient );
+				else
+					sprintf( szCommand, "-showscores %d\n", iClient );
+				CLIENT_COMMAND( pClient->edict(), szCommand );
+			}
+		}
+		return TRUE;
+	}
+
+	if ( FStrEq( pcmd, "slowmo" ) )
+	{
+		cvar_t *pSlowmo = GetEngineCVar( "cheat_slowmo" );
+		if ( pSlowmo && pSlowmo->value > 0 && m_flNextSlowmoTime <= gpGlobals->time )
+		{
+			m_flSlowmoEndTime = gpGlobals->time + 4.0f;
+			m_flNextSlowmoTime = gpGlobals->time + 25.0f;
+			SERVER_COMMAND( "host_framerate 0.007\n" );
+		}
+		return TRUE;
+	}
+
+	return FALSE;
 }
 
 //=========================================================
@@ -987,4 +987,3 @@ void CHalfLifeMultiplay :: SendMOTDToClient( edict_t *client )
 	FREE_FILE( aFileList );
 }
 	
-

@@ -124,14 +124,6 @@ public:
 	void PainSound( void );
 };
 
-LINK_ENTITY_TO_CLASS( monster_ichthyosaur, CIchthyosaur );
-
-void RegisterIchthyosaurMethods()
-{
-	RegisterMethodPointer("163", &CIchthyosaur::BiteTouch);
-	RegisterMethodPointer("164", &CIchthyosaur::CombatUse);
-}
-
 TYPEDESCRIPTION	CIchthyosaur::m_SaveData[] = 
 {
 	DEFINE_FIELD( CIchthyosaur, m_SaveVelocity, FIELD_VECTOR ),
@@ -1071,6 +1063,14 @@ void CIchthyosaur::Swim( )
 
 	// UTIL_MoveToOrigin ( ENT(pev), pev->origin + Forward * speed, speed, MOVE_STRAFE );
 }
+
+void RegisterIchthyosaurMethods()
+{
+	RegisterMethodPointer("163", &CIchthyosaur::BiteTouch);
+	RegisterMethodPointer("164", &CIchthyosaur::CombatUse);
+}
+
+LINK_ENTITY_TO_CLASS( monster_ichthyosaur, CIchthyosaur );
 
 
 Vector CIchthyosaur::DoProbe(const Vector &Probe)

@@ -814,8 +814,6 @@ void CDeadBarney::KeyValue( KeyValueData *pkvd )
 		CBaseMonster::KeyValue( pkvd );
 }
 
-LINK_ENTITY_TO_CLASS( monster_barney_dead, CDeadBarney );
-
 //=========================================================
 // ********** DeadBarney SPAWN **********
 //=========================================================
@@ -840,4 +838,4 @@ void CDeadBarney :: Spawn( )
 	MonsterInitDead();
 }
 
-
+LINK_ENTITY_TO_CLASS( monster_barney_dead, CDeadBarney );

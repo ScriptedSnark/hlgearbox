@@ -31,18 +31,6 @@
 int iHornetTrail;
 int iHornetPuff;
 
-LINK_ENTITY_TO_CLASS( hornet, CHornet );
-
-void RegisterHornetMethods()
-{
-	RegisterMethodPointer("158", &CHornet::StartTrack);
-	RegisterMethodPointer("159", &CHornet::TrackTarget);
-	RegisterMethodPointer("160", &CHornet::DartTouch);
-	RegisterMethodPointer("161", &CHornet::DieTouch);
-	RegisterMethodPointer("162", &CHornet::TrackTouch);
-	RegisterMethodPointer("350", &CHornet::StartDart);
-}
-
 //=========================================================
 // Save/Restore
 //=========================================================
@@ -441,3 +429,14 @@ void CHornet::DieTouch ( CBaseEntity *pOther )
 	pev->nextthink = gpGlobals->time + 1;// stick around long enough for the sound to finish!
 }
 
+void RegisterHornetMethods()
+{
+	RegisterMethodPointer("158", &CHornet::StartTrack);
+	RegisterMethodPointer("159", &CHornet::TrackTarget);
+	RegisterMethodPointer("160", &CHornet::DartTouch);
+	RegisterMethodPointer("161", &CHornet::DieTouch);
+	RegisterMethodPointer("162", &CHornet::TrackTouch);
+	RegisterMethodPointer("350", &CHornet::StartDart);
+}
+
+LINK_ENTITY_TO_CLASS( hornet, CHornet );

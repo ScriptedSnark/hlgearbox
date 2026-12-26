@@ -183,19 +183,6 @@ void CMTank::KeyValue( KeyValueData *pkvd )
 	pkvd->fHandled = TRUE;
 }
 
-void CMTank::Precache( void )
-{
-	PRECACHE_MODEL( "models/tank.dol" );
-
-	if ( m_iszSpriteSmoke )
-		PRECACHE_MODEL( (char *)STRING(m_iszSpriteSmoke) );
-
-	if ( m_iszSpriteFlash )
-		PRECACHE_MODEL( (char *)STRING(m_iszSpriteFlash) );
-
-	UTIL_PrecacheOther( "monster_tank_shell" );
-}
-
 void CMTank::Spawn( void )
 {
 	Precache();
@@ -229,6 +216,19 @@ void CMTank::Spawn( void )
 
 	SetThink( &CMTank::InitializeThink );
 	pev->nextthink = gpGlobals->time + 0.3f;
+}
+
+void CMTank::Precache( void )
+{
+	PRECACHE_MODEL( "models/tank.dol" );
+
+	if ( m_iszSpriteSmoke )
+		PRECACHE_MODEL( (char *)STRING(m_iszSpriteSmoke) );
+
+	if ( m_iszSpriteFlash )
+		PRECACHE_MODEL( (char *)STRING(m_iszSpriteFlash) );
+
+	UTIL_PrecacheOther( "monster_tank_shell" );
 }
 
 void CMTank::TankUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
@@ -481,84 +481,6 @@ void CMTank::SetTankSequence( int sequence )
 		pev->framerate = 1;
 }
 
-BOOL CMTank::MoveTurret( void )
-{
-	BOOL fMoved = FALSE;
-
-	if ( m_vecCurAngles.x != m_vecGoalAngles.x )
-	{
-		float direction = m_vecCurAngles.x < m_vecGoalAngles.x ? 1 : -1;
-		m_vecCurAngles.x += m_fTurnRate * (direction * 0.1f);
-
-		if ( direction == 1 ? m_vecGoalAngles.x < m_vecCurAngles.x : m_vecCurAngles.x < m_vecGoalAngles.x )
-			m_vecCurAngles.x = m_vecGoalAngles.x;
-
-		SetBoneController( 0, m_iOrientation ? m_vecCurAngles.x : -m_vecCurAngles.x );
-		fMoved = TRUE;
-	}
-
-	if ( m_vecCurAngles.y != m_vecGoalAngles.y )
-	{
-		float direction = m_vecCurAngles.y < m_vecGoalAngles.y ? 1 : -1;
-		float distance = fabsf( m_vecGoalAngles.y - m_vecCurAngles.y );
-
-		if ( distance > 180 )
-		{
-			direction = -direction;
-			distance = 360 - distance;
-		}
-
-		if ( distance > 30 )
-		{
-			if ( m_fTurnRate < 10 * m_iBaseTurnRate )
-				m_fTurnRate += m_iBaseTurnRate;
-		}
-		else if ( m_fTurnRate > 45 )
-			m_fTurnRate -= m_iBaseTurnRate;
-		else
-			m_fTurnRate += m_iBaseTurnRate;
-
-		m_vecCurAngles.y += m_fTurnRate * (direction * 0.1f);
-
-		if ( m_vecCurAngles.y < 0 )
-			m_vecCurAngles.y += 360;
-		else if ( m_vecCurAngles.y >= 360 )
-			m_vecCurAngles.y -= 360;
-
-		if ( distance < m_iBaseTurnRate * 0.05f )
-			m_vecCurAngles.y = m_vecGoalAngles.y;
-
-		if ( m_iOrientation )
-			SetBoneController( 1, pev->angles.y - 180 - m_vecCurAngles.y );
-		else
-			SetBoneController( 1, m_vecCurAngles.y - pev->angles.y );
-
-		fMoved = TRUE;
-	}
-
-	if ( !fMoved )
-		m_fTurnRate = m_iBaseTurnRate;
-
-	return fMoved;
-}
-
-void CMTank::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType )
-{
-	if ( bitsDamageType & (DMG_BULLET | DMG_SLASH | DMG_CLUB) )
-	{
-		if ( !(bitsDamageType & DMG_CLUB) && (pev->dmgtime != gpGlobals->time || RANDOM_LONG( 0, 10 ) == 0) )
-		{
-			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2 ) );
-			pev->dmgtime = gpGlobals->time;
-		}
-
-		flDamage = 0.1f;
-	}
-
-	if ( pev->takedamage )
-		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
-}
-
 int CMTank::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
 {
 	if ( !pev->takedamage )
@@ -626,6 +548,84 @@ void CMTank::DeathThink( void )
 		pev->framerate = 0;
 		SetThink( NULL );
 	}
+}
+
+void CMTank::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType )
+{
+	if ( bitsDamageType & (DMG_BULLET | DMG_SLASH | DMG_CLUB) )
+	{
+		if ( !(bitsDamageType & DMG_CLUB) && (pev->dmgtime != gpGlobals->time || RANDOM_LONG( 0, 10 ) == 0) )
+		{
+			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2 ) );
+			pev->dmgtime = gpGlobals->time;
+		}
+
+		flDamage = 0.1f;
+	}
+
+	if ( pev->takedamage )
+		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
+}
+
+BOOL CMTank::MoveTurret( void )
+{
+	BOOL fMoved = FALSE;
+
+	if ( m_vecCurAngles.x != m_vecGoalAngles.x )
+	{
+		float direction = m_vecCurAngles.x < m_vecGoalAngles.x ? 1 : -1;
+		m_vecCurAngles.x += m_fTurnRate * (direction * 0.1f);
+
+		if ( direction == 1 ? m_vecGoalAngles.x < m_vecCurAngles.x : m_vecCurAngles.x < m_vecGoalAngles.x )
+			m_vecCurAngles.x = m_vecGoalAngles.x;
+
+		SetBoneController( 0, m_iOrientation ? m_vecCurAngles.x : -m_vecCurAngles.x );
+		fMoved = TRUE;
+	}
+
+	if ( m_vecCurAngles.y != m_vecGoalAngles.y )
+	{
+		float direction = m_vecCurAngles.y < m_vecGoalAngles.y ? 1 : -1;
+		float distance = fabsf( m_vecGoalAngles.y - m_vecCurAngles.y );
+
+		if ( distance > 180 )
+		{
+			direction = -direction;
+			distance = 360 - distance;
+		}
+
+		if ( distance > 30 )
+		{
+			if ( m_fTurnRate < 10 * m_iBaseTurnRate )
+				m_fTurnRate += m_iBaseTurnRate;
+		}
+		else if ( m_fTurnRate > 45 )
+			m_fTurnRate -= m_iBaseTurnRate;
+		else
+			m_fTurnRate += m_iBaseTurnRate;
+
+		m_vecCurAngles.y += m_fTurnRate * (direction * 0.1f);
+
+		if ( m_vecCurAngles.y < 0 )
+			m_vecCurAngles.y += 360;
+		else if ( m_vecCurAngles.y >= 360 )
+			m_vecCurAngles.y -= 360;
+
+		if ( distance < m_iBaseTurnRate * 0.05f )
+			m_vecCurAngles.y = m_vecGoalAngles.y;
+
+		if ( m_iOrientation )
+			SetBoneController( 1, pev->angles.y - 180 - m_vecCurAngles.y );
+		else
+			SetBoneController( 1, m_vecCurAngles.y - pev->angles.y );
+
+		fMoved = TRUE;
+	}
+
+	if ( !fMoved )
+		m_fTurnRate = m_iBaseTurnRate;
+
+	return fMoved;
 }
 
 void RegisterMonsterTankMethods( void )

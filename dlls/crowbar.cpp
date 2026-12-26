@@ -45,13 +45,6 @@ public:
 	int m_iSwing;
 	TraceResult m_trHit;
 };
-LINK_ENTITY_TO_CLASS( weapon_crowbar, CCrowbar );
-
-void RegisterCrowbarMethods()
-{
-	RegisterMethodPointer("075", &CCrowbar::Smack);
-	RegisterMethodPointer("076", &CCrowbar::SwingAgain);
-}
 
 
 
@@ -355,5 +348,10 @@ int CCrowbar::Swing( int fFirst )
 	return fDidHit;
 }
 
+void RegisterCrowbarMethods()
+{
+	RegisterMethodPointer("075", &CCrowbar::Smack);
+	RegisterMethodPointer("076", &CCrowbar::SwingAgain);
+}
 
-
+LINK_ENTITY_TO_CLASS( weapon_crowbar, CCrowbar );

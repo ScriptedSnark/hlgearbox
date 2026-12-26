@@ -32,8 +32,6 @@ public:
 	float m_flNextUseTime;
 };
 
-LINK_ENTITY_TO_CLASS( item_eyescanner, CEyeScanner );
-
 TYPEDESCRIPTION gEyeScannerSaveData[] =
 {
 	DEFINE_FIELD( CEyeScanner, m_flStopUseTime, FIELD_TIME ),
@@ -196,3 +194,5 @@ void RegisterEyeScannerMethods()
 {
 	RegisterMethodPointer("106", &CEyeScanner::Animate);
 }
+
+LINK_ENTITY_TO_CLASS( item_eyescanner, CEyeScanner );

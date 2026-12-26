@@ -14,6 +14,210 @@ extern int gmsgHudColor;
 
 #define SWAP(a,b,temp)	((temp)=(a),(a)=(b),(b)=(temp))
 
+void CHalfLifeCoOp::CreateSidekick( void )
+{
+	const char *pszName = coopslave.value > 0 ? "R-4913" : "Colette";
+	edict_t *pEntity = g_engfuncs.pfnCreateFakeClient ? g_engfuncs.pfnCreateFakeClient( pszName ) : NULL;
+
+	if ( FNullEnt( pEntity ) )
+	{
+		UTIL_ClientPrintAll( HUD_PRINTNOTIFY, "Max. Players reached.  Can't create AI Player!\n" );
+		if ( g_engfuncs.pfnIsDedicatedServer )
+			IS_DEDICATED_SERVER();
+
+		return;
+	}
+
+	CBasePlayer *pPlayer = GetClassPtr( (CBasePlayer *)&pEntity->v );
+	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnSetClientKeyValue )
+	{
+		if ( coopslave.value > 0 )
+			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
+		else
+			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
+	}
+
+	char szRejectReason[128];
+	pszName = coopslave.value > 0 ? "R-4913" : "Colette";
+
+	ClientConnect( pEntity, pszName, "127.0.0.1", szRejectReason );
+	DispatchSpawn( pEntity );
+	pPlayer->InitFakeClient();
+
+	m_iSidekickCount++;
+}
+
+void CHalfLifeCoOp::SwapPlayerState( CBasePlayer *pSidekick, CBasePlayer *pLocal )
+{
+	if ( !pSidekick || !pSidekick->IsAlive() || !pLocal )
+		return;
+
+	entvars_t *pevLocal = pLocal->pev;
+	entvars_t *pevSidekick = pSidekick->pev;
+
+	Vector vecTemp = pevLocal->origin;
+	pevLocal->origin = pevSidekick->origin;
+	UTIL_SetOrigin( pevLocal, pevLocal->origin );
+
+	pevSidekick->origin = vecTemp;
+	UTIL_SetOrigin( pevSidekick, pevSidekick->origin );
+
+	SWAP( pevLocal->v_angle, pevSidekick->v_angle, vecTemp );
+	pevLocal->fixangle = pevSidekick->fixangle = 1;
+
+	SWAP( pevLocal->angles, pevSidekick->angles, vecTemp );
+	pevLocal->ideal_yaw = pevLocal->angles.y;
+	pevSidekick->ideal_yaw = pevSidekick->angles.y;
+
+	SWAP( pevLocal->velocity, pevSidekick->velocity, vecTemp );
+	SWAP( pevLocal->avelocity, pevSidekick->avelocity, vecTemp );
+
+	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnInfoKeyValue && g_engfuncs.pfnSetClientKeyValue )
+	{
+		char szModel[128];
+		char *pLocalInfo = g_engfuncs.pfnGetInfoKeyBuffer( pLocal->edict() );
+		strncpy( szModel, g_engfuncs.pfnInfoKeyValue( pLocalInfo, "model" ), sizeof(szModel) );
+		szModel[sizeof(szModel) - 1] = 0;
+
+		char *pSidekickInfo = g_engfuncs.pfnGetInfoKeyBuffer( pSidekick->edict() );
+
+		g_engfuncs.pfnSetClientKeyValue( pLocal->entindex(), pLocalInfo, "model", g_engfuncs.pfnInfoKeyValue( pSidekickInfo, "model" ) );
+		g_engfuncs.pfnSetClientKeyValue( pSidekick->entindex(), pSidekickInfo, "model", szModel );
+	}
+
+	CBasePlayerItem *rgpItems[MAX_ITEM_TYPES];
+
+	memcpy( rgpItems, pLocal->m_rgpPlayerItems, sizeof(rgpItems) );
+	memcpy( pLocal->m_rgpPlayerItems, pSidekick->m_rgpPlayerItems, sizeof(rgpItems) );
+	memcpy( pSidekick->m_rgpPlayerItems, rgpItems, sizeof(rgpItems) );
+
+	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
+	{
+		for ( CBasePlayerItem *pItem = pLocal->m_rgpPlayerItems[i]; pItem; pItem = pItem->m_pNext )
+			pItem->m_pPlayer = pLocal;
+	}
+
+	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
+	{
+		for ( CBasePlayerItem *pItem = pSidekick->m_rgpPlayerItems[i]; pItem; pItem = pItem->m_pNext )
+			pItem->m_pPlayer = pSidekick;
+	}
+
+	CBasePlayerItem *pTemp;
+
+	SWAP( pLocal->m_pActiveItem, pSidekick->m_pActiveItem, pTemp );
+	SWAP( pLocal->m_pLastItem, pSidekick->m_pLastItem, pTemp );
+
+	int rgAmmo[MAX_AMMO_SLOTS];
+
+	memcpy( rgAmmo, pLocal->m_rgAmmo, sizeof(rgAmmo) );
+	memcpy( pLocal->m_rgAmmo, pSidekick->m_rgAmmo, sizeof(rgAmmo) );
+	memcpy( pSidekick->m_rgAmmo, rgAmmo, sizeof(rgAmmo) );
+
+	pLocal->SwitchWeapon( pLocal->m_pActiveItem );
+	pSidekick->SwitchWeapon( pSidekick->m_pActiveItem );
+
+	float flTemp;
+	int iTemp;
+
+	SWAP( pevLocal->health, pevSidekick->health, flTemp );
+	SWAP( pevLocal->armorvalue, pevSidekick->armorvalue, flTemp );
+	SWAP( pLocal->m_flFallVelocity, pSidekick->m_flFallVelocity, flTemp );
+	SWAP( pevLocal->weapons, pevSidekick->weapons, iTemp );
+	SWAP( pevLocal->deadflag, pevSidekick->deadflag, iTemp );
+
+	SWAP( pevLocal->view_ofs, pevSidekick->view_ofs, vecTemp );
+	SWAP( pevLocal->movetype, pevSidekick->movetype, iTemp );
+	SWAP( pevLocal->solid, pevSidekick->solid, iTemp );
+	SWAP( pevLocal->flags, pevSidekick->flags, iTemp );
+	SetBits( pevSidekick->flags, FL_FAKECLIENT );
+	SWAP( pevLocal->takedamage, pevSidekick->takedamage, flTemp );
+
+	SWAP( pevLocal->mins, pevSidekick->mins, vecTemp );
+	SWAP( pevLocal->maxs, pevSidekick->maxs, vecTemp );
+
+	UTIL_SetSize( pevLocal, pevLocal->mins, pevLocal->maxs );
+	UTIL_SetSize( pevSidekick, pevSidekick->mins, pevSidekick->maxs );
+
+	SWAP( pLocal->m_flFlashLightTime, pSidekick->m_flFlashLightTime, flTemp );
+	SWAP( pLocal->m_iFlashBattery, pSidekick->m_iFlashBattery, iTemp );
+
+	BOOL fLocalLight = pLocal->FlashlightIsOn();
+
+	if ( pSidekick->FlashlightIsOn() )
+		pLocal->FlashlightTurnOn();
+	else
+		pLocal->FlashlightTurnOff();
+
+	if ( fLocalLight )
+		pSidekick->FlashlightTurnOn();
+	else
+		pSidekick->FlashlightTurnOff();
+
+	SWAP( pevLocal->sequence, pevSidekick->sequence, iTemp );
+	SWAP( pevLocal->gaitsequence, pevSidekick->gaitsequence, iTemp );
+	SWAP( pevLocal->frame, pevSidekick->frame, flTemp );
+
+	pLocal->m_hEnemy = NULL;
+	pSidekick->m_hEnemy = NULL;
+
+	SWAP( pLocal->m_iTeamNum, pSidekick->m_iTeamNum, iTemp );
+	SWAP( pevLocal->frags, pevSidekick->frags, flTemp );
+	SWAP( pLocal->m_iDeaths, pSidekick->m_iDeaths, iTemp );
+	SWAP( pLocal->m_iShotsFired, pSidekick->m_iShotsFired, iTemp );
+	SWAP( pLocal->m_iShotsHit, pSidekick->m_iShotsHit, iTemp );
+	SWAP( pLocal->m_iDamageTaken, pSidekick->m_iDamageTaken, iTemp );
+
+	if ( coopslave.value <= 0 )
+	{
+		if ( pevLocal->modelindex > 0 )
+		{
+			int iBody = pLocal->m_iTeamNum == 1;
+			pLocal->SetBodygroup( 1, iBody );
+			pevLocal->skin = iBody;
+		}
+
+		if ( pevSidekick->modelindex > 0 )
+		{
+			int iBody = pSidekick->m_iTeamNum == 1;
+			pSidekick->SetBodygroup( 1, iBody );
+			pevSidekick->skin = iBody;
+		}
+	}
+}
+
+void CHalfLifeCoOp::SwitchCoOpPlayer( void )
+{
+	CBasePlayer *pLocal = (CBasePlayer *)UTIL_PlayerByIndex( m_rgPlayerSlots[0] );
+	CBasePlayer *pSidekick = (CBasePlayer *)UTIL_PlayerByIndex( m_rgPlayerSlots[1] );
+
+	if ( !pLocal || !pSidekick || !((pLocal->pev->flags | pSidekick->pev->flags) & FL_FAKECLIENT) )
+		return;
+
+	SwapPlayerState( pSidekick, pLocal );
+
+	ClearBits( pLocal->pev->flags, FL_FAKECLIENT );
+	ClearSwitchTarget( pLocal );
+
+	if ( coopslave.value <= 0 )
+	{
+		BOOL fFirstPlayer = pLocal->m_iTeamNum == 1;
+
+		MESSAGE_BEGIN( MSG_ONE, gmsgHudColor, NULL, pLocal->edict() );
+			WRITE_BYTE( fFirstPlayer ? 160 : 255 );
+			WRITE_BYTE( fFirstPlayer ? 160 : 128 );
+			WRITE_BYTE( fFirstPlayer ? 192 : 64 );
+		MESSAGE_END();
+	}
+
+	SetBits( pSidekick->pev->flags, FL_FAKECLIENT );
+	pSidekick->m_hFakeClientAttacker = NULL;
+	pSidekick->m_afFakeClientFlags = 0;
+	ClearSwitchTarget( pSidekick );
+
+	m_iCurrentRole = m_iCurrentRole == 1 ? 2 : 1;
+}
+
 CHalfLifeCoOp::CHalfLifeCoOp( void )
 {
 	m_DisableDeathMessages = FALSE;
@@ -188,39 +392,6 @@ BOOL CHalfLifeCoOp::ClientCommand( CBasePlayer *, const char *pcmd )
 	return FALSE;
 }
 
-void CHalfLifeCoOp::CreateSidekick( void )
-{
-	const char *pszName = coopslave.value > 0 ? "R-4913" : "Colette";
-	edict_t *pEntity = g_engfuncs.pfnCreateFakeClient ? g_engfuncs.pfnCreateFakeClient( pszName ) : NULL;
-
-	if ( FNullEnt( pEntity ) )
-	{
-		UTIL_ClientPrintAll( HUD_PRINTNOTIFY, "Max. Players reached.  Can't create AI Player!\n" );
-		if ( g_engfuncs.pfnIsDedicatedServer )
-			IS_DEDICATED_SERVER();
-
-		return;
-	}
-
-	CBasePlayer *pPlayer = GetClassPtr( (CBasePlayer *)&pEntity->v );
-	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnSetClientKeyValue )
-	{
-		if ( coopslave.value > 0 )
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
-		else
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
-	}
-
-	char szRejectReason[128];
-	pszName = coopslave.value > 0 ? "R-4913" : "Colette";
-
-	ClientConnect( pEntity, pszName, "127.0.0.1", szRejectReason );
-	DispatchSpawn( pEntity );
-	pPlayer->InitFakeClient();
-
-	m_iSidekickCount++;
-}
-
 BOOL CHalfLifeCoOp::RemoveSidekick( Vector &vecOrigin, Vector &vecAngles, CBasePlayer *pPlayer )
 {
 	for ( int i = 0; i < ARRAYSIZE( m_rgPlayerSlots ); i++ )
@@ -244,38 +415,6 @@ BOOL CHalfLifeCoOp::RemoveSidekick( Vector &vecOrigin, Vector &vecAngles, CBaseP
 	return FALSE;
 }
 
-void CHalfLifeCoOp::SwitchCoOpPlayer( void )
-{
-	CBasePlayer *pLocal = (CBasePlayer *)UTIL_PlayerByIndex( m_rgPlayerSlots[0] );
-	CBasePlayer *pSidekick = (CBasePlayer *)UTIL_PlayerByIndex( m_rgPlayerSlots[1] );
-
-	if ( !pLocal || !pSidekick || !((pLocal->pev->flags | pSidekick->pev->flags) & FL_FAKECLIENT) )
-		return;
-
-	SwapPlayerState( pSidekick, pLocal );
-
-	ClearBits( pLocal->pev->flags, FL_FAKECLIENT );
-	ClearSwitchTarget( pLocal );
-
-	if ( coopslave.value <= 0 )
-	{
-		BOOL fFirstPlayer = pLocal->m_iTeamNum == 1;
-
-		MESSAGE_BEGIN( MSG_ONE, gmsgHudColor, NULL, pLocal->edict() );
-			WRITE_BYTE( fFirstPlayer ? 160 : 255 );
-			WRITE_BYTE( fFirstPlayer ? 160 : 128 );
-			WRITE_BYTE( fFirstPlayer ? 192 : 64 );
-		MESSAGE_END();
-	}
-
-	SetBits( pSidekick->pev->flags, FL_FAKECLIENT );
-	pSidekick->m_hFakeClientAttacker = NULL;
-	pSidekick->m_afFakeClientFlags = 0;
-	ClearSwitchTarget( pSidekick );
-
-	m_iCurrentRole = m_iCurrentRole == 1 ? 2 : 1;
-}
-
 void CHalfLifeCoOp::ClearSwitchTarget( CBasePlayer *pPlayer )
 {
 	CBaseEntity *pTarget = pPlayer->m_hTargetedEnemy;
@@ -291,145 +430,6 @@ void CHalfLifeCoOp::ClearSwitchTarget( CBasePlayer *pPlayer )
 
 	if ( g_engfuncs.pfnSetLocalClientTarget )
 		g_engfuncs.pfnSetLocalClientTarget( 1, 0 );
-}
-
-void CHalfLifeCoOp::SwapPlayerState( CBasePlayer *pSidekick, CBasePlayer *pLocal )
-{
-	if ( !pSidekick || !pSidekick->IsAlive() || !pLocal )
-		return;
-
-	entvars_t *pevLocal = pLocal->pev;
-	entvars_t *pevSidekick = pSidekick->pev;
-
-	Vector vecTemp = pevLocal->origin;
-	pevLocal->origin = pevSidekick->origin;
-	UTIL_SetOrigin( pevLocal, pevLocal->origin );
-
-	pevSidekick->origin = vecTemp;
-	UTIL_SetOrigin( pevSidekick, pevSidekick->origin );
-
-	SWAP( pevLocal->v_angle, pevSidekick->v_angle, vecTemp );
-	pevLocal->fixangle = pevSidekick->fixangle = 1;
-
-	SWAP( pevLocal->angles, pevSidekick->angles, vecTemp );
-	pevLocal->ideal_yaw = pevLocal->angles.y;
-	pevSidekick->ideal_yaw = pevSidekick->angles.y;
-
-	SWAP( pevLocal->velocity, pevSidekick->velocity, vecTemp );
-	SWAP( pevLocal->avelocity, pevSidekick->avelocity, vecTemp );
-
-	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnInfoKeyValue && g_engfuncs.pfnSetClientKeyValue )
-	{
-		char szModel[128];
-		char *pLocalInfo = g_engfuncs.pfnGetInfoKeyBuffer( pLocal->edict() );
-		strncpy( szModel, g_engfuncs.pfnInfoKeyValue( pLocalInfo, "model" ), sizeof(szModel) );
-		szModel[sizeof(szModel) - 1] = 0;
-
-		char *pSidekickInfo = g_engfuncs.pfnGetInfoKeyBuffer( pSidekick->edict() );
-
-		g_engfuncs.pfnSetClientKeyValue( pLocal->entindex(), pLocalInfo, "model", g_engfuncs.pfnInfoKeyValue( pSidekickInfo, "model" ) );
-		g_engfuncs.pfnSetClientKeyValue( pSidekick->entindex(), pSidekickInfo, "model", szModel );
-	}
-
-	CBasePlayerItem *rgpItems[MAX_ITEM_TYPES];
-
-	memcpy( rgpItems, pLocal->m_rgpPlayerItems, sizeof(rgpItems) );
-	memcpy( pLocal->m_rgpPlayerItems, pSidekick->m_rgpPlayerItems, sizeof(rgpItems) );
-	memcpy( pSidekick->m_rgpPlayerItems, rgpItems, sizeof(rgpItems) );
-
-	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
-	{
-		for ( CBasePlayerItem *pItem = pLocal->m_rgpPlayerItems[i]; pItem; pItem = pItem->m_pNext )
-			pItem->m_pPlayer = pLocal;
-	}
-
-	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
-	{
-		for ( CBasePlayerItem *pItem = pSidekick->m_rgpPlayerItems[i]; pItem; pItem = pItem->m_pNext )
-			pItem->m_pPlayer = pSidekick;
-	}
-
-	CBasePlayerItem *pTemp;
-
-	SWAP( pLocal->m_pActiveItem, pSidekick->m_pActiveItem, pTemp );
-	SWAP( pLocal->m_pLastItem, pSidekick->m_pLastItem, pTemp );
-
-	int rgAmmo[MAX_AMMO_SLOTS];
-
-	memcpy( rgAmmo, pLocal->m_rgAmmo, sizeof(rgAmmo) );
-	memcpy( pLocal->m_rgAmmo, pSidekick->m_rgAmmo, sizeof(rgAmmo) );
-	memcpy( pSidekick->m_rgAmmo, rgAmmo, sizeof(rgAmmo) );
-
-	pLocal->SwitchWeapon( pLocal->m_pActiveItem );
-	pSidekick->SwitchWeapon( pSidekick->m_pActiveItem );
-
-	float flTemp;
-	int iTemp;
-
-	SWAP( pevLocal->health, pevSidekick->health, flTemp );
-	SWAP( pevLocal->armorvalue, pevSidekick->armorvalue, flTemp );
-	SWAP( pLocal->m_flFallVelocity, pSidekick->m_flFallVelocity, flTemp );
-	SWAP( pevLocal->weapons, pevSidekick->weapons, iTemp );
-	SWAP( pevLocal->deadflag, pevSidekick->deadflag, iTemp );
-
-	SWAP( pevLocal->view_ofs, pevSidekick->view_ofs, vecTemp );
-	SWAP( pevLocal->movetype, pevSidekick->movetype, iTemp );
-	SWAP( pevLocal->solid, pevSidekick->solid, iTemp );
-	SWAP( pevLocal->flags, pevSidekick->flags, iTemp );
-	SetBits( pevSidekick->flags, FL_FAKECLIENT );
-	SWAP( pevLocal->takedamage, pevSidekick->takedamage, flTemp );
-
-	SWAP( pevLocal->mins, pevSidekick->mins, vecTemp );
-	SWAP( pevLocal->maxs, pevSidekick->maxs, vecTemp );
-
-	UTIL_SetSize( pevLocal, pevLocal->mins, pevLocal->maxs );
-	UTIL_SetSize( pevSidekick, pevSidekick->mins, pevSidekick->maxs );
-
-	SWAP( pLocal->m_flFlashLightTime, pSidekick->m_flFlashLightTime, flTemp );
-	SWAP( pLocal->m_iFlashBattery, pSidekick->m_iFlashBattery, iTemp );
-
-	BOOL fLocalLight = pLocal->FlashlightIsOn();
-
-	if ( pSidekick->FlashlightIsOn() )
-		pLocal->FlashlightTurnOn();
-	else
-		pLocal->FlashlightTurnOff();
-
-	if ( fLocalLight )
-		pSidekick->FlashlightTurnOn();
-	else
-		pSidekick->FlashlightTurnOff();
-
-	SWAP( pevLocal->sequence, pevSidekick->sequence, iTemp );
-	SWAP( pevLocal->gaitsequence, pevSidekick->gaitsequence, iTemp );
-	SWAP( pevLocal->frame, pevSidekick->frame, flTemp );
-
-	pLocal->m_hEnemy = NULL;
-	pSidekick->m_hEnemy = NULL;
-
-	SWAP( pLocal->m_iTeamNum, pSidekick->m_iTeamNum, iTemp );
-	SWAP( pevLocal->frags, pevSidekick->frags, flTemp );
-	SWAP( pLocal->m_iDeaths, pSidekick->m_iDeaths, iTemp );
-	SWAP( pLocal->m_iShotsFired, pSidekick->m_iShotsFired, iTemp );
-	SWAP( pLocal->m_iShotsHit, pSidekick->m_iShotsHit, iTemp );
-	SWAP( pLocal->m_iDamageTaken, pSidekick->m_iDamageTaken, iTemp );
-
-	if ( coopslave.value <= 0 )
-	{
-		if ( pevLocal->modelindex > 0 )
-		{
-			int iBody = pLocal->m_iTeamNum == 1;
-			pLocal->SetBodygroup( 1, iBody );
-			pevLocal->skin = iBody;
-		}
-
-		if ( pevSidekick->modelindex > 0 )
-		{
-			int iBody = pSidekick->m_iTeamNum == 1;
-			pSidekick->SetBodygroup( 1, iBody );
-			pevSidekick->skin = iBody;
-		}
-	}
 }
 
 BOOL CHalfLifeCoOp::ClientConnected( edict_t *, const char *, const char *, char [128] )
@@ -577,23 +577,6 @@ void CHalfLifeCoOp::PlayerSpawn( CBasePlayer *pPlayer )
 	pPlayer->InitInfiniteAmmo( FALSE, &m_fInfiniteAmmo );
 }
 
-edict_t *CHalfLifeCoOp::GetPlayerSpawnSpot( CBasePlayer *pPlayer )
-{
-	if ( !m_fUseSidekickSpawn )
-		return CHalfLifeMultiplay::GetPlayerSpawnSpot( pPlayer );
-
-	pPlayer->pev->origin = m_vecSidekickOrigin + Vector( 0, 0, 1 );
-	pPlayer->pev->v_angle = g_vecZero;
-	pPlayer->pev->velocity = g_vecZero;
-	pPlayer->pev->angles = m_vecSidekickAngles;
-	pPlayer->pev->punchangle = g_vecZero;
-	pPlayer->pev->fixangle = TRUE;
-
-	m_fUseSidekickSpawn = FALSE;
-
-	return NULL;
-}
-
 void CHalfLifeCoOp::PlayerThink( CBasePlayer * )
 {
 }
@@ -634,6 +617,23 @@ void CHalfLifeCoOp::PlayerKilled( CBasePlayer *pVictim, entvars_t *, entvars_t *
 
 	if ( pTrigger )
 		pTrigger->Use( pVictim, pVictim, USE_TOGGLE, 0 );
+}
+
+edict_t *CHalfLifeCoOp::GetPlayerSpawnSpot( CBasePlayer *pPlayer )
+{
+	if ( !m_fUseSidekickSpawn )
+		return CHalfLifeMultiplay::GetPlayerSpawnSpot( pPlayer );
+
+	pPlayer->pev->origin = m_vecSidekickOrigin + Vector( 0, 0, 1 );
+	pPlayer->pev->v_angle = g_vecZero;
+	pPlayer->pev->velocity = g_vecZero;
+	pPlayer->pev->angles = m_vecSidekickAngles;
+	pPlayer->pev->punchangle = g_vecZero;
+	pPlayer->pev->fixangle = TRUE;
+
+	m_fUseSidekickSpawn = FALSE;
+
+	return NULL;
 }
 
 void CHalfLifeCoOp::DeathNotice( CBasePlayer *, entvars_t *, entvars_t * )

@@ -29,6 +29,11 @@ TYPEDESCRIPTION gControllerHudSaveData[] =
 
 IMPLEMENT_SAVERESTORE_TABLE( CControllerHud, CPointEntity, gControllerHudSaveData );
 
+void CControllerHud :: Precache( void )
+{
+	PRECACHE_MODEL( "sprites/controller.spz" );
+}
+
 void CControllerHud :: Spawn( void )
 {
 	Precache();
@@ -38,11 +43,6 @@ void CControllerHud :: Spawn( void )
 	pev->effects = EF_NODRAW;
 
 	SetUse( &CControllerHud::ButtonUse );
-}
-
-void CControllerHud :: Precache( void )
-{
-	PRECACHE_MODEL( "sprites/controller.spz" );
 }
 
 void CControllerHud :: KeyValue( KeyValueData *pkvd )
