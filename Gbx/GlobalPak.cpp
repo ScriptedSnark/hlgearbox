@@ -16,6 +16,12 @@
 
 #define GLOBAL_PAK_PATH "PAKS\\GLOBAL.PAK;1"
 
+#if HLGBX_PS2SDK_OSS
+#define RESTORE_PAK_PATH GLOBAL_PAK_PATH
+#else
+#define RESTORE_PAK_PATH "PAKS\\GRESTORE.PAK;1"
+#endif
+
 enum
 {
 	GAMEPAK_UNLOADED = 1,
@@ -169,17 +175,19 @@ int GlobalPak_Restore( void )
 	int length, sector, sectors;
 	void* data;
 
-	if (!globalpak.data || !CD_FindFile(GLOBAL_PAK_PATH, &length, &sector, &sectors)
+	if (!globalpak.data || !CD_FindFile(RESTORE_PAK_PATH, &length, &sector, &sectors)
 		|| length < 4 || !CD_TryReadSectors(sector, 1, header)
 		|| CD_ReadWord(header) > (unsigned int)globalpak.length)
 		return 0;
 	data = StreamZip_LoadSectors(sector, sectors, STREAMZIP_FIXED, length, &length, globalpak.data);
 	globalpak_borrowed = 0;
-	if (!data)
-		return 0;
 
-	Mod_ReloadGlobalModels();
-	return 1;
+#if HLGBX_PS2SDK_OSS
+	if (data)
+		Mod_ReloadGlobalModels();
+#endif
+
+	return data != NULL;
 }
 
 /*

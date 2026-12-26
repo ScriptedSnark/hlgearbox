@@ -330,7 +330,9 @@ void	Mod_InitGame( void );
 void	Mod_InitLevel( void );
 void	Mod_AddGlobalModel( const char* name, void* data );
 void	Mod_AddGameModel( const char* name, void* data );
+#if HLGBX_PS2SDK_OSS
 void	Mod_ReloadGlobalModels( void );
+#endif
 void	Mod_ClearGameModels( void );
 
 void	Mod_ClearAll( void );

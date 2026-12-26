@@ -393,6 +393,7 @@ void Mod_AddGlobalModel( const char* name, void* data )
 	Mod_PreloadModel(Mod_AllocModel(mod_global, &mod_numglobal, name, MOD_GLOBAL), data);
 }
 
+#if HLGBX_PS2SDK_OSS
 /*
 ===================
 Mod_ReloadGlobalModels
@@ -409,6 +410,7 @@ void Mod_ReloadGlobalModels( void )
 			Mod_LoadSpriteModel(mod, mod->cache.data);
 	}
 }
+#endif
 
 /*
 ==================
