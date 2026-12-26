@@ -86,6 +86,7 @@ cvar_t		scr_centertime = { "scr_centertime", "2" };
 cvar_t		scr_printspeed = { "scr_printspeed", "8" };
 cvar_t		scr_showram = { "showram", "0" };
 cvar_t		scr_transparentui = { "scr_transparentui", "1", FCVAR_ARCHIVE };
+cvar_t		scr_downloading = { "scr_downloading", "-1.0" };
 cvar_t		scr_connectmsg = { "scr_connectmsg", "0" };
 cvar_t		scr_connectmsg1 = { "scr_connectmsg1", "0" };
 cvar_t		scr_connectmsg2 = { "scr_connectmsg2", "0" };

@@ -1492,6 +1492,21 @@ int			mouseinitialized;
 int			mouseactivatetoggle;
 
 // joystick variables
+cvar_t	in_joystick = { "joystick", "0", FCVAR_ARCHIVE };
+cvar_t	joy_name = { "joyname", "joystick" };
+cvar_t	joy_advanced = { "joyadvanced", "0" };
+cvar_t	joy_advaxisx = { "joyadvaxisx", "0" };
+cvar_t	joy_advaxisy = { "joyadvaxisy", "0" };
+cvar_t	joy_advaxisz = { "joyadvaxisz", "0" };
+cvar_t	joy_advaxisr = { "joyadvaxisr", "0" };
+cvar_t	joy_advaxisu = { "joyadvaxisu", "0" };
+cvar_t	joy_advaxisv = { "joyadvaxisv", "0" };
+cvar_t	joy_forwardthreshold = { "joyforwardthreshold", "0.15" };
+cvar_t	joy_sidethreshold = { "joysidethreshold", "0.15" };
+cvar_t	joy_forwardsensitivity = { "joyforwardsensitivity", "-1.0" };
+cvar_t	joy_sidesensitivity = { "joysidesensitivity", "-1.0" };
+cvar_t	joy_wwhack1 = { "joywwhack1", "0.0" };
+cvar_t	joy_wwhack2 = { "joywwhack2", "0.0" };
 cvar_t	joypitchsensitivity[MAX_LOCAL_CLIENTS] =
 {
 	{ "joypitchsensitivity_0", "1.0", FCVAR_CONFIG },

@@ -183,6 +183,7 @@ cvar_t	sv_newunit = { "sv_newunit", "0" };
 cvar_t	sv_aim = { "sv_aim", "1", FCVAR_SERVER | FCVAR_CONFIG };
 
 cvar_t	showtriggers = { "showtriggers", "0" };
+cvar_t	laddermode = { "laddermode", "0" };
 cvar_t	sv_clienttrace = { "sv_clienttrace", "1", FCVAR_SERVER };
 
 cvar_t	sv_timeout = { "sv_timeout", "65", FCVAR_SERVER };
@@ -2893,7 +2894,7 @@ void SV_WritePlayersToClient( client_t* client, const byte* pvs, sizebuf_t* msg 
 			pflags &= ~PF_MSEC;
 
 			if (sv.active && cls[0].state == ca_active &&
-				client->netchan.remote_address.type == NA_LOOPBACK && !Cvar_VariableValue("fakelag"))
+				client->netchan.remote_address.type == NA_LOOPBACK && !fakelag.value)
 				pflags |= PF_VELOCITYXY | PF_VELOCITYZ;
 		}
 

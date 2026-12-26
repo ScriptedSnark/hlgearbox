@@ -100,6 +100,8 @@ typedef struct
 r_studiocache_t rgStudioCache[STUDIO_CACHE_SIZE];
 int				r_cachecurrent;
 
+cvar_t			r_cachestudio = { "r_cachestudio", "1" };
+
 //
 // Global studio hull/clipnode/plane data to
 // copy the cached ones
