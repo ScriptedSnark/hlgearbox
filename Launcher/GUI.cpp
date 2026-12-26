@@ -103,6 +103,59 @@ void CGUITextureManager::Initialize( const hlpak_t* pPak )
 }
 
 /*
+============
+CGUI::~CGUI
+============
+*/
+CGUI::~CGUI()
+{
+	if (!m_fInitialized)
+		return;
+
+	if (m_pVariableManager->HasVariable("BrightnessValue"))
+	{
+		CGUIVariable* pVariable = m_pVariableManager->GetVariable("BrightnessValue");
+
+		if (pVariable->IsType("Float"))
+		{
+			CGUIFloatVariable* pBrightness = (CGUIFloatVariable*)pVariable;
+
+			if (pBrightness->GetValue() > 0)
+			{
+				char szCommand[100];
+
+				sprintf(szCommand, "gamma %f\n", pBrightness->GetValue());
+				Cbuf_AddText(szCommand);
+			}
+		}
+	}
+
+	m_fInitialized = 0;
+	uint64_t iStart = Sys_Milliseconds();
+
+	for (int i = 0; i < m_iScreenCount; i++)
+	{
+		delete m_ppScreens[i];
+
+		m_ppScreens[i] = NULL;
+	}
+
+	delete m_pActionTable;
+	m_pActionTable = NULL;
+	delete m_pParser;
+	m_pParser = NULL;
+	delete m_pTextureManager;
+	m_pTextureManager = NULL;
+	delete m_pVariableManager;
+	m_pVariableManager = NULL;
+	free(m_ppScreens);
+	m_ppScreens = NULL;
+
+	uint64_t iElapsed = Sys_ElapsedMilliseconds(iStart, Sys_Milliseconds());
+	GUI_ClearStrings();
+}
+
+/*
 ==============================
 CGUITextureManager::GetTexture
 ==============================
@@ -223,59 +276,6 @@ CGUI::CGUI
 CGUI::CGUI()
 {
 	m_fInitialized = 0;
-}
-
-/*
-============
-CGUI::~CGUI
-============
-*/
-CGUI::~CGUI()
-{
-	if (!m_fInitialized)
-		return;
-
-	if (m_pVariableManager->HasVariable("BrightnessValue"))
-	{
-		CGUIVariable* pVariable = m_pVariableManager->GetVariable("BrightnessValue");
-
-		if (pVariable->IsType("Float"))
-		{
-			CGUIFloatVariable* pBrightness = (CGUIFloatVariable*)pVariable;
-
-			if (pBrightness->GetValue() > 0)
-			{
-				char szCommand[100];
-
-				sprintf(szCommand, "gamma %f\n", pBrightness->GetValue());
-				Cbuf_AddText(szCommand);
-			}
-		}
-	}
-
-	m_fInitialized = 0;
-	uint64_t iStart = Sys_Milliseconds();
-
-	for (int i = 0; i < m_iScreenCount; i++)
-	{
-		delete m_ppScreens[i];
-
-		m_ppScreens[i] = NULL;
-	}
-
-	delete m_pActionTable;
-	m_pActionTable = NULL;
-	delete m_pParser;
-	m_pParser = NULL;
-	delete m_pTextureManager;
-	m_pTextureManager = NULL;
-	delete m_pVariableManager;
-	m_pVariableManager = NULL;
-	free(m_ppScreens);
-	m_ppScreens = NULL;
-
-	uint64_t iElapsed = Sys_ElapsedMilliseconds(iStart, Sys_Milliseconds());
-	GUI_ClearStrings();
 }
 
 char* GUI_FindWord( int fIgnoreBefore, char* pText, const char* pWord );
@@ -742,29 +742,6 @@ void CGUI::ExpandIncludes( char** ppText )
 }
 
 /*
-============
-GUI_FindWord
-============
-*/
-char* GUI_FindWord( int fIgnoreBefore, char* pText, const char* pWord )
-{
-	const char* pDelimiters = " \\\"\t\n\r";
-	int length = strlen(pWord);
-	char* pMatch = strstr(pText, pWord);
-
-	while (pMatch)
-	{
-		if ((fIgnoreBefore || strchr(pDelimiters, pMatch[-1])) &&
-			strchr(pDelimiters, pMatch[length]))
-			return pMatch;
-
-		pMatch = strstr(pMatch + 1, pWord);
-	}
-
-	return NULL;
-}
-
-/*
 ===================
 CGUI::ExpandDefines
 ===================
@@ -977,4 +954,27 @@ void CGUI::SetFocusVariable( void )
 
 		pVariable->SetValue(m_ppScreens[m_iScreen]->GetActiveElement()->GetName());
 	}
+}
+
+/*
+============
+GUI_FindWord
+============
+*/
+char* GUI_FindWord( int fIgnoreBefore, char* pText, const char* pWord )
+{
+	const char* pDelimiters = " \\\"\t\n\r";
+	int length = strlen(pWord);
+	char* pMatch = strstr(pText, pWord);
+
+	while (pMatch)
+	{
+		if ((fIgnoreBefore || strchr(pDelimiters, pMatch[-1])) &&
+			strchr(pDelimiters, pMatch[length]))
+			return pMatch;
+
+		pMatch = strstr(pMatch + 1, pWord);
+	}
+
+	return NULL;
 }

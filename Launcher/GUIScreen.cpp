@@ -107,16 +107,6 @@ int CGUIElement::GetZPlane( void )
 
 /*
 ====================
-CGUIElement::IsNamed
-====================
-*/
-int CGUIElement::IsNamed( const char* pName )
-{
-	return m_pszName && pName && !strcmp(pName, m_pszName);
-}
-
-/*
-====================
 CGUIElement::GetName
 ====================
 */
@@ -387,6 +377,70 @@ void CGUIElementGeneric::CopyProperty( const char* pName, CGUIElement* pElement 
 }
 
 /*
+==============================
+CGUIElementGeneric::SetCommand
+==============================
+*/
+void CGUIElementGeneric::SetCommand( CGUICommand** ppCommand, int* pOwnCommand, CGUICommand* pCommand )
+{
+	if (pCommand)
+	{
+		if (*pOwnCommand)
+			delete *ppCommand;
+
+		*ppCommand = pCommand;
+		*pOwnCommand = 0;
+	}
+}
+
+/*
+===============================
+CGUIElementGeneric::BlendFactor
+===============================
+*/
+int CGUIElementGeneric::BlendFactor( const char* pName )
+{
+	if (!strcmp(pName, "GL_ONE"))
+		return GL_ONE;
+
+	if (!strcmp(pName, "GL_SRC_ALPHA"))
+		return GL_SRC_ALPHA;
+
+	if (!strcmp(pName, "GL_ONE_MINUS_SRC_ALPHA"))
+		return GL_ONE_MINUS_SRC_ALPHA;
+
+	if (!strcmp(pName, "GL_DST_COLOR"))
+		return GL_DST_COLOR;
+
+	if (!strcmp(pName, "GL_SRC_COLOR"))
+		return GL_SRC_COLOR;
+
+	if (!strcmp(pName, "GL_ZERO"))
+		return GL_ZERO;
+
+	return -1;
+}
+
+/*
+==============================
+CGUIElementGeneric::TextureEnv
+==============================
+*/
+int CGUIElementGeneric::TextureEnv( const char* pName )
+{
+	if (!strcmp(pName, "GL_MODULATE"))
+		return GL_MODULATE;
+
+	if (!strcmp(pName, "GL_REPLACE"))
+		return GL_REPLACE;
+
+	if (!strcmp(pName, "GL_ALPHA"))
+		return GL_ONE_MINUS_SRC_ALPHA;
+
+	return -1;
+}
+
+/*
 ======================================
 CGUIElementGeneric::UpdateDependencies
 ======================================
@@ -458,67 +512,13 @@ void CGUIElementGeneric::ApplyProperties( const GUIElementProperties& properties
 }
 
 /*
-==============================
-CGUIElementGeneric::SetCommand
-==============================
+====================
+CGUIElement::IsNamed
+====================
 */
-void CGUIElementGeneric::SetCommand( CGUICommand** ppCommand, int* pOwnCommand, CGUICommand* pCommand )
+int CGUIElement::IsNamed( const char* pName )
 {
-	if (pCommand)
-	{
-		if (*pOwnCommand)
-			delete *ppCommand;
-
-		*ppCommand = pCommand;
-		*pOwnCommand = 0;
-	}
-}
-
-/*
-===============================
-CGUIElementGeneric::BlendFactor
-===============================
-*/
-int CGUIElementGeneric::BlendFactor( const char* pName )
-{
-	if (!strcmp(pName, "GL_ONE"))
-		return GL_ONE;
-
-	if (!strcmp(pName, "GL_SRC_ALPHA"))
-		return GL_SRC_ALPHA;
-
-	if (!strcmp(pName, "GL_ONE_MINUS_SRC_ALPHA"))
-		return GL_ONE_MINUS_SRC_ALPHA;
-
-	if (!strcmp(pName, "GL_DST_COLOR"))
-		return GL_DST_COLOR;
-
-	if (!strcmp(pName, "GL_SRC_COLOR"))
-		return GL_SRC_COLOR;
-
-	if (!strcmp(pName, "GL_ZERO"))
-		return GL_ZERO;
-
-	return -1;
-}
-
-/*
-==============================
-CGUIElementGeneric::TextureEnv
-==============================
-*/
-int CGUIElementGeneric::TextureEnv( const char* pName )
-{
-	if (!strcmp(pName, "GL_MODULATE"))
-		return GL_MODULATE;
-
-	if (!strcmp(pName, "GL_REPLACE"))
-		return GL_REPLACE;
-
-	if (!strcmp(pName, "GL_ALPHA"))
-		return GL_ONE_MINUS_SRC_ALPHA;
-
-	return -1;
+	return m_pszName && pName && !strcmp(pName, m_pszName);
 }
 
 /*

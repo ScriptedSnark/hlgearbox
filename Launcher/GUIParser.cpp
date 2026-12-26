@@ -134,46 +134,6 @@ void CGUIParser::Close( void )
 }
 
 /*
-================
-CGUIParser::Peek
-================
-*/
-char CGUIParser::Peek( void )
-{
-	if (m_pCompressed)
-		return m_pCompressed->text[m_pCompressed->position];
-
-	return m_pText[m_iPosition];
-}
-
-/*
-===================
-CGUIParser::Advance
-===================
-*/
-void CGUIParser::Advance( void )
-{
-	if (m_pCompressed)
-	{
-		m_pCompressed->position++;
-
-		if (m_pCompressed->position == GUI_DECOMPRESS_SIZE)
-		{
-			z_stream &stream = m_pCompressed->stream;
-
-			stream.avail_out = GUI_DECOMPRESS_SIZE;
-			m_pCompressed->position = 0;
-			stream.next_out = m_pCompressed->text;
-
-			if (inflate(&stream, Z_SYNC_FLUSH) == Z_STREAM_END)
-				inflateEnd(&stream);
-		}
-	}
-	else
-		m_iPosition++;
-}
-
-/*
 ====================
 CGUIParser::GetToken
 ====================
@@ -315,6 +275,46 @@ void CGUIParser::ApplySubstitutions( char* pText )
 
 	for (int i = 0; i < frame.count; i++)
 		Substitute(pText, frame.entries[i].szName, frame.entries[i].szValue);
+}
+
+/*
+================
+CGUIParser::Peek
+================
+*/
+char CGUIParser::Peek( void )
+{
+	if (m_pCompressed)
+		return m_pCompressed->text[m_pCompressed->position];
+
+	return m_pText[m_iPosition];
+}
+
+/*
+===================
+CGUIParser::Advance
+===================
+*/
+void CGUIParser::Advance( void )
+{
+	if (m_pCompressed)
+	{
+		m_pCompressed->position++;
+
+		if (m_pCompressed->position == GUI_DECOMPRESS_SIZE)
+		{
+			z_stream &stream = m_pCompressed->stream;
+
+			stream.avail_out = GUI_DECOMPRESS_SIZE;
+			m_pCompressed->position = 0;
+			stream.next_out = m_pCompressed->text;
+
+			if (inflate(&stream, Z_SYNC_FLUSH) == Z_STREAM_END)
+				inflateEnd(&stream);
+		}
+	}
+	else
+		m_iPosition++;
 }
 
 /*

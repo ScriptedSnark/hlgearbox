@@ -57,17 +57,6 @@ void CGUIActionGameSave::Parse( CGUIParser* )
 }
 
 /*
-=================================
-CGUIActionGameSave::SetCheckState
-=================================
-*/
-void CGUIActionGameSave::SetCheckState( CGUI* pGUI, int iState )
-{
-	m_iCheckState = iState;
-	GUI_SetSaveState(pGUI, "GameSaveCheckState", iState);
-}
-
-/*
 ===========================
 CGUIActionGameSave::Execute
 ===========================
@@ -194,6 +183,17 @@ void CGUIActionGameSave::Execute( CGUI* pGUI )
 	}
 }
 
+/*
+=================================
+CGUIActionGameSave::SetCheckState
+=================================
+*/
+void CGUIActionGameSave::SetCheckState( CGUI* pGUI, int iState )
+{
+	m_iCheckState = iState;
+	GUI_SetSaveState(pGUI, "GameSaveCheckState", iState);
+}
+
 class CGUIActionSystemIdentifyState : public CGUIAction
 {
 public:
@@ -215,17 +215,6 @@ void CGUIActionSystemIdentifyState::Parse( CGUIParser* )
 	m_iState = 0;
 	m_pszName = strdup("GUI_ACTION_SYSTEM_IDENTIFY_STATE");
 	m_fInitialized = 1;
-}
-
-/*
-=======================================
-CGUIActionSystemIdentifyState::SetState
-=======================================
-*/
-void CGUIActionSystemIdentifyState::SetState( CGUI* pGUI, int iState )
-{
-	m_iState = iState;
-	GUI_SetSaveState(pGUI, "SystemSaveInitializeState", iState);
 }
 
 /*
@@ -252,6 +241,17 @@ void CGUIActionSystemIdentifyState::Execute( CGUI* pGUI )
 		if (pState)
 			SetState(pGUI, atoi(pState));
 	}
+}
+
+/*
+=======================================
+CGUIActionSystemIdentifyState::SetState
+=======================================
+*/
+void CGUIActionSystemIdentifyState::SetState( CGUI* pGUI, int iState )
+{
+	m_iState = iState;
+	GUI_SetSaveState(pGUI, "SystemSaveInitializeState", iState);
 }
 
 class CGUIActionSystemSaveManualUse : public CGUIAction

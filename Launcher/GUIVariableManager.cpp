@@ -90,6 +90,40 @@ CGUINumericVariable::~CGUINumericVariable()
 }
 
 /*
+===============================
+CGUINumericVariable::Initialize
+===============================
+*/
+void CGUINumericVariable::Initialize( void )
+{
+	if (m_iLerpTime)
+		InitializeLerp();
+	else
+		InitializeValue();
+}
+
+/*
+=================================
+CGUINumericVariable::SetStartTime
+=================================
+*/
+void CGUINumericVariable::SetStartTime( void )
+{
+	m_iStartTime = Sys_Milliseconds();
+}
+
+/*
+============================
+CGUINumericVariable::Restart
+============================
+*/
+void CGUINumericVariable::Restart( void )
+{
+	m_iStartTime = Sys_Milliseconds();
+	Reset();
+}
+
+/*
 ===========================
 CGUINumericVariable::IsType
 ===========================
@@ -147,37 +181,16 @@ int CGUINumericVariable::ReadField( const char* pField, CGUIParser* pParser )
 }
 
 /*
-===============================
-CGUINumericVariable::Initialize
-===============================
+====================================
+CGUIFloatVariable::CGUIFloatVariable
+====================================
 */
-void CGUINumericVariable::Initialize( void )
+CGUIFloatVariable::CGUIFloatVariable()
 {
-	if (m_iLerpTime)
-		InitializeLerp();
-	else
-		InitializeValue();
-}
-
-/*
-=================================
-CGUINumericVariable::SetStartTime
-=================================
-*/
-void CGUINumericVariable::SetStartTime( void )
-{
-	m_iStartTime = Sys_Milliseconds();
-}
-
-/*
-============================
-CGUINumericVariable::Restart
-============================
-*/
-void CGUINumericVariable::Restart( void )
-{
-	m_iStartTime = Sys_Milliseconds();
-	Reset();
+	m_fCvar = 1;
+	m_flMaxValue = 0;
+	m_flMinValue = 0;
+	m_flInitialValue = 0;
 }
 
 /*
@@ -198,19 +211,6 @@ CGUINumericVariable::Start
 void CGUINumericVariable::Start( void )
 {
 	m_fRunning = 1;
-}
-
-/*
-====================================
-CGUIFloatVariable::CGUIFloatVariable
-====================================
-*/
-CGUIFloatVariable::CGUIFloatVariable()
-{
-	m_fCvar = 1;
-	m_flMaxValue = 0;
-	m_flMinValue = 0;
-	m_flInitialValue = 0;
 }
 
 /*
@@ -397,6 +397,18 @@ void CGUIFloatVariable::GetCvar( void )
 }
 
 /*
+========================================
+CGUIIntegerVariable::CGUIIntegerVariable
+========================================
+*/
+CGUIIntegerVariable::CGUIIntegerVariable()
+{
+	m_iMaxValue = 0;
+	m_iMinValue = 0;
+	m_iInitialValue = 0;
+}
+
+/*
 =================================
 CGUIFloatVariable::InitializeLerp
 =================================
@@ -415,18 +427,6 @@ CGUIFloatVariable::InitializeValue
 void CGUIFloatVariable::InitializeValue( void )
 {
 	m_flValue = m_flInitialValue;
-}
-
-/*
-========================================
-CGUIIntegerVariable::CGUIIntegerVariable
-========================================
-*/
-CGUIIntegerVariable::CGUIIntegerVariable()
-{
-	m_iMaxValue = 0;
-	m_iMinValue = 0;
-	m_iInitialValue = 0;
 }
 
 /*
@@ -682,6 +682,16 @@ int CGUIStringVariable::ReadField( const char* pField, CGUIParser* pParser )
 }
 
 /*
+========================================
+CGUIVariableManager::CGUIVariableManager
+========================================
+*/
+CGUIVariableManager::CGUIVariableManager()
+{
+	m_fInitialized = 0;
+}
+
+/*
 ============================
 CGUIStringVariable::SetValue
 ============================
@@ -719,16 +729,6 @@ CGUIStringVariable::AddValue
 void CGUIStringVariable::AddValue( const char* pValue )
 {
 	strcat(m_szValue, pValue);
-}
-
-/*
-========================================
-CGUIVariableManager::CGUIVariableManager
-========================================
-*/
-CGUIVariableManager::CGUIVariableManager()
-{
-	m_fInitialized = 0;
 }
 
 /*

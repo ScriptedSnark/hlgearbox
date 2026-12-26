@@ -73,43 +73,6 @@ private:
 };
 
 /*
-==================
-GUI_InitBindHelper
-==================
-*/
-void GUI_InitBindHelper( void )
-{
-	int presets[GUI_BIND_PRESETS][GUI_BIND_STICK_AXES] =
-	{
-		{ 1, 1, 0, 0, 0, 0, 1, 1 },
-		{ 0, 0, 1, 1, 1, 1, 0, 0 },
-		{ 1, 0, 0, 1, 0, 1, 1, 0 },
-		{ 0, 1, 1, 0, 1, 0, 0, 1 }
-	};
-
-	memcpy(g_GUIStickPresets, presets, sizeof(presets));
-
-	g_GUIBindController1.iCount = 0;
-	g_GUIBindKeyboard.iCount = 0;
-	g_GUIBindMouse.iCount = 0;
-	g_GUIBindController2.iCount = 0;
-
-	strcpy(g_GUIBindController1.szName, "Dualshock 1");
-	strcpy(g_GUIBindKeyboard.szName, "Keyboard");
-	strcpy(g_GUIBindMouse.szName, "Mouse");
-	strcpy(g_GUIBindController2.szName, "Dualshock 2");
-
-	g_GUIBindController1.iFirstKey = 210;
-	g_GUIBindController1.iLastKey = 225;
-	g_GUIBindKeyboard.iFirstKey = 9;
-	g_GUIBindKeyboard.iLastKey = 152;
-	g_GUIBindMouse.iFirstKey = 200;
-	g_GUIBindMouse.iLastKey = 202;
-	g_GUIBindController2.iFirstKey = 310;
-	g_GUIBindController2.iLastKey = 325;
-}
-
-/*
 ==============
 GUI_AddBindKey
 ==============
@@ -131,21 +94,7 @@ void GUI_AddBindKey( int key, const char* pGraphic, int iDevice )
 	g_pGUIBindKeys[g_iGUIBindKeyCount++] = entry;
 }
 
-/*
-===============
-GUI_FindBindKey
-===============
-*/
-GUIBindKey* GUI_FindBindKey( int key )
-{
-	for (int i = 0; i < g_iGUIBindKeyCount; i++)
-	{
-		if (g_pGUIBindKeys[i].iKey == key)
-			return &g_pGUIBindKeys[i];
-	}
-
-	return 0;
-}
+GUIBindKey* GUI_FindBindKey( int key );
 
 /*
 =====================
@@ -176,95 +125,6 @@ void GUI_SetBindKeyGraphic( int key, const char* pGraphic, int iDevice )
 }
 
 /*
-====================
-GUI_DefineBindPreset
-====================
-*/
-void GUI_DefineBindPreset( GUIBindDevice* pDevice, const char* pName, const char* pCommand, const int* pKeys )
-{
-	char szGraphic[64], szNumber[64];
-
-	strcpy(szGraphic, pName);
-	strcat(szGraphic, "Graphic");
-	strcpy(szNumber, pName);
-	strcat(szNumber, "Number");
-
-	for (int i = 0; i < pDevice->iCount; i++)
-	{
-		GUIBindAction* pAction = &pDevice->actions[i];
-
-		if (!strcmp(pAction->szGraphic, szGraphic) && !strcmp(pAction->szNumber, szNumber) &&
-			 !strcmp(pAction->szCommand, pCommand))
-		{
-			memcpy(pAction->keys, pKeys, sizeof(pAction->keys));
-			return;
-		}
-	}
-
-	if (pDevice->iCount == GUI_BIND_ACTIONS)
-		return;
-
-	GUIBindAction* pAction = &pDevice->actions[pDevice->iCount++];
-	strcpy(pAction->szCommand, pCommand);
-	strcpy(pAction->szGraphic, szGraphic);
-	strcpy(pAction->szNumber, szNumber);
-	memcpy(pAction->keys, pKeys, sizeof(pAction->keys));
-}
-
-/*
-====================
-GUI_BindKeyForDevice
-====================
-*/
-int GUI_BindKeyForDevice( int iDevice, int key )
-{
-	if (iDevice & GUI_BIND_CONTROLLER1)
-	{
-		if (key >= 310 && key < 336)
-			key -= 100;
-	}
-	else if (iDevice & GUI_BIND_CONTROLLER2)
-	{
-		if (key >= 210 && key < 236)
-			key += 100;
-	}
-	else if (iDevice & GUI_BIND_KEYBOARD)
-	{
-		if (key >= 'A' && key <= 'Z')
-			key += 'a' - 'A';
-	}
-
-	return key;
-}
-
-/*
-===================
-GUI_FindStickPreset
-===================
-*/
-int GUI_FindStickPreset( int localClient )
-{
-	int axes[GUI_BIND_STICK_AXES];
-
-	axes[0] = in_leftStickSideMove[localClient].state & KB_DOWN;
-	axes[1] = in_leftStickForwardMove[localClient].state & KB_DOWN;
-	axes[2] = in_rightStickForwardMove[localClient].state & KB_DOWN;
-	axes[3] = in_rightStickSideMove[localClient].state & KB_DOWN;
-	axes[4] = in_leftStickYLook[localClient].state & KB_DOWN;
-	axes[5] = in_leftStickXLook[localClient].state & KB_DOWN;
-	axes[6] = in_rightStickYLook[localClient].state & KB_DOWN;
-	axes[7] = in_rightStickXLook[localClient].state & KB_DOWN;
-
-	for (int i = 0; i < GUI_BIND_PRESETS; i++)
-	{
-		if (!memcmp(g_GUIStickPresets[i], axes, sizeof(axes)))
-			return i;
-	}
-
-	return -1;
-}
-
-/*
 ================
 GUI_SetStickAxis
 ================
@@ -285,60 +145,6 @@ void GUI_SetStickAxis( kbutton_t* pButton, int fEnabled )
 }
 
 /*
-====================
-GUI_ApplyStickPreset
-====================
-*/
-void GUI_ApplyStickPreset( int localClient, int iPreset )
-{
-	if (iPreset < 0 || iPreset >= GUI_BIND_PRESETS)
-		return;
-
-	int* pAxes = g_GUIStickPresets[iPreset];
-	GUI_SetStickAxis(&in_leftStickSideMove[localClient], pAxes[0]);
-	GUI_SetStickAxis(&in_leftStickForwardMove[localClient], pAxes[1]);
-	GUI_SetStickAxis(&in_rightStickForwardMove[localClient], pAxes[2]);
-	GUI_SetStickAxis(&in_rightStickSideMove[localClient], pAxes[3]);
-	GUI_SetStickAxis(&in_leftStickYLook[localClient], pAxes[4]);
-	GUI_SetStickAxis(&in_leftStickXLook[localClient], pAxes[5]);
-	GUI_SetStickAxis(&in_rightStickYLook[localClient], pAxes[6]);
-	GUI_SetStickAxis(&in_rightStickXLook[localClient], pAxes[7]);
-
-	int iFirstKey = localClient ? 326 : 226;
-	int iForward = iFirstKey;
-	int iSide = iFirstKey;
-
-	if (iPreset & 1)
-		iForward += 4;
-
-	if (iPreset == 1 || iPreset == 2)
-		iSide += 4;
-
-	if (localClient)
-	{
-		Key_SetBinding(iForward, "+forward 1");
-		Key_SetBinding(iForward + 1, "+back 1");
-		Key_SetBinding(iSide + 2, "+moveleft 1");
-		Key_SetBinding(iSide + 3, "+moveright 1");
-	}
-	else
-	{
-		Key_SetBinding(iForward, "+forward 0");
-		Key_SetBinding(iForward + 1, "+back 0");
-		Key_SetBinding(iSide + 2, "+moveleft 0");
-		Key_SetBinding(iSide + 3, "+moveright 0");
-	}
-
-	int iClearForward = iFirstKey + 4 - (iForward - iFirstKey);
-	int iClearSide = iFirstKey + 4 - (iSide - iFirstKey);
-
-	Key_ClearBinding(iClearForward);
-	Key_ClearBinding(iClearForward + 1);
-	Key_ClearBinding(iClearSide + 2);
-	Key_ClearBinding(iClearSide + 3);
-}
-
-/*
 =====================
 GUI_BindFloatVariable
 =====================
@@ -353,40 +159,7 @@ CGUIFloatVariable* GUI_BindFloatVariable( CGUI* pGUI, const char* pName )
 	return 0;
 }
 
-/*
-=======================
-GUI_TranslateBindGlyphs
-=======================
-*/
-void GUI_TranslateBindGlyphs( CGUI* pGUI )
-{
-	for (int i = 0; i < g_pGUIBindDevice->iCount; i++)
-	{
-		GUIBindAction* pAction = &g_pGUIBindDevice->actions[i];
-		CGUIVariable* pNumber = pGUI->GetVariableManager()->GetVariable(pAction->szNumber);
-
-		if (!pNumber)
-			continue;
-
-		int key = 0;
-
-		if (pNumber->IsType("Float") == 1)
-			key = ((CGUIFloatVariable*)pNumber)->GetValue();
-
-		CGUIVariable* pGraphic = pGUI->GetVariableManager()->GetVariable(pAction->szGraphic);
-
-		if (pGraphic)
-		{
-			char szGraphic[256] = "= ";
-			GUIBindKey* pKey = GUI_FindBindKey(key);
-
-			if (pKey)
-				strcat(szGraphic, pKey->pszGraphic);
-
-			pGraphic->SetValue(szGraphic);
-		}
-	}
-}
+void GUI_InitBindHelper( void );
 
 /*
 ===========================
@@ -405,6 +178,9 @@ void CGUIBindHelperAction::Parse( CGUIParser* )
 		GUI_InitBindHelper();
 	}
 }
+
+void GUI_DefineBindPreset( GUIBindDevice* pDevice, const char* pName, const char* pCommand, const int* pKeys );
+void GUI_TranslateBindGlyphs( CGUI* pGUI );
 
 /*
 =============================
@@ -593,6 +369,9 @@ void CGUIBindHelperAction::UnbindCommand( const char* pCommand )
 	}
 }
 
+void GUI_ApplyStickPreset( int localClient, int iPreset );
+int GUI_BindKeyForDevice( int iDevice, int key );
+
 /*
 ==================================
 CGUIBindHelperAction::SaveSettings
@@ -681,6 +460,8 @@ void CGUIBindHelperAction::UpdateBind( CGUI* pGUI, CGUIFloatVariable* pBinding, 
 
 	pBinding->SetValue((float)key);
 }
+
+int GUI_FindStickPreset( int localClient );
 
 /*
 ================================
@@ -785,6 +566,237 @@ void CGUIBindHelperAction::BindThumbsticks( int iPreset )
 			break;
 		}
 	}
+}
+
+/*
+====================
+GUI_DefineBindPreset
+====================
+*/
+void GUI_DefineBindPreset( GUIBindDevice* pDevice, const char* pName, const char* pCommand, const int* pKeys )
+{
+	char szGraphic[64], szNumber[64];
+
+	strcpy(szGraphic, pName);
+	strcat(szGraphic, "Graphic");
+	strcpy(szNumber, pName);
+	strcat(szNumber, "Number");
+
+	for (int i = 0; i < pDevice->iCount; i++)
+	{
+		GUIBindAction* pAction = &pDevice->actions[i];
+
+		if (!strcmp(pAction->szGraphic, szGraphic) && !strcmp(pAction->szNumber, szNumber) &&
+			 !strcmp(pAction->szCommand, pCommand))
+		{
+			memcpy(pAction->keys, pKeys, sizeof(pAction->keys));
+			return;
+		}
+	}
+
+	if (pDevice->iCount == GUI_BIND_ACTIONS)
+		return;
+
+	GUIBindAction* pAction = &pDevice->actions[pDevice->iCount++];
+	strcpy(pAction->szCommand, pCommand);
+	strcpy(pAction->szGraphic, szGraphic);
+	strcpy(pAction->szNumber, szNumber);
+	memcpy(pAction->keys, pKeys, sizeof(pAction->keys));
+}
+
+/*
+==================
+GUI_InitBindHelper
+==================
+*/
+void GUI_InitBindHelper( void )
+{
+	int presets[GUI_BIND_PRESETS][GUI_BIND_STICK_AXES] =
+	{
+		{ 1, 1, 0, 0, 0, 0, 1, 1 },
+		{ 0, 0, 1, 1, 1, 1, 0, 0 },
+		{ 1, 0, 0, 1, 0, 1, 1, 0 },
+		{ 0, 1, 1, 0, 1, 0, 0, 1 }
+	};
+
+	memcpy(g_GUIStickPresets, presets, sizeof(presets));
+
+	g_GUIBindController1.iCount = 0;
+	g_GUIBindKeyboard.iCount = 0;
+	g_GUIBindMouse.iCount = 0;
+	g_GUIBindController2.iCount = 0;
+
+	strcpy(g_GUIBindController1.szName, "Dualshock 1");
+	strcpy(g_GUIBindKeyboard.szName, "Keyboard");
+	strcpy(g_GUIBindMouse.szName, "Mouse");
+	strcpy(g_GUIBindController2.szName, "Dualshock 2");
+
+	g_GUIBindController1.iFirstKey = 210;
+	g_GUIBindController1.iLastKey = 225;
+	g_GUIBindKeyboard.iFirstKey = 9;
+	g_GUIBindKeyboard.iLastKey = 152;
+	g_GUIBindMouse.iFirstKey = 200;
+	g_GUIBindMouse.iLastKey = 202;
+	g_GUIBindController2.iFirstKey = 310;
+	g_GUIBindController2.iLastKey = 325;
+}
+
+/*
+===============
+GUI_FindBindKey
+===============
+*/
+GUIBindKey* GUI_FindBindKey( int key )
+{
+	for (int i = 0; i < g_iGUIBindKeyCount; i++)
+	{
+		if (g_pGUIBindKeys[i].iKey == key)
+			return &g_pGUIBindKeys[i];
+	}
+
+	return 0;
+}
+
+/*
+=======================
+GUI_TranslateBindGlyphs
+=======================
+*/
+void GUI_TranslateBindGlyphs( CGUI* pGUI )
+{
+	for (int i = 0; i < g_pGUIBindDevice->iCount; i++)
+	{
+		GUIBindAction* pAction = &g_pGUIBindDevice->actions[i];
+		CGUIVariable* pNumber = pGUI->GetVariableManager()->GetVariable(pAction->szNumber);
+
+		if (!pNumber)
+			continue;
+
+		int key = 0;
+
+		if (pNumber->IsType("Float") == 1)
+			key = ((CGUIFloatVariable*)pNumber)->GetValue();
+
+		CGUIVariable* pGraphic = pGUI->GetVariableManager()->GetVariable(pAction->szGraphic);
+
+		if (pGraphic)
+		{
+			char szGraphic[256] = "= ";
+			GUIBindKey* pKey = GUI_FindBindKey(key);
+
+			if (pKey)
+				strcat(szGraphic, pKey->pszGraphic);
+
+			pGraphic->SetValue(szGraphic);
+		}
+	}
+}
+
+/*
+====================
+GUI_BindKeyForDevice
+====================
+*/
+int GUI_BindKeyForDevice( int iDevice, int key )
+{
+	if (iDevice & GUI_BIND_CONTROLLER1)
+	{
+		if (key >= 310 && key < 336)
+			key -= 100;
+	}
+	else if (iDevice & GUI_BIND_CONTROLLER2)
+	{
+		if (key >= 210 && key < 236)
+			key += 100;
+	}
+	else if (iDevice & GUI_BIND_KEYBOARD)
+	{
+		if (key >= 'A' && key <= 'Z')
+			key += 'a' - 'A';
+	}
+
+	return key;
+}
+
+/*
+===================
+GUI_FindStickPreset
+===================
+*/
+int GUI_FindStickPreset( int localClient )
+{
+	int axes[GUI_BIND_STICK_AXES];
+
+	axes[0] = in_leftStickSideMove[localClient].state & KB_DOWN;
+	axes[1] = in_leftStickForwardMove[localClient].state & KB_DOWN;
+	axes[2] = in_rightStickForwardMove[localClient].state & KB_DOWN;
+	axes[3] = in_rightStickSideMove[localClient].state & KB_DOWN;
+	axes[4] = in_leftStickYLook[localClient].state & KB_DOWN;
+	axes[5] = in_leftStickXLook[localClient].state & KB_DOWN;
+	axes[6] = in_rightStickYLook[localClient].state & KB_DOWN;
+	axes[7] = in_rightStickXLook[localClient].state & KB_DOWN;
+
+	for (int i = 0; i < GUI_BIND_PRESETS; i++)
+	{
+		if (!memcmp(g_GUIStickPresets[i], axes, sizeof(axes)))
+			return i;
+	}
+
+	return -1;
+}
+
+/*
+====================
+GUI_ApplyStickPreset
+====================
+*/
+void GUI_ApplyStickPreset( int localClient, int iPreset )
+{
+	if (iPreset < 0 || iPreset >= GUI_BIND_PRESETS)
+		return;
+
+	int* pAxes = g_GUIStickPresets[iPreset];
+	GUI_SetStickAxis(&in_leftStickSideMove[localClient], pAxes[0]);
+	GUI_SetStickAxis(&in_leftStickForwardMove[localClient], pAxes[1]);
+	GUI_SetStickAxis(&in_rightStickForwardMove[localClient], pAxes[2]);
+	GUI_SetStickAxis(&in_rightStickSideMove[localClient], pAxes[3]);
+	GUI_SetStickAxis(&in_leftStickYLook[localClient], pAxes[4]);
+	GUI_SetStickAxis(&in_leftStickXLook[localClient], pAxes[5]);
+	GUI_SetStickAxis(&in_rightStickYLook[localClient], pAxes[6]);
+	GUI_SetStickAxis(&in_rightStickXLook[localClient], pAxes[7]);
+
+	int iFirstKey = localClient ? 326 : 226;
+	int iForward = iFirstKey;
+	int iSide = iFirstKey;
+
+	if (iPreset & 1)
+		iForward += 4;
+
+	if (iPreset == 1 || iPreset == 2)
+		iSide += 4;
+
+	if (localClient)
+	{
+		Key_SetBinding(iForward, "+forward 1");
+		Key_SetBinding(iForward + 1, "+back 1");
+		Key_SetBinding(iSide + 2, "+moveleft 1");
+		Key_SetBinding(iSide + 3, "+moveright 1");
+	}
+	else
+	{
+		Key_SetBinding(iForward, "+forward 0");
+		Key_SetBinding(iForward + 1, "+back 0");
+		Key_SetBinding(iSide + 2, "+moveleft 0");
+		Key_SetBinding(iSide + 3, "+moveright 0");
+	}
+
+	int iClearForward = iFirstKey + 4 - (iForward - iFirstKey);
+	int iClearSide = iFirstKey + 4 - (iSide - iFirstKey);
+
+	Key_ClearBinding(iClearForward);
+	Key_ClearBinding(iClearForward + 1);
+	Key_ClearBinding(iClearSide + 2);
+	Key_ClearBinding(iClearSide + 3);
 }
 
 /*

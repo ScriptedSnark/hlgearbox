@@ -73,27 +73,6 @@ cvar_t AlienModeCheatOn = { "AlienModeCheatOn", "0.0", 0, 0, NULL };
 cvar_t NumDecayPlayers = { "NumDecayPlayers", "1.0", 0, 0, NULL };
 
 /*
-========================
-HalfLife_SetFrontendPack
-========================
-*/
-void HalfLife_SetFrontendPack( const char* pack )
-{
-	char* p;
-
-	sprintf(g_szFrontendPack, "%s;1", pack);
-
-	for (p = g_szFrontendPack; *p; p++)
-	{
-		if (*p >= 'a' && *p <= 'z')
-			*p -= 'a' - 'A';
-
-		if (*p == '/')
-			*p = '\\';
-	}
-}
-
-/*
 ==============================
 HalfLife_SetFrontendDefinition
 ==============================
@@ -111,18 +90,6 @@ HalfLife_SetFrontendScreen
 void HalfLife_SetFrontendScreen( const char* screen )
 {
 	strcpy(g_szFrontendScreen, screen ? screen : "");
-}
-
-/*
-====================
-HalfLife_SetFrontend
-====================
-*/
-void HalfLife_SetFrontend( const char* pack, const char* definition, const char* screen )
-{
-	HalfLife_SetFrontendPack(pack);
-	HalfLife_SetFrontendDefinition(definition);
-	HalfLife_SetFrontendScreen(screen);
 }
 
 /*
@@ -166,18 +133,6 @@ void HalfLife_GetVideoMode( viddef_t* mode )
 }
 
 /*
-=================
-HalfLife_GetCDKey
-=================
-*/
-void HalfLife_GetCDKey( char* key, int* length, int* dedicated )
-{
-	*dedicated = 0;
-	*length = 13;
-	memcpy(key, "2712128302580", 13);
-}
-
-/*
 ==================
 HalfLife_ValidGame
 ==================
@@ -196,6 +151,8 @@ int HalfLife_Authenticate( void )
 {
 	return 1;
 }
+
+void HalfLife_GetCDKey( char* key, int* length, int* dedicated );
 
 /*
 ===================
@@ -644,6 +601,18 @@ void HalfLife_RunGame( void )
 }
 
 /*
+=================
+HalfLife_GetCDKey
+=================
+*/
+void HalfLife_GetCDKey( char* key, int* length, int* dedicated )
+{
+	*dedicated = 0;
+	*length = 13;
+	memcpy(key, "2712128302580", 13);
+}
+
+/*
 ============
 main
 ============
@@ -704,5 +673,38 @@ int main( int argc, char** argv )
 		}
 #endif
 		HalfLife_RunGame();
+	}
+}
+
+/*
+====================
+HalfLife_SetFrontend
+====================
+*/
+void HalfLife_SetFrontend( const char* pack, const char* definition, const char* screen )
+{
+	HalfLife_SetFrontendPack(pack);
+	HalfLife_SetFrontendDefinition(definition);
+	HalfLife_SetFrontendScreen(screen);
+}
+
+/*
+========================
+HalfLife_SetFrontendPack
+========================
+*/
+void HalfLife_SetFrontendPack( const char* pack )
+{
+	char* p;
+
+	sprintf(g_szFrontendPack, "%s;1", pack);
+
+	for (p = g_szFrontendPack; *p; p++)
+	{
+		if (*p >= 'a' && *p <= 'z')
+			*p -= 'a' - 'A';
+
+		if (*p == '/')
+			*p = '\\';
 	}
 }

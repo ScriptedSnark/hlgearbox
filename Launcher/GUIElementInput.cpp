@@ -55,6 +55,140 @@ void GUI_AddInputKey( GUIInputKey* pInputKey, const char* pName, int key )
 }
 
 /*
+==================================
+CGUIElementInput::CGUIElementInput
+==================================
+*/
+CGUIElementInput::CGUIElementInput( CGUIScreen* pScreen )
+{
+	m_fInitialized = 0;
+	m_pScreen = pScreen;
+}
+
+/*
+===================================
+CGUIElementInput::~CGUIElementInput
+===================================
+*/
+CGUIElementInput::~CGUIElementInput()
+{
+	if (!m_fInitialized)
+		return;
+
+	for (int i = 0; i < m_iCapacity; i++)
+	{
+		delete m_ppCommands[i]->pCommand;
+
+		m_ppCommands[i]->pCommand = 0;
+		free(m_ppCommands[i]);
+		m_ppCommands[i] = 0;
+	}
+
+	free(m_ppCommands);
+	m_ppCommands = 0;
+	m_fInitialized = 0;
+}
+
+/*
+==================================
+CGUIElementInput::CGUIElementInput
+==================================
+*/
+CGUIElementInput::CGUIElementInput( const CGUIElementInput& input )
+{
+	m_fInitialized = 1;
+	m_pScreen = input.m_pScreen;
+	m_iCount = input.m_iCount;
+	m_iCapacity = input.m_iCapacity;
+	m_ppCommands = (GUIInputCommand**)malloc(m_iCapacity * sizeof(GUIInputCommand*));
+
+	for (int i = 0; i < m_iCapacity; i++)
+	{
+		m_ppCommands[i] = (GUIInputCommand*)malloc(sizeof(GUIInputCommand));
+		m_ppCommands[i]->iKeyCount = 0;
+		m_ppCommands[i]->pCommand = 0;
+	}
+
+	for (int i = 0; i < m_iCount; i++)
+	{
+		GUIInputCommand* pCommand = m_ppCommands[i];
+		GUIInputCommand* pSource = input.m_ppCommands[i];
+
+		pCommand->iKeyCount = pSource->iKeyCount;
+		if (pCommand->iKeyCount > 0)
+			memcpy(pCommand->iKeys, pSource->iKeys, pCommand->iKeyCount * sizeof(int));
+
+		pCommand->pCommand = new CGUICommand(*pSource->pCommand);
+		pCommand->pCommand->m_iComparison = pSource->pCommand->m_iComparison;
+	}
+}
+
+void GUI_InitializeInputKeys( void );
+
+/*
+============================
+CGUIElementInput::Initialize
+============================
+*/
+int CGUIElementInput::Initialize( void )
+{
+	if (g_fFirstGUIInput == 1)
+	{
+		g_fFirstGUIInput = 0;
+		GUI_InitializeInputKeys();
+	}
+
+	if (m_fInitialized)
+		return 1;
+
+	m_iCount = 0;
+	m_iCapacity = 0;
+	m_ppCommands = 0;
+
+	CGUIParser* pParser = m_pScreen->GetGUI()->GetParser();
+	int iKeyCount = 0;
+	int keys[GUI_INPUT_BINDING_KEYS];
+
+	char* pToken;
+
+	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
+	{
+		if (!strcmp(pToken, "ANY"))
+		{
+			iKeyCount = GUI_INPUT_ANY_KEY;
+			memset(keys, 0, sizeof(keys));
+		}
+
+		int i;
+
+		for (i = 0; i < g_iGUIInputKeyCount; i++)
+		{
+			if (!strcmp(pToken, g_GUIInputKeys[i].szName))
+			{
+				iKeyCount = g_GUIInputKeys[i].iCount;
+				memcpy(keys, g_GUIInputKeys[i].pKeys, iKeyCount * sizeof(int));
+				break;
+			}
+		}
+
+		int fCommand;
+
+		if (i == g_iGUIInputKeyCount && !strcmp(pToken, "ANY"))
+			fCommand = !strcmp(pToken, "GUI_COMMAND");
+
+		fCommand = !strcmp(pToken, "GUI_COMMAND");
+		if (fCommand)
+		{
+			AddCommand(iKeyCount, keys);
+			iKeyCount = 0;
+		}
+	}
+
+	m_fInitialized = 1;
+	return 1;
+}
+
+/*
 =======================
 GUI_InitializeInputKeys
 =======================
@@ -224,138 +358,6 @@ void GUI_InitializeInputKeys( void )
 	GUI_AddInputKey(&g_GUIInputKeys[48], "DEL", 148);
 
 	GUI_AddInputKey(&g_GUIInputKeys[49], "MOUSE1", 200);
-}
-
-/*
-==================================
-CGUIElementInput::CGUIElementInput
-==================================
-*/
-CGUIElementInput::CGUIElementInput( CGUIScreen* pScreen )
-{
-	m_fInitialized = 0;
-	m_pScreen = pScreen;
-}
-
-/*
-===================================
-CGUIElementInput::~CGUIElementInput
-===================================
-*/
-CGUIElementInput::~CGUIElementInput()
-{
-	if (!m_fInitialized)
-		return;
-
-	for (int i = 0; i < m_iCapacity; i++)
-	{
-		delete m_ppCommands[i]->pCommand;
-
-		m_ppCommands[i]->pCommand = 0;
-		free(m_ppCommands[i]);
-		m_ppCommands[i] = 0;
-	}
-
-	free(m_ppCommands);
-	m_ppCommands = 0;
-	m_fInitialized = 0;
-}
-
-/*
-==================================
-CGUIElementInput::CGUIElementInput
-==================================
-*/
-CGUIElementInput::CGUIElementInput( const CGUIElementInput& input )
-{
-	m_fInitialized = 1;
-	m_pScreen = input.m_pScreen;
-	m_iCount = input.m_iCount;
-	m_iCapacity = input.m_iCapacity;
-	m_ppCommands = (GUIInputCommand**)malloc(m_iCapacity * sizeof(GUIInputCommand*));
-
-	for (int i = 0; i < m_iCapacity; i++)
-	{
-		m_ppCommands[i] = (GUIInputCommand*)malloc(sizeof(GUIInputCommand));
-		m_ppCommands[i]->iKeyCount = 0;
-		m_ppCommands[i]->pCommand = 0;
-	}
-
-	for (int i = 0; i < m_iCount; i++)
-	{
-		GUIInputCommand* pCommand = m_ppCommands[i];
-		GUIInputCommand* pSource = input.m_ppCommands[i];
-
-		pCommand->iKeyCount = pSource->iKeyCount;
-		if (pCommand->iKeyCount > 0)
-			memcpy(pCommand->iKeys, pSource->iKeys, pCommand->iKeyCount * sizeof(int));
-
-		pCommand->pCommand = new CGUICommand(*pSource->pCommand);
-		pCommand->pCommand->m_iComparison = pSource->pCommand->m_iComparison;
-	}
-}
-
-/*
-============================
-CGUIElementInput::Initialize
-============================
-*/
-int CGUIElementInput::Initialize( void )
-{
-	if (g_fFirstGUIInput == 1)
-	{
-		g_fFirstGUIInput = 0;
-		GUI_InitializeInputKeys();
-	}
-
-	if (m_fInitialized)
-		return 1;
-
-	m_iCount = 0;
-	m_iCapacity = 0;
-	m_ppCommands = 0;
-
-	CGUIParser* pParser = m_pScreen->GetGUI()->GetParser();
-	int iKeyCount = 0;
-	int keys[GUI_INPUT_BINDING_KEYS];
-
-	char* pToken;
-
-	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
-	{
-		if (!strcmp(pToken, "ANY"))
-		{
-			iKeyCount = GUI_INPUT_ANY_KEY;
-			memset(keys, 0, sizeof(keys));
-		}
-
-		int i;
-
-		for (i = 0; i < g_iGUIInputKeyCount; i++)
-		{
-			if (!strcmp(pToken, g_GUIInputKeys[i].szName))
-			{
-				iKeyCount = g_GUIInputKeys[i].iCount;
-				memcpy(keys, g_GUIInputKeys[i].pKeys, iKeyCount * sizeof(int));
-				break;
-			}
-		}
-
-		int fCommand;
-
-		if (i == g_iGUIInputKeyCount && !strcmp(pToken, "ANY"))
-			fCommand = !strcmp(pToken, "GUI_COMMAND");
-
-		fCommand = !strcmp(pToken, "GUI_COMMAND");
-		if (fCommand)
-		{
-			AddCommand(iKeyCount, keys);
-			iKeyCount = 0;
-		}
-	}
-
-	m_fInitialized = 1;
-	return 1;
 }
 
 /*

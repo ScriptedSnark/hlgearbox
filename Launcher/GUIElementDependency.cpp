@@ -52,74 +52,6 @@ CGUIElementState::~CGUIElementState()
 }
 
 /*
-============================
-CGUIElementState::Initialize
-============================
-*/
-void CGUIElementState::Initialize( void )
-{
-	CGUI* pGUI = m_pScreen->GetGUI();
-	CGUIParser* pParser = pGUI->GetParser();
-	char* pToken;
-
-	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
-	{
-		if (!strcmp(pToken, "DEPENDS_VALUE"))
-			m_flValue = atof(pParser->GetToken());
-		else if (!strcmp(pToken, "Z_PLANE"))
-		{
-			m_Properties.fZPlane = 1;
-			m_Properties.iZPlane = atoi(pParser->GetToken());
-		}
-		else if (!strcmp(pToken, "SCREEN_RECT"))
-		{
-			m_Properties.fScreenRect = 1;
-			float* pRect = m_Properties.flScreenRect;
-			pParser->GetVector(pRect, pRect + 1, pRect + 2, pRect + 3);
-		}
-		else if (!strcmp(pToken, "TEXTURE"))
-		{
-			pToken = pParser->GetToken();
-			m_Properties.fTexture = 1;
-			m_Properties.iTexture = pGUI->GetTexture(pToken);
-			m_Properties.flTextureWidth = pGUI->GetTextureWidth(pToken);
-			m_Properties.flTextureHeight = pGUI->GetTextureHeight(pToken);
-		}
-		else if (!strcmp(pToken, "TEXTURE_RECT"))
-		{
-			m_Properties.fTextureRect = 1;
-			float* pRect = m_Properties.flTextureRect;
-			pParser->GetVector(pRect, pRect + 1, pRect + 2, pRect + 3);
-		}
-		else if (!strcmp(pToken, "COLOR_MODULATE"))
-		{
-			m_Properties.fColor = 1;
-
-			for (int i = 0; i < 3; i++)
-				m_Properties.flColor[i] = atof(pParser->GetToken());
-		}
-		else if (!strcmp(pToken, "GUI_CAPTION"))
-		{
-			m_Properties.pCaption = new CGUIElementCaption(m_pScreen);
-			m_Properties.pCaption->Initialize();
-		}
-		else if (!strcmp(pToken, "GUI_INPUT"))
-		{
-			m_Properties.pInput = new CGUIElementInput(m_pScreen);
-			m_Properties.pInput->Initialize();
-		}
-		else if (!strcmp(pToken, "WHILE_FOCUS"))
-			m_Properties.pWhileFocus = ReadCommand(pParser);
-		else if (!strcmp(pToken, "GET_FOCUS"))
-			m_Properties.pGetFocus = ReadCommand(pParser);
-		else if (!strcmp(pToken, "LOSE_FOCUS"))
-			m_Properties.pLoseFocus = ReadCommand(pParser);
-		else if (!strcmp(pToken, "ON_RENDER"))
-			m_Properties.pOnRender = ReadCommand(pParser);
-	}
-}
-
-/*
 =============================
 CGUIElementState::ReadCommand
 =============================
@@ -184,6 +116,74 @@ void CGUIElementDependency::Initialize( void )
 			pState->Initialize();
 			AddState(pState);
 		}
+	}
+}
+
+/*
+============================
+CGUIElementState::Initialize
+============================
+*/
+void CGUIElementState::Initialize( void )
+{
+	CGUI* pGUI = m_pScreen->GetGUI();
+	CGUIParser* pParser = pGUI->GetParser();
+	char* pToken;
+
+	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
+	{
+		if (!strcmp(pToken, "DEPENDS_VALUE"))
+			m_flValue = atof(pParser->GetToken());
+		else if (!strcmp(pToken, "Z_PLANE"))
+		{
+			m_Properties.fZPlane = 1;
+			m_Properties.iZPlane = atoi(pParser->GetToken());
+		}
+		else if (!strcmp(pToken, "SCREEN_RECT"))
+		{
+			m_Properties.fScreenRect = 1;
+			float* pRect = m_Properties.flScreenRect;
+			pParser->GetVector(pRect, pRect + 1, pRect + 2, pRect + 3);
+		}
+		else if (!strcmp(pToken, "TEXTURE"))
+		{
+			pToken = pParser->GetToken();
+			m_Properties.fTexture = 1;
+			m_Properties.iTexture = pGUI->GetTexture(pToken);
+			m_Properties.flTextureWidth = pGUI->GetTextureWidth(pToken);
+			m_Properties.flTextureHeight = pGUI->GetTextureHeight(pToken);
+		}
+		else if (!strcmp(pToken, "TEXTURE_RECT"))
+		{
+			m_Properties.fTextureRect = 1;
+			float* pRect = m_Properties.flTextureRect;
+			pParser->GetVector(pRect, pRect + 1, pRect + 2, pRect + 3);
+		}
+		else if (!strcmp(pToken, "COLOR_MODULATE"))
+		{
+			m_Properties.fColor = 1;
+
+			for (int i = 0; i < 3; i++)
+				m_Properties.flColor[i] = atof(pParser->GetToken());
+		}
+		else if (!strcmp(pToken, "GUI_CAPTION"))
+		{
+			m_Properties.pCaption = new CGUIElementCaption(m_pScreen);
+			m_Properties.pCaption->Initialize();
+		}
+		else if (!strcmp(pToken, "GUI_INPUT"))
+		{
+			m_Properties.pInput = new CGUIElementInput(m_pScreen);
+			m_Properties.pInput->Initialize();
+		}
+		else if (!strcmp(pToken, "WHILE_FOCUS"))
+			m_Properties.pWhileFocus = ReadCommand(pParser);
+		else if (!strcmp(pToken, "GET_FOCUS"))
+			m_Properties.pGetFocus = ReadCommand(pParser);
+		else if (!strcmp(pToken, "LOSE_FOCUS"))
+			m_Properties.pLoseFocus = ReadCommand(pParser);
+		else if (!strcmp(pToken, "ON_RENDER"))
+			m_Properties.pOnRender = ReadCommand(pParser);
 	}
 }
 
