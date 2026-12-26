@@ -147,8 +147,10 @@ char* COM_Parse( char* data );
 
 extern int com_argc;
 extern char** com_argv;
+extern char com_cmdline[];
 
 int COM_CheckParm( const char* parm );
+void COM_InitArgv( int argc, char** argv );
 void COM_Init( const char* basedir );
 
 const char* COM_SkipPath( const char* pathname );

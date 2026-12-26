@@ -196,6 +196,10 @@ int HalfLife_InitEngine( void )
 	parms.argc = 1;
 	parms.argv = g_pszEngineArgv;
 #endif
+	COM_InitArgv(parms.argc, parms.argv);
+	parms.argc = com_argc;
+	parms.argv = com_argv;
+
 	parms.membase = g_pEngineHeap;
 	parms.memsize = g_iEngineHeapSize;
 

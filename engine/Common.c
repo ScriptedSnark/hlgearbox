@@ -21,6 +21,21 @@ int		com_ignorecolons = FALSE;  // YWB:  Ignore colons as token separators in CO
 cvar_t	registered = { "registered", "0" };
 cvar_t	cmdline = { "cmdline", "0", FCVAR_SERVER };
 
+#define	MAX_NUM_ARGVS	50
+#define	NUM_SAFE_ARGVS	7
+
+static char* largv[MAX_NUM_ARGVS + NUM_SAFE_ARGVS + 1];
+static char* argvdummy = " ";
+
+static char* safeargvs[NUM_SAFE_ARGVS] =
+{
+	"-stdvid", "-nolan", "-nosound", "-nocdaudio", "-nojoy", "-nomouse", "-dibonly"
+};
+
+#define	CMDLINE_LENGTH	256
+
+char	com_cmdline[CMDLINE_LENGTH];
+
 char	com_token[MAX_COM_TOKEN];
 int		com_argc;
 char** com_argv;
@@ -1837,6 +1852,58 @@ int COM_CheckParm( const char* parm )
 	}
 
 	return 0;
+}
+
+/*
+================
+COM_InitArgv
+================
+*/
+void COM_InitArgv( int argc, char** argv )
+{
+	int             safe;
+	int             i, j, n;
+
+// reconstitute the command line for the cmdline externally visible cvar
+	n = 0;
+
+	for (j = 0; (j < MAX_NUM_ARGVS) && (j < argc); j++)
+	{
+		i = 0;
+
+		while ((n < (CMDLINE_LENGTH - 1)) && argv[j][i])
+			com_cmdline[n++] = argv[j][i++];
+
+		if (n < (CMDLINE_LENGTH - 1))
+			com_cmdline[n++] = ' ';
+		else
+			break;
+	}
+
+	com_cmdline[n] = 0;
+
+	safe = FALSE;
+
+	for (com_argc = 0; (com_argc < MAX_NUM_ARGVS) && (com_argc < argc); com_argc++)
+	{
+		largv[com_argc] = argv[com_argc];
+		if (!Q_strcmp("-safe", argv[com_argc]))
+			safe = TRUE;
+	}
+
+	if (safe)
+	{
+	// force all the safe-mode switches. Note that we reserved extra space in
+	// case we need to add these, so we don't need an overflow check
+		for (i = 0; i < NUM_SAFE_ARGVS; i++)
+		{
+			largv[com_argc] = safeargvs[i];
+			com_argc++;
+		}
+	}
+
+	largv[com_argc] = argvdummy;
+	com_argv = largv;
 }
 
 /*
