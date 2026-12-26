@@ -86,6 +86,8 @@ EE_CFLAGS   := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAG
 EE_CXXFLAGS := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFLAGS)
 EE_CFLAGS   += -fsingle-precision-constant
 EE_CXXFLAGS += -fsingle-precision-constant
+EE_CFLAGS   += -fno-toplevel-reorder
+EE_CXXFLAGS += -fno-toplevel-reorder
 EE_LDFLAGS  += -L$(PS2SDK)/ports/lib
 
 # Use PS2GL
@@ -161,8 +163,6 @@ $(OBJ_DIR)/%.o: %.c
 $(OBJ_DIR)/%.o: %.cpp
 	$(DIR_GUARD)
 	$(EE_CXX_COMPILE) -MMD -MP -c $< -o $@
-
-$(OBJ_DIR)/Gbx/OpenGL.o $(OBJ_DIR)/Gbx/Texture.o: EE_CXXFLAGS += -fno-toplevel-reorder
 
 $(OBJ_DIR)/%.o: %.vsm
 	$(DIR_GUARD)
