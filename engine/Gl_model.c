@@ -394,6 +394,23 @@ void Mod_AddGlobalModel( const char* name, void* data )
 }
 
 /*
+===================
+Mod_ReloadGlobalModels
+===================
+*/
+void Mod_ReloadGlobalModels( void )
+{
+	int		i;
+	model_t* mod;
+
+	for (i = 0, mod = mod_global; i < mod_numglobal; i++, mod++)
+	{
+		if (mod->type == mod_sprite && mod->cache.data)
+			Mod_LoadSpriteModel(mod, mod->cache.data);
+	}
+}
+
+/*
 ==================
 Mod_AddGameModel
 ==================
