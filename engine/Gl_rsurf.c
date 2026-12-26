@@ -44,7 +44,7 @@ int		lightmap_bytes;		// 1, 2, or 4
 int		lightmap_used;
 int		gl_lightmap_format;
 
-GLuint	lightmap_textures[MAX_LIGHTMAPS];
+int		lightmap_textures;
 #define MAX_BLOCK_LIGHTS	(18 * 18)
 colorVec blocklights[MAX_BLOCK_LIGHTS];
 
@@ -999,7 +999,7 @@ void GL_DrawLightmaps( void )
 		p = lightmap_polys[i];
 		if (!p)
 			continue;
-		GL_Bind(lightmap_textures[i]);
+		GL_Bind(lightmap_textures + i);
 
 		if (lightmap_modified[i])
 		{
@@ -1979,7 +1979,7 @@ void GL_UploadLightmaps( int count )
 	for (i = 0; i < count; i++)
 	{
 		lightmap_modified[i] = FALSE;
-		GL_Bind(lightmap_textures[i]);
+		GL_Bind(lightmap_textures + i);
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameterf(GL_TEXTURE_2D, GL_PS2_SEPARATE_RGB, 1);
@@ -2010,8 +2010,11 @@ void GL_BuildLightmaps( int localClient )
 #if HLGBX_PS2GL
 	GL_BuildLightmapClut();
 #else
-	if (!lightmap_textures[0])
-		glGenTextures(MAX_LIGHTMAPS, lightmap_textures);
+	if (!lightmap_textures)
+	{
+		lightmap_textures = texture_extension_number;
+		texture_extension_number += MAX_LIGHTMAPS;
+	}
 #endif
 
 	for (count = 0; count < MAX_LIGHTMAPS; count++)

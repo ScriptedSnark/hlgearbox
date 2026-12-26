@@ -137,15 +137,21 @@ R_InitParticleTexture
 void R_InitParticleTexture( void )
 {
 	int		x, y;
+#if HLGBX_PS2GL
 	GLuint	texture;
+#endif
 
 	static byte	data[8][8][4] __attribute__((aligned(64)));
 
 	//
 	// particle texture
 	//
+#if HLGBX_PS2GL
 	glGenTextures(1, &texture);
 	particletexture = texture;
+#else
+	particletexture = texture_extension_number++;
+#endif
 	GL_Bind(particletexture);
 
 	for (x = 0; x < 8; x++)

@@ -84,6 +84,7 @@ extern int mirror;
 extern int mirrortexturenum;
 extern int skytexturenum;
 extern int particletexture;
+extern int texture_extension_number;
 extern int r_widescreen;
 extern int r_fogging;
 extern mleaf_t* r_viewleaf[MAX_LOCAL_CLIENTS];

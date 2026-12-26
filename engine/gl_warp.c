@@ -82,8 +82,12 @@ void D_SetFadeColor( int r, int g, int b, int fog )
 
 //===============================================================
 
+#if HLGBX_PS2GL
 GLuint	sky_texture_names[6];
-GLuint	gSkyTexNumber[6];
+#else
+#define SKY_TEX		1001
+#endif
+int		gSkyTexNumber[6];
 
 // 3dstudio environment map names
 char*	suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
@@ -106,8 +110,10 @@ void R_LoadSkys( void )
 	if (COM_PackedFileSize(name) <= 0)
 		Cvar_Set("cl_skyname", "desert");
 
+#if HLGBX_PS2GL
 	if (!sky_texture_names[0])
 		glGenTextures(6, sky_texture_names);
+#endif
 
 	for (i = 0; i < 6; i++)
 	{
@@ -121,7 +127,12 @@ void R_LoadSkys( void )
 		width = image[24] | (image[25] << 8);
 		height = image[26] | (image[27] << 8);
 
-		GL_Bind(sky_texture_names[i]);
+#if HLGBX_PS2GL
+		gSkyTexNumber[i] = sky_texture_names[i];
+#else
+		gSkyTexNumber[i] = SKY_TEX + i;
+#endif
+		GL_Bind(gSkyTexNumber[i]);
 
 		if (type == SKY_IMAGE_INDEXED && size >= SKY_IMAGE_HEADER + SKY_IMAGE_PALETTE_SIZE)
 		{
@@ -133,8 +144,6 @@ void R_LoadSkys( void )
 		{
 			glTexImage2D(GL_TEXTURE_2D, 0, 1, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image + SKY_IMAGE_HEADER);
 		}
-
-		gSkyTexNumber[i] = sky_texture_names[i];
 
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

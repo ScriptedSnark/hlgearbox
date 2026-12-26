@@ -84,6 +84,8 @@ int			numgltextures;
 
 int			currenttexture = -1;		// to avoid unnecessary texture sets
 
+int			texture_extension_number = 1;
+
 float		draw_fontInvWidth, draw_fontInvHeight;
 float		draw_creditsInvHeight;
 
@@ -1079,7 +1081,9 @@ int GL_LoadTexture( char* identifier, int textureType, int width, int height, un
 {
 	int			i;
 	gltexture_t* glt, * slot;
+#if HLGBX_PS2GL
 	GLuint		texnum;
+#endif
 
 	if (!identifier || strlen(identifier) >= sizeof(glt->identifier))
 		return 0;
@@ -1140,6 +1144,7 @@ tryagain:
 			return 0;
 		}
 
+#if HLGBX_PS2GL
 		texnum = 0;
 		glGenTextures(1, &texnum);
 		if (!texnum || texnum >= GL_TEXTURE_NAME_LIMIT)
@@ -1147,11 +1152,17 @@ tryagain:
 			Sys_Error("Texture Overflow: MAX_GLTEXTURES");
 			return 0;
 		}
+#endif
 
 		glt = &gltextures[numgltextures];
 		numgltextures++;
 
+#if HLGBX_PS2GL
 		glt->texnum = texnum;
+#else
+		glt->texnum = texture_extension_number;
+		texture_extension_number++;
+#endif
 	}
 
 	strcpy(glt->identifier, identifier);
