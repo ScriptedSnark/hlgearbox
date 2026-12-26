@@ -85,6 +85,13 @@
 
 typedef float matrix_t[16];
 
+typedef struct
+{
+	float	colors[VERTEX_BUFFER_SIZE][4];
+	float	texcoords[VERTEX_BUFFER_SIZE][4];
+	float	positions[VERTEX_BUFFER_SIZE][4];
+} vertexbuffer_t;
+
 extern "C" void VU1_Draw( void );
 extern "C" void VU1_DrawWorld( void );
 extern "C" void VU1_DrawBatch( void );
@@ -104,39 +111,52 @@ const char* gl_extensionnames = "GL_EXT_paletted_texture ";
 float	gl_color[4] __attribute__((aligned(16)));
 float	gl_texcoord[4] __attribute__((aligned(16)));
 
+short	g_iGsFrameBase, g_iGsFrameFormat, g_iGsFrameWidth;
+short	g_iGsDepthBase, g_iGsDepthFormat;
+
 int		g_iShadeModel;
+int		g_fBlend;
+int		g_iGsAlphaTest, g_iGsAlphaFunc, g_iGsAlphaRef;
 int		g_iDepthMask, g_iDepthFunc, g_fDepthTest;
-int		g_fBlend, g_fPolygonOffset, g_fTexture, g_fFog;
+int		g_iGsDepthMask, g_iGsDepthFunc;
+int		g_iGsBlendA, g_iGsBlendB, g_iGsBlendC, g_iGsBlendD, g_iGsBlendFix;
+int		g_fPolygonOffset;
+int		g_fFog;
+unsigned int g_iGsFogColor;
+int		g_iGsWrapS, g_iGsWrapT;
+unsigned int g_iGsFrameMask;
 float	g_flFogStart, g_flFogEnd;
+int		g_fTexture;
+int		g_iTextureEnv;
+int		g_iGsContext;
 int		g_iMatrixMode;
 float	gl_texturescale;
 
-float	g_VertexColors[2][VERTEX_BUFFER_SIZE][4] __attribute__((aligned(64)));
-float	g_VertexTexCoords[2][VERTEX_BUFFER_SIZE][4] __attribute__((aligned(64)));
-float	g_VertexPositions[2][VERTEX_BUFFER_SIZE][4] __attribute__((aligned(64)));
+vertexbuffer_t g_VertexBuffers[2] __attribute__((aligned(64)));
 float*	g_pNextColor;
 float*	g_pNextTexCoord;
 float*	g_pNextPosition;
-int		g_iVertexBuffer;
 
 int		gl_clientarrays;
 const void* gl_vertexpointer;
 const void* gl_colorpointer;
 const void* gl_texcoordpointer;
 int		gl_numverts;
-int		gl_primitive;
-
 int		g_fCullFace;
+int		gl_primitive;
+int		g_iVertexBuffer;
+
 int		g_fMatrixChanged;
 matrix_t g_ViewportMatrix __attribute__((aligned(64)));
 matrix_t g_OffsetMatrix __attribute__((aligned(64)));
-matrix_t g_ProjectionStack[MATRIX_STACK_DEPTH] __attribute__((aligned(64)));
-matrix_t g_ModelviewStack[MATRIX_STACK_DEPTH] __attribute__((aligned(64)));
 float*	g_pProjection;
 float*	g_pModelview;
+matrix_t g_ProjectionStack[MATRIX_STACK_DEPTH] __attribute__((aligned(64)));
+matrix_t g_ModelviewStack[MATRIX_STACK_DEPTH] __attribute__((aligned(64)));
 
 short	g_ClearColor[4];
 int		g_iFrameCount;
+int		g_fTexturePAL;
 int		g_iDisplayBuffer;
 int		g_iFrameSema;
 int		g_fWaitForFlip;
@@ -163,6 +183,7 @@ void GL_StopDrawing( void );
 void GL_Flip( void );
 void GL_InitVUMemory( void );
 int GL_VBlank( int cause );
+uint64_t* GL_ClearBuffer( void );
 uint64_t* GL_PacketBuffer( void );
 uint64_t* GL_BuildMatrices( uint64_t* packet );
 void GL_BuildDraw( uint64_t* packet, int format );
@@ -408,6 +429,16 @@ void GL_EndFrame( void )
 
 	GL_StopDrawing();
 	GL_Flip();
+}
+
+/*
+===============
+GL_UploadCurrentTexture
+===============
+*/
+void GL_UploadCurrentTexture( void )
+{
+	Texture_UploadCurrent();
 }
 
 /*
@@ -996,9 +1027,9 @@ void glBegin( GLenum mode )
 		break;
 	}
 
-	g_pNextColor = (float*)GL_UNCACHED(g_VertexColors[g_iVertexBuffer]);
-	g_pNextTexCoord = (float*)GL_UNCACHED(g_VertexTexCoords[g_iVertexBuffer]);
-	g_pNextPosition = (float*)GL_UNCACHED(g_VertexPositions[g_iVertexBuffer]);
+	g_pNextColor = (float*)GL_UNCACHED(g_VertexBuffers[g_iVertexBuffer].colors);
+	g_pNextTexCoord = (float*)GL_UNCACHED(g_VertexBuffers[g_iVertexBuffer].texcoords);
+	g_pNextPosition = (float*)GL_UNCACHED(g_VertexBuffers[g_iVertexBuffer].positions);
 }
 
 /*
@@ -1162,16 +1193,6 @@ void glEnd( void )
 
 /*
 ===============
-GL_UploadCurrentTexture
-===============
-*/
-void GL_UploadCurrentTexture( void )
-{
-	Texture_UploadCurrent();
-}
-
-/*
-===============
 glBindTexture
 ===============
 */
@@ -1267,23 +1288,6 @@ void glClearColor( GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha )
 
 /*
 ===============
-GL_ClearBuffer
-===============
-*/
-uint64_t* GL_ClearBuffer( void )
-{
-	if (g_iClearBuffer == 1)
-	{
-		g_iClearBuffer = 0;
-		return (uint64_t*)(SCRATCHPAD + 0x1000);
-	}
-
-	g_iClearBuffer = 1;
-	return (uint64_t*)SCRATCHPAD;
-}
-
-/*
-===============
 glClear
 ===============
 */
@@ -1318,6 +1322,23 @@ void glClear( GLbitfield mask )
 	__asm__ __volatile__("sync.l" : : : "memory");
 
 	GL_WaitForDma();
+}
+
+/*
+===============
+GL_ClearBuffer
+===============
+*/
+uint64_t* GL_ClearBuffer( void )
+{
+	if (g_iClearBuffer == 1)
+	{
+		g_iClearBuffer = 0;
+		return (uint64_t*)(SCRATCHPAD + 0x1000);
+	}
+
+	g_iClearBuffer = 1;
+	return (uint64_t*)SCRATCHPAD;
 }
 
 /*
@@ -1856,65 +1877,6 @@ void GL_BuildLightmap( uint64_t* packet )
 
 /*
 ===============
-GL_SelectArrays
-===============
-*/
-static void GL_SelectArrays( void )
-{
-	if (gl_clientarrays)
-	{
-		g_pDrawPositions = gl_vertexpointer;
-		g_pDrawColors = gl_colorpointer;
-		g_pDrawTexCoords = gl_texcoordpointer;
-	}
-	else
-	{
-		g_pDrawColors = g_VertexColors[g_iVertexBuffer];
-		g_pDrawTexCoords = g_VertexTexCoords[g_iVertexBuffer];
-		g_pDrawPositions = g_VertexPositions[g_iVertexBuffer];
-		g_iVertexBuffer = g_iVertexBuffer == 0;
-	}
-}
-
-/*
-===============
-GL_BuildDraw
-===============
-*/
-void GL_BuildDraw( uint64_t* packet, int format )
-{
-	GL_SelectArrays();
-
-	if (g_pCurrentTexture->separateRGB)
-	{
-		GL_BuildLightmap(packet);
-		g_iGsFrameMask = 0;
-		return;
-	}
-
-	if (g_fFog)
-		packet = GL_BuildFog(packet);
-
-	switch (format)
-	{
-	case GL_ARRAYS_FLOAT4:
-		packet = GL_BuildFloat4(packet, 0);
-		break;
-	case GL_ARRAYS_PACKED:
-		packet = GL_BuildPacked(packet, 0, MASK_TEXCOORD_WHITE, MASK_POSITION_FAN);
-		break;
-	case GL_ARRAYS_PACKED_COLOR:
-		packet = GL_BuildPackedColor(packet);
-		break;
-	default:
-		return;
-	}
-
-	GL_BuildDrawEnd(packet);
-}
-
-/*
-===============
 GL_BuildWhite
 ===============
 */
@@ -1927,37 +1889,6 @@ static uint64_t* GL_BuildWhite( uint64_t* packet, int vertex )
 	packet[4] = DMA_REF(g_pDrawPositions, gl_numverts);
 	packet[5] = VIF_CODES(VIF_STCYCL(1, 3), VIF_UNPACK(UNPACK_V4_32, gl_numverts, UNPACK_TOP | (vertex + 2)));
 	return packet + 6;
-}
-
-/*
-===============
-GL_BuildBatch
-===============
-*/
-uint64_t* GL_BuildBatch( uint64_t* packet, int format )
-{
-	GL_SelectArrays();
-
-	switch (format)
-	{
-	case GL_ARRAYS_FLOAT4:
-		packet = GL_BuildFloat4(packet, g_iBatchVertex);
-		break;
-	case GL_ARRAYS_PACKED:
-		packet = GL_BuildPacked(packet, g_iBatchVertex, MASK_TEXCOORD_WHITE, MASK_POSITION_FAN);
-		break;
-	case GL_ARRAYS_WHITE:
-		packet = GL_BuildWhite(packet, g_iBatchVertex);
-		break;
-	default:
-		return packet;
-	}
-
-	packet[0] = DMA_CNT(1);
-	packet[1] = VIF_CODES(VIF_STCYCL(1, 1), VIF_UNPACK(UNPACK_V4_32, 1, UNPACK_TOP | g_iBatchTag));
-	packet[2] = GL_GifTag(gl_primitive, gl_numverts);
-	packet[3] = VIF_CODES(GIF_REGS, gl_primitive);
-	return packet + 4;
 }
 
 /*
@@ -2030,4 +1961,94 @@ void GL_InitVUMemory( void )
 		color[i] = 1.333333f;
 
 	GL_SendPacket((uintptr_t)start | DMA_SCRATCHPAD);
+}
+
+/*
+===============
+GL_SelectArrays
+===============
+*/
+static void GL_SelectArrays( void )
+{
+	if (gl_clientarrays)
+	{
+		g_pDrawPositions = gl_vertexpointer;
+		g_pDrawColors = gl_colorpointer;
+		g_pDrawTexCoords = gl_texcoordpointer;
+	}
+	else
+	{
+		g_pDrawColors = g_VertexBuffers[g_iVertexBuffer].colors;
+		g_pDrawTexCoords = g_VertexBuffers[g_iVertexBuffer].texcoords;
+		g_pDrawPositions = g_VertexBuffers[g_iVertexBuffer].positions;
+		g_iVertexBuffer = g_iVertexBuffer == 0;
+	}
+}
+
+/*
+===============
+GL_BuildDraw
+===============
+*/
+void GL_BuildDraw( uint64_t* packet, int format )
+{
+	GL_SelectArrays();
+
+	if (g_pCurrentTexture->separateRGB)
+	{
+		GL_BuildLightmap(packet);
+		g_iGsFrameMask = 0;
+		return;
+	}
+
+	if (g_fFog)
+		packet = GL_BuildFog(packet);
+
+	switch (format)
+	{
+	case GL_ARRAYS_FLOAT4:
+		packet = GL_BuildFloat4(packet, 0);
+		break;
+	case GL_ARRAYS_PACKED:
+		packet = GL_BuildPacked(packet, 0, MASK_TEXCOORD_WHITE, MASK_POSITION_FAN);
+		break;
+	case GL_ARRAYS_PACKED_COLOR:
+		packet = GL_BuildPackedColor(packet);
+		break;
+	default:
+		return;
+	}
+
+	GL_BuildDrawEnd(packet);
+}
+
+/*
+===============
+GL_BuildBatch
+===============
+*/
+uint64_t* GL_BuildBatch( uint64_t* packet, int format )
+{
+	GL_SelectArrays();
+
+	switch (format)
+	{
+	case GL_ARRAYS_FLOAT4:
+		packet = GL_BuildFloat4(packet, g_iBatchVertex);
+		break;
+	case GL_ARRAYS_PACKED:
+		packet = GL_BuildPacked(packet, g_iBatchVertex, MASK_TEXCOORD_WHITE, MASK_POSITION_FAN);
+		break;
+	case GL_ARRAYS_WHITE:
+		packet = GL_BuildWhite(packet, g_iBatchVertex);
+		break;
+	default:
+		return packet;
+	}
+
+	packet[0] = DMA_CNT(1);
+	packet[1] = VIF_CODES(VIF_STCYCL(1, 1), VIF_UNPACK(UNPACK_V4_32, 1, UNPACK_TOP | g_iBatchTag));
+	packet[2] = GL_GifTag(gl_primitive, gl_numverts);
+	packet[3] = VIF_CODES(GIF_REGS, gl_primitive);
+	return packet + 4;
 }

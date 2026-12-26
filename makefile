@@ -162,6 +162,8 @@ $(OBJ_DIR)/%.o: %.cpp
 	$(DIR_GUARD)
 	$(EE_CXX_COMPILE) -MMD -MP -c $< -o $@
 
+$(OBJ_DIR)/Gbx/OpenGL.o $(OBJ_DIR)/Gbx/Texture.o: EE_CXXFLAGS += -fno-toplevel-reorder
+
 $(OBJ_DIR)/%.o: %.vsm
 	$(DIR_GUARD)
 	dvp-as $< -o $@

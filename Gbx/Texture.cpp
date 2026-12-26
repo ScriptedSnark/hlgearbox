@@ -74,6 +74,8 @@ int g_nTexturePages;
 texturestate_t g_TextureState[2];
 int g_iIntensityClut;
 unsigned int* g_pIntensityPalette;
+
+#if HLGBX_PS2GL
 int g_fTexturePAL;
 int g_iGsContext;
 short g_iGsFrameBase, g_iGsFrameFormat, g_iGsFrameWidth;
@@ -84,26 +86,10 @@ int g_iGsBlendA, g_iGsBlendB, g_iGsBlendC, g_iGsBlendD, g_iGsBlendFix;
 unsigned int g_iGsFogColor, g_iGsFrameMask;
 int g_iGsWrapS, g_iGsWrapT;
 int g_iTextureEnv;
+#endif
+
 int g_iTextureUploadBuffer;
 int g_OldTextureVRAM[2 + MAX_TEXTURE_MIPMAPS];
-
-/*
-========================
-Texture_InitIntensityPalette
-========================
-*/
-void Texture_InitIntensityPalette( void )
-{
-	g_pIntensityPalette = (unsigned int*)memalign(128, 256 * sizeof(unsigned int));
-
-	for (int i = 0; i < 256; i++)
-	{
-		unsigned int gray = i / 2;
-		int entry = (i & ~31) + g_TexturePaletteOrder[i & 31];
-
-		g_pIntensityPalette[entry] = gray * 0x01010101;
-	}
-}
 
 /*
 ============
@@ -470,6 +456,24 @@ int Texture_AllocPages( int count )
 }
 
 /*
+========================
+Texture_InitIntensityPalette
+========================
+*/
+void Texture_InitIntensityPalette( void )
+{
+	g_pIntensityPalette = (unsigned int*)memalign(128, 256 * sizeof(unsigned int));
+
+	for (int i = 0; i < 256; i++)
+	{
+		unsigned int gray = i / 2;
+		int entry = (i & ~31) + g_TexturePaletteOrder[i & 31];
+
+		g_pIntensityPalette[entry] = gray * 0x01010101;
+	}
+}
+
+/*
 ===================
 Texture_BuildUpload
 ===================
@@ -499,6 +503,160 @@ uint64_t* Texture_BuildUpload( uint64_t* packet, int address, int bufferWidth, i
 	packet[14] = (uint64_t)(uintptr_t)pixels << 32 | 0x30000000 | quadwords;
 
 	return packet + 16;
+}
+
+/*
+========================
+Texture_BuildChannelState
+========================
+*/
+uint64_t* Texture_BuildChannelState( uint64_t* packet, int address, int bufferWidth,
+	int format, int width, int height, int clut, int loadClut, int minFilter, int magFilter,
+	int mipmaps, int lodScale, int lodBias, const int*, const int*, int end )
+{
+	texturestate_t* state = &g_TextureState[g_iGsContext];
+
+	packet[0] = 0x1000000000000004ULL | end << 15;
+	packet[1] = GS_REG_AD;
+	packet[3] = GS_REG_TEXFLUSH;
+	packet[4] = (uint64_t)lodBias << 32 | lodScale << 19 | minFilter << 6 | magFilter << 5 | mipmaps << 2;
+	packet[5] = GS_REG_TEX1_1 + g_iGsContext;
+	packet[6] = address | bufferWidth << 14 | format << 20 | width << 26 |
+		(uint64_t)height << 30 | 1ULL << 34 | (uint64_t)clut << 37 | (uint64_t)loadClut << 61;
+	packet[7] = GS_REG_TEX0_1 + g_iGsContext;
+	packet[8] = g_iGsFrameBase | g_iGsFrameWidth << 16 | g_iGsFrameFormat << 24 | (uint64_t)g_iGsFrameMask << 32;
+	packet[9] = GS_REG_FRAME_1 + g_iGsContext;
+
+	state->address = address;
+	state->bufferWidth = bufferWidth;
+	state->format = format;
+	state->width = width;
+	state->height = height;
+	state->clut = clut;
+	state->frameBase = g_iGsFrameBase;
+	state->frameMask = g_iGsFrameMask;
+
+	return packet + 10;
+}
+
+/*
+==================
+Texture_BuildState
+==================
+*/
+uint64_t* Texture_BuildState( uint64_t* packet, int address, int bufferWidth, int format,
+	int width, int height, int clut, int loadClut, int minFilter, int magFilter,
+	int mipmaps, int, int lodBias, const int* mipAddresses, const int* mipWidths, int end )
+{
+	texturestate_t* state = &g_TextureState[g_iGsContext];
+
+	if (state->address == address && state->bufferWidth == bufferWidth && state->format == format &&
+		state->width == width && state->height == height && state->clut == clut && state->lodBias == lodBias &&
+		state->fogColor == g_iGsFogColor && state->wrapS == g_iGsWrapS && state->wrapT == g_iGsWrapT &&
+		state->blendA == g_iGsBlendA && state->blendB == g_iGsBlendB && state->blendC == g_iGsBlendC &&
+		state->blendD == g_iGsBlendD && state->blendFix == g_iGsBlendFix &&
+		state->frameBase == g_iGsFrameBase && state->frameMask == g_iGsFrameMask &&
+		state->depthMask == g_iGsDepthMask && state->depthFunc == g_iGsDepthFunc &&
+		state->alphaTest == g_iGsAlphaTest && state->alphaFunc == g_iGsAlphaFunc && state->alphaRef == g_iGsAlphaRef)
+		return packet + 2;
+
+	g_iGsContext = !g_iGsContext;
+	state = &g_TextureState[g_iGsContext];
+
+	packet[1] = GS_REG_AD;
+	packet[3] = GS_REG_TEXFLUSH;
+	packet[4] = (uint64_t)lodBias << 32 | minFilter << 6 | magFilter << 5 | mipmaps << 2;
+	packet[5] = GS_REG_TEX1_1 + g_iGsContext;
+	packet[6] = address | bufferWidth << 14 | format << 20 | width << 26 |
+		(uint64_t)height << 30 | 1ULL << 34 | (uint64_t)clut << 37 | (uint64_t)loadClut << 61;
+	packet[7] = GS_REG_TEX0_1 + g_iGsContext;
+
+	uint64_t* out = packet + 8;
+
+	if (mipmaps)
+	{
+		for (int i = 0; i < MAX_TEXTURE_MIPMAPS; i += 3)
+		{
+			out[0] = mipAddresses[i] | mipWidths[i] << 14 |
+				(uint64_t)mipAddresses[i + 1] << 20 | (uint64_t)mipWidths[i + 1] << 34 |
+				(uint64_t)mipAddresses[i + 2] << 40 | (uint64_t)mipWidths[i + 2] << 54;
+			out[1] = GS_REG_MIPTBP1_1 + g_iGsContext + i / 3 * 2;
+			out += 2;
+		}
+	}
+
+	out[0] = g_iGsFogColor;
+	out[1] = GS_REG_FOGCOL;
+	out[2] = g_iGsWrapS | g_iGsWrapT << 2;
+	out[3] = GS_REG_CLAMP_1 + g_iGsContext;
+	out[4] = g_iGsBlendA | g_iGsBlendB << 2 | g_iGsBlendC << 4 | g_iGsBlendD << 6 | (uint64_t)g_iGsBlendFix << 32;
+	out[5] = GS_REG_ALPHA_1 + g_iGsContext;
+	out[6] = g_iGsFrameBase | g_iGsFrameWidth << 16 | g_iGsFrameFormat << 24 | (uint64_t)g_iGsFrameMask << 32;
+	out[7] = GS_REG_FRAME_1 + g_iGsContext;
+	out[8] = g_iGsDepthBase | g_iGsDepthFormat << 24 | (uint64_t)g_iGsDepthMask << 32;
+	out[9] = GS_REG_ZBUF_1 + g_iGsContext;
+	out[10] = g_iGsAlphaTest | g_iGsAlphaFunc << 1 | g_iGsAlphaRef << 4 | 1 << 16 | g_iGsDepthFunc << 17;
+	out[11] = GS_REG_TEST_1 + g_iGsContext;
+	out += 12;
+
+	packet[0] = 0x1000000000000000ULL | end << 15 | ((out - packet) / 2 - 1);
+
+	state->address = address;
+	state->bufferWidth = bufferWidth;
+	state->format = format;
+	state->width = width;
+	state->height = height;
+	state->clut = clut;
+	state->lodBias = lodBias;
+	state->fogColor = g_iGsFogColor;
+	state->wrapS = g_iGsWrapS;
+	state->wrapT = g_iGsWrapT;
+	state->blendA = g_iGsBlendA;
+	state->blendB = g_iGsBlendB;
+	state->blendC = g_iGsBlendC;
+	state->blendD = g_iGsBlendD;
+	state->blendFix = g_iGsBlendFix;
+	state->frameBase = g_iGsFrameBase;
+	state->frameMask = g_iGsFrameMask;
+	state->depthMask = g_iGsDepthMask;
+	state->depthFunc = g_iGsDepthFunc;
+	state->alphaTest = g_iGsAlphaTest;
+	state->alphaFunc = g_iGsAlphaFunc;
+	state->alphaRef = g_iGsAlphaRef;
+
+	return out;
+}
+
+/*
+==================
+Texture_ConvertRGB
+==================
+*/
+void Texture_ConvertRGB( ps2texture_t* texture )
+{
+	if (!texture->rgb[0])
+	{
+		for (int i = 0; i < 3; i++)
+			texture->rgb[i] = (unsigned char*)memalign(128, texture->size);
+	}
+
+	if (texture->name == INTENSITY_TEXTURE)
+	{
+		g_iIntensityClut = 0;
+	}
+	else
+	{
+		texture->vram = texture->clut = 0;
+		memset(texture->rgbVRAM, 0, sizeof(texture->rgbVRAM));
+		memset(texture->mipVRAM, 0, sizeof(texture->mipVRAM));
+	}
+
+	Texture_SplitRGB(texture->pixels,
+		(unsigned char*)((uintptr_t)texture->rgb[2] | 0x30000000),
+		(unsigned char*)((uintptr_t)texture->rgb[1] | 0x30000000),
+		(unsigned char*)((uintptr_t)texture->rgb[0] | 0x30000000),
+		texture->width * texture->height);
+	__sync_synchronize();
 }
 
 /*
@@ -643,184 +801,6 @@ void Texture_SetPalette( ps2texture_t* texture, unsigned char* palette )
 {
 	if (!((uintptr_t)palette & 15))
 		texture->palette = palette;
-}
-
-/*
-==================
-Texture_ConvertRGB
-==================
-*/
-void Texture_ConvertRGB( ps2texture_t* texture )
-{
-	if (!texture->rgb[0])
-	{
-		for (int i = 0; i < 3; i++)
-			texture->rgb[i] = (unsigned char*)memalign(128, texture->size);
-	}
-
-	if (texture->name == INTENSITY_TEXTURE)
-	{
-		g_iIntensityClut = 0;
-	}
-	else
-	{
-		texture->vram = texture->clut = 0;
-		memset(texture->rgbVRAM, 0, sizeof(texture->rgbVRAM));
-		memset(texture->mipVRAM, 0, sizeof(texture->mipVRAM));
-	}
-
-	Texture_SplitRGB(texture->pixels,
-		(unsigned char*)((uintptr_t)texture->rgb[2] | 0x30000000),
-		(unsigned char*)((uintptr_t)texture->rgb[1] | 0x30000000),
-		(unsigned char*)((uintptr_t)texture->rgb[0] | 0x30000000),
-		texture->width * texture->height);
-	__sync_synchronize();
-}
-
-/*
-================
-Texture_SplitRGB
-================
-*/
-void Texture_SplitRGB( const unsigned char* src, unsigned char* red,
-	unsigned char* green, unsigned char* blue, int count )
-{
-	do
-	{
-		for (int i = 0; i < 16; i++)
-		{
-			*red++ = src[0];
-			*green++ = src[1];
-			*blue++ = src[2];
-			src += 4;
-		}
-
-		count -= 16;
-	}
-
-	while (count > 0);
-}
-
-/*
-========================
-Texture_BuildChannelState
-========================
-*/
-uint64_t* Texture_BuildChannelState( uint64_t* packet, int address, int bufferWidth,
-	int format, int width, int height, int clut, int loadClut, int minFilter, int magFilter,
-	int mipmaps, int lodScale, int lodBias, const int*, const int*, int end )
-{
-	texturestate_t* state = &g_TextureState[g_iGsContext];
-
-	packet[0] = 0x1000000000000004ULL | end << 15;
-	packet[1] = GS_REG_AD;
-	packet[3] = GS_REG_TEXFLUSH;
-	packet[4] = (uint64_t)lodBias << 32 | lodScale << 19 | minFilter << 6 | magFilter << 5 | mipmaps << 2;
-	packet[5] = GS_REG_TEX1_1 + g_iGsContext;
-	packet[6] = address | bufferWidth << 14 | format << 20 | width << 26 |
-		(uint64_t)height << 30 | 1ULL << 34 | (uint64_t)clut << 37 | (uint64_t)loadClut << 61;
-	packet[7] = GS_REG_TEX0_1 + g_iGsContext;
-	packet[8] = g_iGsFrameBase | g_iGsFrameWidth << 16 | g_iGsFrameFormat << 24 | (uint64_t)g_iGsFrameMask << 32;
-	packet[9] = GS_REG_FRAME_1 + g_iGsContext;
-
-	state->address = address;
-	state->bufferWidth = bufferWidth;
-	state->format = format;
-	state->width = width;
-	state->height = height;
-	state->clut = clut;
-	state->frameBase = g_iGsFrameBase;
-	state->frameMask = g_iGsFrameMask;
-
-	return packet + 10;
-}
-
-/*
-==================
-Texture_BuildState
-==================
-*/
-uint64_t* Texture_BuildState( uint64_t* packet, int address, int bufferWidth, int format,
-	int width, int height, int clut, int loadClut, int minFilter, int magFilter,
-	int mipmaps, int, int lodBias, const int* mipAddresses, const int* mipWidths, int end )
-{
-	texturestate_t* state = &g_TextureState[g_iGsContext];
-
-	if (state->address == address && state->bufferWidth == bufferWidth && state->format == format &&
-		state->width == width && state->height == height && state->clut == clut && state->lodBias == lodBias &&
-		state->fogColor == g_iGsFogColor && state->wrapS == g_iGsWrapS && state->wrapT == g_iGsWrapT &&
-		state->blendA == g_iGsBlendA && state->blendB == g_iGsBlendB && state->blendC == g_iGsBlendC &&
-		state->blendD == g_iGsBlendD && state->blendFix == g_iGsBlendFix &&
-		state->frameBase == g_iGsFrameBase && state->frameMask == g_iGsFrameMask &&
-		state->depthMask == g_iGsDepthMask && state->depthFunc == g_iGsDepthFunc &&
-		state->alphaTest == g_iGsAlphaTest && state->alphaFunc == g_iGsAlphaFunc && state->alphaRef == g_iGsAlphaRef)
-		return packet + 2;
-
-	g_iGsContext = !g_iGsContext;
-	state = &g_TextureState[g_iGsContext];
-
-	packet[1] = GS_REG_AD;
-	packet[3] = GS_REG_TEXFLUSH;
-	packet[4] = (uint64_t)lodBias << 32 | minFilter << 6 | magFilter << 5 | mipmaps << 2;
-	packet[5] = GS_REG_TEX1_1 + g_iGsContext;
-	packet[6] = address | bufferWidth << 14 | format << 20 | width << 26 |
-		(uint64_t)height << 30 | 1ULL << 34 | (uint64_t)clut << 37 | (uint64_t)loadClut << 61;
-	packet[7] = GS_REG_TEX0_1 + g_iGsContext;
-
-	uint64_t* out = packet + 8;
-
-	if (mipmaps)
-	{
-		for (int i = 0; i < MAX_TEXTURE_MIPMAPS; i += 3)
-		{
-			out[0] = mipAddresses[i] | mipWidths[i] << 14 |
-				(uint64_t)mipAddresses[i + 1] << 20 | (uint64_t)mipWidths[i + 1] << 34 |
-				(uint64_t)mipAddresses[i + 2] << 40 | (uint64_t)mipWidths[i + 2] << 54;
-			out[1] = GS_REG_MIPTBP1_1 + g_iGsContext + i / 3 * 2;
-			out += 2;
-		}
-	}
-
-	out[0] = g_iGsFogColor;
-	out[1] = GS_REG_FOGCOL;
-	out[2] = g_iGsWrapS | g_iGsWrapT << 2;
-	out[3] = GS_REG_CLAMP_1 + g_iGsContext;
-	out[4] = g_iGsBlendA | g_iGsBlendB << 2 | g_iGsBlendC << 4 | g_iGsBlendD << 6 | (uint64_t)g_iGsBlendFix << 32;
-	out[5] = GS_REG_ALPHA_1 + g_iGsContext;
-	out[6] = g_iGsFrameBase | g_iGsFrameWidth << 16 | g_iGsFrameFormat << 24 | (uint64_t)g_iGsFrameMask << 32;
-	out[7] = GS_REG_FRAME_1 + g_iGsContext;
-	out[8] = g_iGsDepthBase | g_iGsDepthFormat << 24 | (uint64_t)g_iGsDepthMask << 32;
-	out[9] = GS_REG_ZBUF_1 + g_iGsContext;
-	out[10] = g_iGsAlphaTest | g_iGsAlphaFunc << 1 | g_iGsAlphaRef << 4 | 1 << 16 | g_iGsDepthFunc << 17;
-	out[11] = GS_REG_TEST_1 + g_iGsContext;
-	out += 12;
-
-	packet[0] = 0x1000000000000000ULL | end << 15 | ((out - packet) / 2 - 1);
-
-	state->address = address;
-	state->bufferWidth = bufferWidth;
-	state->format = format;
-	state->width = width;
-	state->height = height;
-	state->clut = clut;
-	state->lodBias = lodBias;
-	state->fogColor = g_iGsFogColor;
-	state->wrapS = g_iGsWrapS;
-	state->wrapT = g_iGsWrapT;
-	state->blendA = g_iGsBlendA;
-	state->blendB = g_iGsBlendB;
-	state->blendC = g_iGsBlendC;
-	state->blendD = g_iGsBlendD;
-	state->blendFix = g_iGsBlendFix;
-	state->frameBase = g_iGsFrameBase;
-	state->frameMask = g_iGsFrameMask;
-	state->depthMask = g_iGsDepthMask;
-	state->depthFunc = g_iGsDepthFunc;
-	state->alphaTest = g_iGsAlphaTest;
-	state->alphaFunc = g_iGsAlphaFunc;
-	state->alphaRef = g_iGsAlphaRef;
-
-	return out;
 }
 
 /*
@@ -1031,6 +1011,30 @@ void Texture_UploadImage( ps2texture_t* texture )
 	}
 
 	Texture_SubmitUpload(begin, end);
+}
+
+/*
+================
+Texture_SplitRGB
+================
+*/
+void Texture_SplitRGB( const unsigned char* src, unsigned char* red,
+	unsigned char* green, unsigned char* blue, int count )
+{
+	do
+	{
+		for (int i = 0; i < 16; i++)
+		{
+			*red++ = src[0];
+			*green++ = src[1];
+			*blue++ = src[2];
+			src += 4;
+		}
+
+		count -= 16;
+	}
+
+	while (count > 0);
 }
 
 /*

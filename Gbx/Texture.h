@@ -54,6 +54,7 @@ extern int g_iGsWrapS, g_iGsWrapT;
 extern int g_iTextureEnv;
 
 void Texture_Init( void );
+void Texture_InitIntensityPalette( void );
 uint64_t* Texture_EmitState( ps2texture_t* texture, uint64_t* packet );
 uint64_t* Texture_EmitChannel( ps2texture_t* texture, uint64_t* packet, int channel );
 void Texture_UploadRGB( ps2texture_t* texture );
