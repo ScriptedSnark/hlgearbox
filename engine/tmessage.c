@@ -382,29 +382,6 @@ int ParseDirective( const char* pText )
 	return 0;
 }
 
-/*
-===============
-TextMessageInit
-===============
-*/
-void TextMessageInit( void )
-{
-	int fileSize;
-	byte* pMemFile;
-
-	if (gMessageTable)
-	{
-		free(gMessageTable);
-		gMessageTable = NULL;
-		gMessageTableCount = 0;
-	}
-
-	pMemFile = COM_LoadTempFile("titles.txt", &fileSize);
-
-	if (pMemFile)
-		TextMessageParse(pMemFile, fileSize);
-}
-
 #define NAME_HEAP_SIZE 8192
 
 /*
@@ -535,6 +512,29 @@ void TextMessageParse( byte* pMemFile, int fileSize )
 	}
 
 	gMessageTableCount = messageCount;
+}
+
+/*
+===============
+TextMessageInit
+===============
+*/
+void TextMessageInit( void )
+{
+	int fileSize;
+	byte* pMemFile;
+
+	if (gMessageTable)
+	{
+		free(gMessageTable);
+		gMessageTable = NULL;
+		gMessageTableCount = 0;
+	}
+
+	pMemFile = COM_LoadTempFile("titles.txt", &fileSize);
+
+	if (pMemFile)
+		TextMessageParse(pMemFile, fileSize);
 }
 
 /*

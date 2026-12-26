@@ -167,6 +167,11 @@ UserMsg* sv_gpNewUserMsgs = NULL;
 UserMsg* sv_gpUserMsgs = NULL;
 int sv_nextusermsg = 64;
 
+cvar_t	sv_minrate = { "sv_minrate", "0", FCVAR_SERVER };
+cvar_t	sv_maxrate = { "sv_maxrate", "0", FCVAR_SERVER };
+
+cvar_t	sv_logrelay = { "sv_logrelay", "0" };
+
 cvar_t	sv_language = { "sv_language", "0" };
 cvar_t	violence_hblood = { "violence_hblood", "1" };
 cvar_t	violence_ablood = { "violence_ablood", "1" };
@@ -174,24 +179,6 @@ cvar_t	violence_hgibs = { "violence_hgibs", "1" };
 cvar_t	violence_agibs = { "violence_agibs", "1" };
 
 cvar_t	sv_newunit = { "sv_newunit", "0" };
-
-cvar_t	sv_friction = { "sv_friction", "4", FCVAR_SERVER };
-cvar_t	sv_stopspeed = { "sv_stopspeed", "100", FCVAR_SERVER };
-cvar_t	sv_gravity = { "sv_gravity", "800", FCVAR_SERVER };
-cvar_t	sv_maxvelocity = { "sv_maxvelocity", "2000" };
-cvar_t	sv_stepsize = { "sv_stepsize", "18", FCVAR_SERVER };
-cvar_t	sv_clipmode = { "sv_clipmode", "0", FCVAR_SERVER };
-cvar_t	sv_airmove = { "sv_airmove", "1", FCVAR_SERVER };
-cvar_t	sv_spectatormaxspeed = { "sv_spectatormaxspeed", "500", FCVAR_SERVER };
-cvar_t	sv_airaccelerate = { "sv_airaccelerate", "10", FCVAR_SERVER };
-cvar_t	sv_wateraccelerate = { "sv_wateraccelerate", "10", FCVAR_SERVER };
-cvar_t	sv_waterfriction = { "sv_waterfriction", "1", FCVAR_SERVER };
-cvar_t	sv_zmax = { "sv_zmax", "4096" };
-cvar_t	sv_wateramp = { "sv_wateramp", "0" };
-cvar_t	sv_skyname = { "sv_skyname", "desert" };
-
-cvar_t	sv_cjump_style_1 = { "sv_cjump_style_1", "1", FCVAR_SYSTEM };
-cvar_t	sv_cjump_style_2 = { "sv_cjump_style_2", "1", FCVAR_SYSTEM };
 
 cvar_t	sv_aim = { "sv_aim", "1", FCVAR_SERVER | FCVAR_CONFIG };
 
@@ -208,22 +195,6 @@ cvar_t	sv_maxspectators = { "sv_maxspectators", "8", FCVAR_SERVER };
 cvar_t	sv_spectalk = { "sv_spectalk", "1", FCVAR_SERVER };
 cvar_t	sv_password = { "sv_password", "", FCVAR_SERVER | FCVAR_PROTECTED };	// password for entering the game
 
-cvar_t	sv_logrelay = { "sv_logrelay", "0" };
-cvar_t	sv_smartdelta = { "sv_smartdelta", "1" };
-
-cvar_t	sv_netsize = { "sv_netsize", "0" };
-
-cvar_t	sv_allowdownload = { "sv_allowdownload", "1", FCVAR_SERVER };
-cvar_t	sv_allowupload = { "sv_allowupload", "1", FCVAR_SERVER };
-cvar_t	sv_upload_maxsize = { "sv_upload_maxsize", "0", FCVAR_SERVER };
-
-cvar_t	sv_showcmd = { "sv_showcmd", "0" };
-
-cvar_t	sv_minrate = { "sv_minrate", "0", FCVAR_SERVER };
-cvar_t	sv_maxrate = { "sv_maxrate", "0", FCVAR_SERVER };
-
-cvar_t	expose_problem_entities = { "expose_problem_entities", "0", FCVAR_SERVER };
-
 cvar_t	cheat_slowmo = { "cheat_slowmo", "0", FCVAR_SERVER };
 cvar_t	cheat_infammo = { "cheat_infammo", "0", FCVAR_SERVER };
 cvar_t	cheat_notarget = { "cheat_notarget", "0", FCVAR_SERVER };
@@ -232,6 +203,36 @@ cvar_t	cheat_gravity = { "cheat_gravity", "-1", FCVAR_SERVER };
 cvar_t	cheat_slavemode = { "cheat_slavemode", "0", FCVAR_SERVER };
 
 cvar_t	intf_playerdead = { "intf_playerdead", "0", FCVAR_SERVER };
+
+cvar_t	sv_netsize = { "sv_netsize", "0" };
+
+cvar_t	sv_allowdownload = { "sv_allowdownload", "1", FCVAR_SERVER };
+cvar_t	sv_allowupload = { "sv_allowupload", "1", FCVAR_SERVER };
+cvar_t	sv_upload_maxsize = { "sv_upload_maxsize", "0", FCVAR_SERVER };
+
+cvar_t	sv_showcmd = { "sv_showcmd", "0" };
+cvar_t	sv_smartdelta = { "sv_smartdelta", "1" };
+
+cvar_t	expose_problem_entities = { "expose_problem_entities", "0", FCVAR_SERVER };
+
+cvar_t	sv_friction = { "sv_friction", "4", FCVAR_SERVER };
+cvar_t	sv_stopspeed = { "sv_stopspeed", "100", FCVAR_SERVER };
+cvar_t	sv_gravity = { "sv_gravity", "800", FCVAR_SERVER };
+cvar_t	sv_maxvelocity = { "sv_maxvelocity", "2000" };
+cvar_t	sv_stepsize = { "sv_stepsize", "18", FCVAR_SERVER };
+cvar_t	sv_clipmode = { "sv_clipmode", "0", FCVAR_SERVER };
+cvar_t	sv_airmove = { "sv_airmove", "1", FCVAR_SERVER };
+
+cvar_t	sv_cjump_style_1 = { "sv_cjump_style_1", "1", FCVAR_SYSTEM };
+cvar_t	sv_cjump_style_2 = { "sv_cjump_style_2", "1", FCVAR_SYSTEM };
+
+cvar_t	sv_spectatormaxspeed = { "sv_spectatormaxspeed", "500", FCVAR_SERVER };
+cvar_t	sv_airaccelerate = { "sv_airaccelerate", "10", FCVAR_SERVER };
+cvar_t	sv_wateraccelerate = { "sv_wateraccelerate", "10", FCVAR_SERVER };
+cvar_t	sv_waterfriction = { "sv_waterfriction", "1", FCVAR_SERVER };
+cvar_t	sv_zmax = { "sv_zmax", "4096" };
+cvar_t	sv_wateramp = { "sv_wateramp", "0" };
+cvar_t	sv_skyname = { "sv_skyname", "desert" };
 
 int sv_playermodel;
 
@@ -413,102 +414,6 @@ SV_LeafDataTrace_f
 */
 void SV_LeafDataTrace_f( void )
 {
-}
-
-/*
-===============
-SV_Init
-===============
-*/
-void SV_Init( void )
-{
-	int i;
-	client_t* client;
-
-	Cmd_AddCommand("logaddress", SV_SetLogAddress_f);
-	Cmd_AddCommand("log", SV_ServerLog_f);
-	Cmd_AddCommand("serverinfo", SV_Serverinfo_f);
-	Cmd_AddCommand("localinfo", SV_Localinfo_f);
-	Cmd_AddCommand("leafdatatrace", SV_LeafDataTrace_f);
-	Cmd_AddCommand("showinfo", SV_ShowServerinfo_f);
-	Cmd_AddCommand("user", SV_User_f);
-	Cmd_AddCommand("users", SV_Users_f);
-
-	Cvar_RegisterVariable(&sv_logrelay);
-	Cvar_RegisterVariable(&sv_smartdelta);
-	Cvar_RegisterVariable(&sv_lan);
-	Cvar_RegisterVariable(&sv_password);
-	Cvar_RegisterVariable(&sv_idealpitchscale);
-	Cvar_RegisterVariable(&sv_aim);
-	Cvar_RegisterVariable(&sv_language);
-	Cvar_RegisterVariable(&violence_hblood);
-	Cvar_RegisterVariable(&violence_ablood);
-	Cvar_RegisterVariable(&violence_hgibs);
-	Cvar_RegisterVariable(&violence_agibs);
-	Cvar_RegisterVariable(&sv_newunit);
-	Cvar_RegisterVariable(&sv_gravity);
-	Cvar_RegisterVariable(&sv_friction);
-	Cvar_RegisterVariable(&edgefriction);
-	Cvar_RegisterVariable(&sv_stopspeed);
-	Cvar_RegisterVariable(&sv_maxspeed);
-	Cvar_RegisterVariable(&sv_accelerate);
-	Cvar_RegisterVariable(&sv_stepsize);
-	Cvar_RegisterVariable(&sv_clipmode);
-	Cvar_RegisterVariable(&sv_bounce);
-	Cvar_RegisterVariable(&sv_airmove);
-	Cvar_RegisterVariable(&sv_airaccelerate);
-	Cvar_RegisterVariable(&sv_wateraccelerate);
-	Cvar_RegisterVariable(&sv_waterfriction);
-	Cvar_RegisterVariable(&sv_cjump_style_1);
-	Cvar_RegisterVariable(&sv_cjump_style_2);
-	Cvar_RegisterVariable(&sv_crouch_toggle[0]);
-	Cvar_RegisterVariable(&sv_crouch_toggle[1]);
-	Cvar_RegisterVariable(&sv_challengetime);
-	Cvar_RegisterVariable(&sv_timeout);
-	Cvar_RegisterVariable(&sv_clienttrace);
-	Cvar_RegisterVariable(&sv_zmax);
-	Cvar_RegisterVariable(&sv_wateramp);
-	Cvar_RegisterVariable(&sv_skyname);
-	Cvar_RegisterVariable(&sv_maxvelocity);
-	Cvar_RegisterVariable(&showtriggers);
-	Cvar_RegisterVariable(&sv_cheats);
-	Cvar_RegisterVariable(&sv_spectator_password);
-	Cvar_RegisterVariable(&sv_maxspectators);
-	Cvar_RegisterVariable(&sv_spectalk);
-	Cvar_RegisterVariable(&sv_spectatormaxspeed);
-	Cvar_RegisterVariable(&sv_netsize);
-	Cvar_RegisterVariable(&sv_showcmd);
-	Cvar_RegisterVariable(&pm_pushfix);
-	Cvar_RegisterVariable(&sv_upload_maxsize);
-	Cvar_RegisterVariable(&sv_allowdownload);
-	Cvar_RegisterVariable(&sv_allowupload);
-	Cvar_RegisterVariable(&sv_minrate);
-	Cvar_RegisterVariable(&sv_maxrate);
-	Cvar_RegisterVariable(&cheat_slowmo);
-	Cvar_RegisterVariable(&cheat_infammo);
-	Cvar_RegisterVariable(&cheat_notarget);
-	Cvar_RegisterVariable(&cheat_godmode);
-	Cvar_RegisterVariable(&cheat_gravity);
-	Cvar_RegisterVariable(&cheat_slavemode);
-	Cvar_RegisterVariable(&intf_playerdead);
-
-	Pmove_Init();
-
-	for (i = 0; i < MAX_MODELS; i++)
-	{
-		sprintf(localmodels[i], "*%i", i);
-	}
-
-	for (i = 0; i < svs.maxclientslimit; i++)
-	{
-		client = &svs.clients[i];
-		memset(client, 0, sizeof(client_t));
-
-		client->resourcesonhand.pPrev = &client->resourcesonhand;
-		client->resourcesonhand.pNext = &client->resourcesonhand;
-		client->resourcesneeded.pPrev = &client->resourcesneeded;
-		client->resourcesneeded.pNext = &client->resourcesneeded;
-	}
 }
 
 /*
@@ -4542,4 +4447,100 @@ void SV_Logos_f( void )
 {
 	Con_Printf("Server Rep. of Player Logos ===\n");
 	Con_Printf("==========================\n");
+}
+
+/*
+===============
+SV_Init
+===============
+*/
+void SV_Init( void )
+{
+	int i;
+	client_t* client;
+
+	Cmd_AddCommand("logaddress", SV_SetLogAddress_f);
+	Cmd_AddCommand("log", SV_ServerLog_f);
+	Cmd_AddCommand("serverinfo", SV_Serverinfo_f);
+	Cmd_AddCommand("localinfo", SV_Localinfo_f);
+	Cmd_AddCommand("leafdatatrace", SV_LeafDataTrace_f);
+	Cmd_AddCommand("showinfo", SV_ShowServerinfo_f);
+	Cmd_AddCommand("user", SV_User_f);
+	Cmd_AddCommand("users", SV_Users_f);
+
+	Cvar_RegisterVariable(&sv_logrelay);
+	Cvar_RegisterVariable(&sv_smartdelta);
+	Cvar_RegisterVariable(&sv_lan);
+	Cvar_RegisterVariable(&sv_password);
+	Cvar_RegisterVariable(&sv_idealpitchscale);
+	Cvar_RegisterVariable(&sv_aim);
+	Cvar_RegisterVariable(&sv_language);
+	Cvar_RegisterVariable(&violence_hblood);
+	Cvar_RegisterVariable(&violence_ablood);
+	Cvar_RegisterVariable(&violence_hgibs);
+	Cvar_RegisterVariable(&violence_agibs);
+	Cvar_RegisterVariable(&sv_newunit);
+	Cvar_RegisterVariable(&sv_gravity);
+	Cvar_RegisterVariable(&sv_friction);
+	Cvar_RegisterVariable(&edgefriction);
+	Cvar_RegisterVariable(&sv_stopspeed);
+	Cvar_RegisterVariable(&sv_maxspeed);
+	Cvar_RegisterVariable(&sv_accelerate);
+	Cvar_RegisterVariable(&sv_stepsize);
+	Cvar_RegisterVariable(&sv_clipmode);
+	Cvar_RegisterVariable(&sv_bounce);
+	Cvar_RegisterVariable(&sv_airmove);
+	Cvar_RegisterVariable(&sv_airaccelerate);
+	Cvar_RegisterVariable(&sv_wateraccelerate);
+	Cvar_RegisterVariable(&sv_waterfriction);
+	Cvar_RegisterVariable(&sv_cjump_style_1);
+	Cvar_RegisterVariable(&sv_cjump_style_2);
+	Cvar_RegisterVariable(&sv_crouch_toggle[0]);
+	Cvar_RegisterVariable(&sv_crouch_toggle[1]);
+	Cvar_RegisterVariable(&sv_challengetime);
+	Cvar_RegisterVariable(&sv_timeout);
+	Cvar_RegisterVariable(&sv_clienttrace);
+	Cvar_RegisterVariable(&sv_zmax);
+	Cvar_RegisterVariable(&sv_wateramp);
+	Cvar_RegisterVariable(&sv_skyname);
+	Cvar_RegisterVariable(&sv_maxvelocity);
+	Cvar_RegisterVariable(&showtriggers);
+	Cvar_RegisterVariable(&sv_cheats);
+	Cvar_RegisterVariable(&sv_spectator_password);
+	Cvar_RegisterVariable(&sv_maxspectators);
+	Cvar_RegisterVariable(&sv_spectalk);
+	Cvar_RegisterVariable(&sv_spectatormaxspeed);
+	Cvar_RegisterVariable(&sv_netsize);
+	Cvar_RegisterVariable(&sv_showcmd);
+	Cvar_RegisterVariable(&pm_pushfix);
+	Cvar_RegisterVariable(&sv_upload_maxsize);
+	Cvar_RegisterVariable(&sv_allowdownload);
+	Cvar_RegisterVariable(&sv_allowupload);
+	Cvar_RegisterVariable(&sv_minrate);
+	Cvar_RegisterVariable(&sv_maxrate);
+	Cvar_RegisterVariable(&cheat_slowmo);
+	Cvar_RegisterVariable(&cheat_infammo);
+	Cvar_RegisterVariable(&cheat_notarget);
+	Cvar_RegisterVariable(&cheat_godmode);
+	Cvar_RegisterVariable(&cheat_gravity);
+	Cvar_RegisterVariable(&cheat_slavemode);
+	Cvar_RegisterVariable(&intf_playerdead);
+
+	Pmove_Init();
+
+	for (i = 0; i < MAX_MODELS; i++)
+	{
+		sprintf(localmodels[i], "*%i", i);
+	}
+
+	for (i = 0; i < svs.maxclientslimit; i++)
+	{
+		client = &svs.clients[i];
+		memset(client, 0, sizeof(client_t));
+
+		client->resourcesonhand.pPrev = &client->resourcesonhand;
+		client->resourcesonhand.pNext = &client->resourcesonhand;
+		client->resourcesneeded.pPrev = &client->resourcesneeded;
+		client->resourcesneeded.pNext = &client->resourcesneeded;
+	}
 }

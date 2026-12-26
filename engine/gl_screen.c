@@ -124,6 +124,97 @@ int             scr_center_lines[MAX_LOCAL_CLIENTS];
 int             scr_erase_lines[MAX_LOCAL_CLIENTS];
 int             scr_erase_center[MAX_LOCAL_CLIENTS];
 
+void GL_SetHudViewport( int x, int y, int width, int height );
+
+/*
+=================
+GL_SetClientHudViewport
+=================
+*/
+void GL_SetClientHudViewport( int localClient, int x, int y )
+{
+	if (host_numclients < 2)
+	{
+		GL_SetHudViewport(0, 0, glwidth, glheight);
+		return;
+	}
+
+	if (r_widescreen)
+	{
+		x += localClient * (glwidth / 2);
+		y += glheight / 4;
+	}
+	else
+	{
+		x += glwidth / 4;
+		y += localClient * (glheight / 2);
+	}
+
+	GL_SetHudViewport(x, y, glwidth / 2, glheight / 2);
+}
+
+/*
+=================
+GL_DrawHudDivider
+=================
+*/
+void GL_DrawHudDivider( void )
+{
+	glDisable(GL_TEXTURE_2D);
+	glColor3f(0, 0, 0);
+
+	glBegin(GL_POLYGON);
+	glVertex2f(254, 0);
+	glVertex2f(258, 0);
+	glVertex2f(258, 448);
+	glVertex2f(254, 448);
+	glEnd();
+
+	glEnable(GL_TEXTURE_2D);
+}
+
+/*
+=================
+GL_FinishHud
+
+=================
+*/
+void GL_FinishHud( void )
+{
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+}
+
+/*
+=================
+GL_BeginHud
+
+=================
+*/
+void GL_BeginHud( void )
+{
+	// set to projection matrix
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glEnable(GL_ALPHA_TEST);
+
+	glColor4f(1, 1, 1, 1);
+}
+
 /*
 =================
 SCR_CenterPrint
@@ -387,95 +478,6 @@ void GL_SetHudViewport( int x, int y, int width, int height )
 }
 
 /*
-=================
-GL_SetClientHudViewport
-=================
-*/
-void GL_SetClientHudViewport( int localClient, int x, int y )
-{
-	if (host_numclients < 2)
-	{
-		GL_SetHudViewport(0, 0, glwidth, glheight);
-		return;
-	}
-
-	if (r_widescreen)
-	{
-		x += localClient * (glwidth / 2);
-		y += glheight / 4;
-	}
-	else
-	{
-		x += glwidth / 4;
-		y += localClient * (glheight / 2);
-	}
-
-	GL_SetHudViewport(x, y, glwidth / 2, glheight / 2);
-}
-
-/*
-=================
-GL_BeginHud
-
-=================
-*/
-void GL_BeginHud( void )
-{
-	// set to projection matrix
-	glMatrixMode(GL_PROJECTION);
-	glPushMatrix();
-
-	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
-	glLoadIdentity();
-
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_BLEND);
-	glEnable(GL_ALPHA_TEST);
-
-	glColor4f(1, 1, 1, 1);
-}
-
-/*
-=================
-GL_FinishHud
-
-=================
-*/
-void GL_FinishHud( void )
-{
-	glMatrixMode(GL_PROJECTION);
-	glPopMatrix();
-
-	glMatrixMode(GL_MODELVIEW);
-	glPopMatrix();
-
-	glEnable(GL_DEPTH_TEST);
-	glEnable(GL_BLEND);
-}
-
-/*
-=================
-GL_DrawHudDivider
-=================
-*/
-void GL_DrawHudDivider( void )
-{
-	glDisable(GL_TEXTURE_2D);
-	glColor3f(0, 0, 0);
-
-	glBegin(GL_POLYGON);
-	glVertex2f(254, 0);
-	glVertex2f(258, 0);
-	glVertex2f(258, 448);
-	glVertex2f(254, 448);
-	glEnd();
-
-	glEnable(GL_TEXTURE_2D);
-}
-
-/*
 ===============
 HudSizeUp
 ===============
@@ -723,159 +725,7 @@ void SCR_DrawNotifyString( void )
 	} while (1);
 }
 
-//=============================================================================
-
-/*
-==============
-D_FillRect
-==============
-*/
-void D_FillRect( vrect_t* r, byte* color )
-{
-	glDisable(GL_TEXTURE_2D);
-	glEnable(GL_BLEND);
-	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-	glColor4f(color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, 1);
-	glDisable(GL_DEPTH_TEST);
-
-	glBegin(GL_QUADS);
-	c_misc_starts++;
-	c_misc_verts += 4;
-	glVertex2f(r->x, r->y);
-	glVertex2f(r->x + r->width, r->y);
-	glVertex2f(r->x + r->width, r->y + r->height);
-	glVertex2f(r->x, r->y + r->height);
-	glEnd();
-
-	glEnable(GL_DEPTH_TEST);
-	glColor3f(1, 1, 1);
-	glEnable(GL_TEXTURE_2D);
-	glDisable(GL_BLEND);
-}
-
-/*
-==============
-SCR_ConnectMsg
-==============
-*/
-void SCR_ConnectMsg( void )
-{
-	vrect_t	rcFill;
-	byte	color[3];
-	int		x, y;
-	int		w, h;
-
-	if (scr_connectmsg.string[0] == '0')
-		return;
-
-	w = 250;
-	if (scr_vrect.width <= 250)
-		w = scr_vrect.width - 2;
-	h = 10;
-	if (scr_vrect.height <= 10)
-		h = scr_vrect.height - 2;
-
-	x = scr_vrect.x + (scr_vrect.width - w) / 2 + 1;
-	y = scr_vrect.height - 5 * h - h / 2;
-
-	rcFill.x = x - 5;
-	rcFill.y = y - h / 2;
-	rcFill.width = w + 10;
-	rcFill.height = 4 * h;
-
-	color[0] = 0;
-	color[1] = 0;
-	color[2] = 0;
-	D_FillRect(&rcFill, color);
-
-	Draw_String(x, y, scr_connectmsg.string);
-
-	if (scr_connectmsg1.string[0] != '0')
-	{
-		y += h;
-		Draw_String(x, y, scr_connectmsg1.string);
-	}
-
-	if (scr_connectmsg2.string[0] != '0')
-	{
-		y += h;
-		Draw_String(x, y, scr_connectmsg2.string);
-	}
-}
-
-//=============================================================================
-
-/*
-==================
-SCR_DrawScreen
-==================
-*/
-void SCR_DrawScreen( int localClient )
-{
-	//
-	// determine size of refresh window
-	//
-	if (vid.recalc_refdef)
-		SCR_CalcRefdef(localClient);
-
-	if (key_dest == key_frontend && !scr_transparentui.value)
-		return;
-
-//
-// do 3D refresh drawing, and then update the screen
-//
-	SCR_SetUpToDrawConsole(localClient);
-
-	// Draw world, etc.
-	V_RenderView(localClient);
-
-	GL_BeginHud();
-	GL_SetClientHudViewport(localClient, 0, 0);
-
-	if (scr_drawdialog)
-	{
-		Sbar_Draw(localClient);
-		Draw_FadeScreen();
-		SCR_DrawNotifyString();
-		scr_copyeverything = 1;
-	}
-	else if (scr_drawloading)
-	{
-		SCR_DrawLoading();
-		Sbar_Draw(localClient);
-	}
-	else if (cl[localClient].intermission == 1 && key_dest == key_game)
-	{
-		if (localClient == 1)
-		{
-			GL_BeginHud();
-			GL_SetHudViewport(0, 0, glwidth, glheight);
-
-			ClientDLL_HudRedraw(1, 1, 128);
-
-			GL_FinishHud();
-			GL_SetClientHudViewport(localClient, 0, 0);
-		}
-	}
-	else if (cl[localClient].intermission == 2 && key_dest == key_game)
-	{
-		SCR_CheckDrawCenterString(localClient);
-	}
-	else
-	{
-		GL_Bind(0);
-
-		if ((float)glheight > scr_con_current)
-			Sbar_Draw(localClient);
-
-		SCR_CheckDrawCenterString(localClient);
-	}
-
-	SCR_ConnectMsg();
-
-	GL_FinishHud();
-}
+void SCR_DrawScreen( int localClient );
 
 /*
 ==================
@@ -961,3 +811,159 @@ void SCR_UpdateScreen( void )
 
 	GL_EndRendering();
 }
+
+void SCR_ConnectMsg( void );
+
+/*
+==================
+SCR_DrawScreen
+==================
+*/
+void SCR_DrawScreen( int localClient )
+{
+	//
+	// determine size of refresh window
+	//
+	if (vid.recalc_refdef)
+		SCR_CalcRefdef(localClient);
+
+	if (key_dest == key_frontend && !scr_transparentui.value)
+		return;
+
+//
+// do 3D refresh drawing, and then update the screen
+//
+	SCR_SetUpToDrawConsole(localClient);
+
+	// Draw world, etc.
+	V_RenderView(localClient);
+
+	GL_BeginHud();
+	GL_SetClientHudViewport(localClient, 0, 0);
+
+	if (scr_drawdialog)
+	{
+		Sbar_Draw(localClient);
+		Draw_FadeScreen();
+		SCR_DrawNotifyString();
+		scr_copyeverything = 1;
+	}
+	else if (scr_drawloading)
+	{
+		SCR_DrawLoading();
+		Sbar_Draw(localClient);
+	}
+	else if (cl[localClient].intermission == 1 && key_dest == key_game)
+	{
+		if (localClient == 1)
+		{
+			GL_BeginHud();
+			GL_SetHudViewport(0, 0, glwidth, glheight);
+
+			ClientDLL_HudRedraw(1, 1, 128);
+
+			GL_FinishHud();
+			GL_SetClientHudViewport(localClient, 0, 0);
+		}
+	}
+	else if (cl[localClient].intermission == 2 && key_dest == key_game)
+	{
+		SCR_CheckDrawCenterString(localClient);
+	}
+	else
+	{
+		GL_Bind(0);
+
+		if ((float)glheight > scr_con_current)
+			Sbar_Draw(localClient);
+
+		SCR_CheckDrawCenterString(localClient);
+	}
+
+	SCR_ConnectMsg();
+
+	GL_FinishHud();
+}
+
+//=============================================================================
+
+/*
+==============
+D_FillRect
+==============
+*/
+void D_FillRect( vrect_t* r, byte* color )
+{
+	glDisable(GL_TEXTURE_2D);
+	glEnable(GL_BLEND);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	glColor4f(color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, 1);
+	glDisable(GL_DEPTH_TEST);
+
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glVertex2f(r->x, r->y);
+	glVertex2f(r->x + r->width, r->y);
+	glVertex2f(r->x + r->width, r->y + r->height);
+	glVertex2f(r->x, r->y + r->height);
+	glEnd();
+
+	glEnable(GL_DEPTH_TEST);
+	glColor3f(1, 1, 1);
+	glEnable(GL_TEXTURE_2D);
+	glDisable(GL_BLEND);
+}
+
+/*
+==============
+SCR_ConnectMsg
+==============
+*/
+void SCR_ConnectMsg( void )
+{
+	vrect_t	rcFill;
+	byte	color[3];
+	int		x, y;
+	int		w, h;
+
+	if (scr_connectmsg.string[0] == '0')
+		return;
+
+	w = 250;
+	if (scr_vrect.width <= 250)
+		w = scr_vrect.width - 2;
+	h = 10;
+	if (scr_vrect.height <= 10)
+		h = scr_vrect.height - 2;
+
+	x = scr_vrect.x + (scr_vrect.width - w) / 2 + 1;
+	y = scr_vrect.height - 5 * h - h / 2;
+
+	rcFill.x = x - 5;
+	rcFill.y = y - h / 2;
+	rcFill.width = w + 10;
+	rcFill.height = 4 * h;
+
+	color[0] = 0;
+	color[1] = 0;
+	color[2] = 0;
+	D_FillRect(&rcFill, color);
+
+	Draw_String(x, y, scr_connectmsg.string);
+
+	if (scr_connectmsg1.string[0] != '0')
+	{
+		y += h;
+		Draw_String(x, y, scr_connectmsg1.string);
+	}
+
+	if (scr_connectmsg2.string[0] != '0')
+	{
+		y += h;
+		Draw_String(x, y, scr_connectmsg2.string);
+	}
+}
+
+//=============================================================================

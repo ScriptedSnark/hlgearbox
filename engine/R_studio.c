@@ -229,174 +229,131 @@ void R_StudioRotateBBox( float* mins, float* maxs )
 }
 
 /*
-===========
-R_StudioCheckBBox
+====================
+SV_InitStudioHull
 
-Checks if entity's bbox is in the view frustum
-===========
+Initialize studio clipnodes and hulls
+====================
 */
-qboolean R_StudioCheckBBox( void )
+void SV_InitStudioHull( void )
 {
-	vec3_t		mins, maxs;
+	int		i;
+	int		side;
 
-	R_StudioRotateBBox(mins, maxs);
+	if (studio_hull[0].planes) // already initailized
+		return;
 
-	if (currententity->model && !strncmp(&currententity->model->name[7], "barnacle", 8))
-		mins[2] -= 1024.0f;
-
-	return !R_CullBox(mins, maxs);
-}
-
-/*
-======================
-R_StudioBodyVariations
-
-Get number of body variations
-======================
-*/
-int R_StudioBodyVariations( model_t* model )
-{
-	studiohdr_t* pstudiohdr;
-	mstudiobodyparts_t* pbodypart;
-	int		i, count;
-
-	if (model->type != mod_studio)
-		return 0;
-
-	pstudiohdr = (studiohdr_t*)Mod_Extradata(model);
-	if (!pstudiohdr)
-		return 0;
-
-	count = 1;
-
-	pbodypart = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex);
-	for (i = 0; i < pstudiohdr->numbodyparts; i++, pbodypart++)
+	for (i = 0; i < 6; i++)
 	{
-		count *= pbodypart->nummodels;
-	}
+		side = i & 1;
+		studio_clipnodes[i].planenum = i;
+		studio_clipnodes[i].children[side] = CONTENTS_EMPTY;
 
-	return count;
-}
-
-/*
-================
-R_StudioSetUpTransform
-================
-*/
-void R_StudioSetUpTransform( int trivial_accept, int localClient )
-{
-	int				i;
-	vec3_t			angles;
-	vec3_t			modelpos;
-
-	// tweek model origin
-		//for (i = 0; i < 3; i++)
-		//	modelpos[i] = currententity->origin[i];
-
-	VectorCopy(currententity->origin, modelpos);
-
-	// TODO: should really be stored with the entity instead of being reconstructed
-	// TODO: should use a look-up table
-	// TODO: could cache lazily, stored in the entity
-	angles[ROLL] = currententity->angles[ROLL];
-	angles[PITCH] = currententity->angles[PITCH];
-	angles[YAW] = currententity->angles[YAW];
-
-	//Con_DPrintf("Angles %4.2f prev %4.2f for %i\n", angles[PITCH], currententity->index);
-	//Con_DPrintf("movetype %d %d\n", currententity->movetype, currententity->aiment);
-	if (currententity->movetype == MOVETYPE_STEP)
-	{
-		float			f = 0;
-		float			d;
-
-		// don't do it if the goalstarttime hasn't updated in a while.
-
-		// NOTE:  Because we need to interpolate multiplayer characters, the interpolation time limit
-		//  was increased to 1.0 s., which is 2x the max lag we are accounting for.
-
-		if ((cl[localClient].time < currententity->animtime + 1.0f) &&
-			(currententity->animtime != currententity->prevanimtime))
-		{
-			f = (cl[localClient].time - currententity->animtime) / (currententity->animtime - currententity->prevanimtime);
-			//Con_DPrintf("%4.2f %.2f %.2f\n", f, currententity->animtime, cl.time);
-		}
-
-		if (r_dointerp)
-		{
-			// ugly hack to interpolate angle, position. current is reached 0.1 seconds after being set
-			f = f - 1.0f;
-		}
+		if (i == 5)
+			studio_clipnodes[i].children[side ^ 1] = CONTENTS_SOLID;
 		else
-		{
-			f = 0;
-		}
-
-		for (i = 0; i < 3; i++)
-		{
-			modelpos[i] += (currententity->origin[i] - currententity->prevorigin[i]) * f;
-		}
-
-		// NOTE:  Because multiplayer lag can be relatively large, we don't want to cap
-		//  f at 1.5 anymore.
-		//if (f > -1.0 && f < 1.5) {}
-
-//			Con_DPrintf("%.0f %.0f\n", currententity->msg_angles[0][YAW], currententity->msg_angles[1][YAW]);
-		for (i = 0; i < 3; i++)
-		{
-			float ang1, ang2;
-
-			ang1 = currententity->angles[i];
-			ang2 = currententity->prevangles[i];
-
-			d = ang1 - ang2;
-			if (d > 180)
-			{
-				d -= 360;
-			}
-			else if (d < -180)
-			{
-				d += 360;
-			}
-
-			angles[i] += d * f;
-		}
-		//Con_DPrintf("%.3f \n", f);
+			studio_clipnodes[i].children[side ^ 1] = i + 1;
 	}
 
-	if (!pstudiohdr->numattachments)
+	for (i = 0; i < STUDIO_NUM_HULLS; i++)
 	{
-		if (currententity->effects & EF_VIEWTARGET0)
-		{
-			VectorCopy(modelpos, cl[0].viewtargetposition);
-		}
-		if (currententity->effects & EF_VIEWTARGET1)
-		{
-			VectorCopy(modelpos, cl[1].viewtargetposition);
-		}
+		studio_hull[i].planes = &studio_planes[i * 6];
+		studio_hull[i].clipnodes = &studio_clipnodes[0];
+		studio_hull[i].firstclipnode = 0;
+		studio_hull[i].lastclipnode = 5;
 	}
-	//Con_DPrintf("%.0f %0.f %0.f\n", modelpos[0], modelpos[1], modelpos[2]);
-	//Con_DPrintf("%.0f %0.f %0.f\n", angles[0], angles[1], angles[2]);
-
-	angles[PITCH] = -angles[PITCH];
-	AngleMatrix(angles, rotationmatrix);
-
-	rotationmatrix[0][3] = modelpos[0];
-	rotationmatrix[1][3] = modelpos[1];
-	rotationmatrix[2][3] = modelpos[2];
 }
 
 /*
-================
-VectorIRotate
+====================
+R_CheckStudioCache
 
-rotate by the inverse of the matrix
-================
+Check if a specified studio cache does exist
+====================
 */
-void VectorIRotate( vec_t* in1, float(*in2)[4], vec_t* out )
+r_studiocache_t* R_CheckStudioCache( model_t* pModel, float frame, int sequence,
+	const vec_t* angles, const vec_t* origin, const vec_t* size, const unsigned char* controller, const unsigned char* blending )
 {
-	out[0] = in1[0] * in2[0][0] + in1[1] * in2[1][0] + in1[2] * in2[2][0];
-	out[1] = in1[0] * in2[0][1] + in1[1] * in2[1][1] + in1[2] * in2[2][1];
-	out[2] = in1[0] * in2[0][2] + in1[1] * in2[1][2] + in1[2] * in2[2][2];
+	int		i;
+	r_studiocache_t* pCached;
+
+	// Check if the cache exists
+	for (i = 0; i < STUDIO_CACHE_SIZE; i++)
+	{
+		pCached = &rgStudioCache[(r_cachecurrent - i) & STUDIO_CACHEMASK];
+
+		// All parameters in cache data must match,
+		// so check everything to figure out that there is a cache we are looking for
+		if (pCached->pModel != pModel)
+			continue;
+
+		if (pCached->frame != frame)
+			continue;
+
+		if (pCached->sequence != sequence)
+			continue;
+
+		if (!VectorCompare(pCached->angles, angles))
+			continue;
+
+		if (!VectorCompare(pCached->origin, origin))
+			continue;
+
+		if (!VectorCompare(pCached->size, size))
+			continue;
+
+		if (!memcmp(pCached->controller, (void*)controller, sizeof(pCached->controller)) &&
+			!memcmp(pCached->blending, (void*)blending, sizeof(pCached->blending)))
+		{
+			// Found it
+			return pCached;
+		}
+	}
+
+	return NULL;
+}
+
+/*
+====================
+R_AddToStudioCache
+
+Add studio model data to studio cache
+====================
+*/
+void R_AddToStudioCache( float frame, int sequence, const vec_t* angles, const vec_t* origin, const vec_t* size,
+	const unsigned char* controller, const unsigned char* pblending, model_t* pModel, hull_t* pHulls, int numhulls )
+{
+	r_studiocache_t* p;
+
+	if (numhulls + nCurrentHull >= MAXSTUDIOBONES)
+	{
+		R_FlushStudioCache();
+	}
+
+	r_cachecurrent++;
+	p = &rgStudioCache[r_cachecurrent & STUDIO_CACHEMASK];
+	p->frame = frame;
+	p->sequence = sequence;
+
+	VectorCopy(angles, p->angles);
+	VectorCopy(origin, p->origin);
+	VectorCopy(size, p->size);
+
+	memcpy(p->controller, controller, sizeof(p->controller));
+	memcpy(p->blending, pblending, sizeof(p->blending));
+
+	p->pModel = pModel;
+	p->nStartHull = nCurrentHull;
+	p->nStartPlane = nCurrentPlane;
+
+	memcpy(&cache_hull[nCurrentHull], pHulls, sizeof(hull_t) * numhulls);
+	memcpy(&cache_planes[nCurrentPlane], studio_planes, sizeof(mplane_t) * 6 * numhulls);
+	memcpy(&cache_hull_hitgroup[nCurrentHull], studio_hull_hitgroup, sizeof(int) * numhulls);
+
+	nCurrentHull += numhulls;
+	nCurrentPlane += numhulls * 6;
+
+	p->numhulls = numhulls;
 }
 
 /*
@@ -424,26 +381,6 @@ void AngleQuaternion( vec_t* angles, vec_t* quaternion )
 	quaternion[1] = cr * sp * cy + sr * cp * sy; // Y
 	quaternion[2] = cr * cp * sy - sr * sp * cy; // Z
 	quaternion[3] = cr * cp * cy + sr * sp * sy; // W
-}
-
-/*
-================
-QuaternionMatrix
-================
-*/
-void QuaternionMatrix( vec_t* quaternion, float(*matrix)[4] )
-{
-	matrix[0][0] = 1.0f - 2.0f * quaternion[1] * quaternion[1] - 2.0f * quaternion[2] * quaternion[2];
-	matrix[1][0] = 2.0f * quaternion[0] * quaternion[1] + 2.0f * quaternion[3] * quaternion[2];
-	matrix[2][0] = 2.0f * quaternion[0] * quaternion[2] - 2.0f * quaternion[3] * quaternion[1];
-
-	matrix[0][1] = 2.0f * quaternion[0] * quaternion[1] - 2.0f * quaternion[3] * quaternion[2];
-	matrix[1][1] = 1.0f - 2.0f * quaternion[0] * quaternion[0] - 2.0f * quaternion[2] * quaternion[2];
-	matrix[2][1] = 2.0f * quaternion[1] * quaternion[2] + 2.0f * quaternion[3] * quaternion[0];
-
-	matrix[0][2] = 2.0f * quaternion[0] * quaternion[2] + 2.0f * quaternion[3] * quaternion[1];
-	matrix[1][2] = 2.0f * quaternion[1] * quaternion[2] - 2.0f * quaternion[3] * quaternion[0];
-	matrix[2][2] = 1.0f - 2.0f * quaternion[0] * quaternion[0] - 2.0f * quaternion[1] * quaternion[1];
 }
 
 float	omega, cosom, sinom, sclp, sclq;
@@ -506,6 +443,26 @@ void QuaternionSlerp( vec_t* p, vec_t* q, float t, vec_t* qt )
 			qt[i] = sclp * p[i] + sclq * qt[i];
 		}
 	}
+}
+
+/*
+================
+QuaternionMatrix
+================
+*/
+void QuaternionMatrix( vec_t* quaternion, float(*matrix)[4] )
+{
+	matrix[0][0] = 1.0f - 2.0f * quaternion[1] * quaternion[1] - 2.0f * quaternion[2] * quaternion[2];
+	matrix[1][0] = 2.0f * quaternion[0] * quaternion[1] + 2.0f * quaternion[3] * quaternion[2];
+	matrix[2][0] = 2.0f * quaternion[0] * quaternion[2] - 2.0f * quaternion[3] * quaternion[1];
+
+	matrix[0][1] = 2.0f * quaternion[0] * quaternion[1] - 2.0f * quaternion[3] * quaternion[2];
+	matrix[1][1] = 1.0f - 2.0f * quaternion[0] * quaternion[0] - 2.0f * quaternion[2] * quaternion[2];
+	matrix[2][1] = 2.0f * quaternion[1] * quaternion[2] + 2.0f * quaternion[3] * quaternion[0];
+
+	matrix[0][2] = 2.0f * quaternion[0] * quaternion[2] + 2.0f * quaternion[3] * quaternion[1];
+	matrix[1][2] = 2.0f * quaternion[1] * quaternion[2] - 2.0f * quaternion[3] * quaternion[0];
+	matrix[2][2] = 1.0f - 2.0f * quaternion[0] * quaternion[0] - 2.0f * quaternion[1] * quaternion[1];
 }
 
 /*
@@ -731,6 +688,593 @@ void R_StudioCalcBonePosition( int frame, float s, mstudiobone_t* pbone, mstudio
 
 /*
 ====================
+R_StudioSlerpBones
+
+====================
+*/
+void R_StudioSlerpBones( vec4_t* q1, vec3_t* pos1, vec4_t* q2, vec3_t* pos2, float s )
+{
+	int			i;
+	vec4_t		q3;
+	float		s1;
+
+	if (s < 0) s = 0;
+	else if (s > 1.0f) s = 1.0f;
+
+	s1 = 1.0f - s;
+
+	for (i = 0; i < pstudiohdr->numbones; i++)
+	{
+		QuaternionSlerp(q1[i], q2[i], s, q3);
+		q1[i][0] = q3[0];
+		q1[i][1] = q3[1];
+		q1[i][2] = q3[2];
+		q1[i][3] = q3[3];
+		pos1[i][0] = pos1[i][0] * s1 + pos2[i][0] * s;
+		pos1[i][1] = pos1[i][1] * s1 + pos2[i][1] * s;
+		pos1[i][2] = pos1[i][2] * s1 + pos2[i][2] * s;
+	}
+}
+
+/*
+====================
+R_GetAnim
+
+====================
+*/
+mstudioanim_t* R_GetAnim( model_t* psubmodel, mstudioseqdesc_t* pseqdesc )
+{
+	mstudioseqgroup_t* pseqgroup;
+	cache_user_t* paSequences;
+
+	pseqgroup = (mstudioseqgroup_t*)((byte*)pstudiohdr + pstudiohdr->seqgroupindex) + pseqdesc->seqgroup;
+
+	if (pseqdesc->seqgroup == 0)
+	{
+		return (mstudioanim_t*)((byte*)pstudiohdr + pseqdesc->animindex + pseqgroup->data);
+	}
+
+	paSequences = (cache_user_t*)psubmodel->submodels;
+
+	if (paSequences == NULL)
+	{
+		paSequences = (cache_user_t*)calloc(MAXSTUDIOGROUPS, sizeof(cache_user_t)); // UNDONE: leak!
+		psubmodel->submodels = (dmodel_t*)paSequences;
+	}
+
+	if (!Cache_Check(&paSequences[pseqdesc->seqgroup]))
+	{
+		Con_DPrintf("Loading sequence [%s]\n", pseqgroup->name);
+		COM_LoadCacheFile(pseqgroup->name, &paSequences[pseqdesc->seqgroup], NULL);
+	}
+	return (mstudioanim_t*)((byte*)paSequences[pseqdesc->seqgroup].data + pseqdesc->animindex);
+}
+
+/*
+====================
+SV_StudioSetupBones
+
+Server-side setup of studio bones
+====================
+*/
+void SV_StudioSetupBones( model_t* pModel, float frame, int sequence, const vec_t* angles, const vec_t* origin,
+	const unsigned char* pcontroller, const unsigned char* pblending, int iBone )
+{
+	int					i, j;
+	float				f;
+	float				s;
+	float				adj[MAXSTUDIOCONTROLLERS];
+	mstudiobone_t* pbones;
+	mstudioseqdesc_t* pseqdesc;
+	mstudioanim_t* panim;
+
+	static float		pos[MAXSTUDIOBONES][3];
+	float				bonematrix[3][4];
+	static vec4_t		q[MAXSTUDIOBONES];
+
+	int					chain[MAXSTUDIOBONES];
+	int					chainlength = 0;
+
+	// Bound sequence number
+	if (sequence < 0 || sequence >= pstudiohdr->numseq)
+	{
+		Con_DPrintf("sequence %d out of range for model %s\n", sequence, pstudiohdr->name);
+		sequence = 0;
+	}
+
+	pbones = (mstudiobone_t*)((byte*)pstudiohdr + pstudiohdr->boneindex);
+	pseqdesc = (mstudioseqdesc_t*)((byte*)pstudiohdr + pstudiohdr->seqindex) + sequence;
+	panim = R_GetAnim(pModel, pseqdesc);
+
+	if (iBone < -1 || iBone >= pstudiohdr->numbones)
+		iBone = 0;
+
+	if (iBone == -1)
+	{
+		chainlength = pstudiohdr->numbones;
+		for (i = 0; i < chainlength; i++)
+			chain[(chainlength - i) - 1] = i;
+	}
+	else
+	{
+		// only the parent bones
+		for (i = iBone; i != -1; i = pbones[i].parent)
+			chain[chainlength++] = i;
+	}
+
+	if (pseqdesc->numframes > 1)
+	{
+		f = (float)(pseqdesc->numframes - 1) * frame / 256.0f;
+	}
+	else
+	{
+		f = 0.0f;
+	}
+
+	s = f - (int)f;
+	R_StudioCalcBoneAdj(0.0f, adj, pcontroller, pcontroller, 0);
+
+	for (i = chainlength - 1; i >= 0; i--)
+	{
+		j = chain[i];
+		R_StudioCalcBoneQuaterion(f, s, &pbones[j], &panim[j], adj, q[j]);
+		R_StudioCalcBonePosition(f, s, &pbones[j], &panim[j], adj, pos[j]);
+	}
+
+	if (pseqdesc->numblends > 1)
+	{
+		static vec3_t pos2[MAXSTUDIOBONES];
+		static vec4_t q2[MAXSTUDIOBONES];
+		float b;
+
+		panim = R_GetAnim(pModel, pseqdesc) + pstudiohdr->numbones;
+
+		for (i = chainlength - 1; i >= 0; i--)
+		{
+			j = chain[i];
+			R_StudioCalcBoneQuaterion(f, s, &pbones[j], &panim[j], adj, q2[j]);
+			R_StudioCalcBonePosition(f, s, &pbones[j], &panim[j], adj, pos2[j]);
+		}
+
+		b = *pblending / 255.0f;
+		R_StudioSlerpBones(q, pos, q2, pos2, b);
+	}
+
+	AngleMatrix(angles, rotationmatrix);
+	rotationmatrix[0][3] = origin[0];
+	rotationmatrix[1][3] = origin[1];
+	rotationmatrix[2][3] = origin[2];
+
+	for (i = chainlength - 1; i >= 0; i--)
+	{
+		j = chain[i];
+		QuaternionMatrix(q[j], bonematrix);
+		bonematrix[0][3] = pos[j][0];
+		bonematrix[1][3] = pos[j][1];
+		bonematrix[2][3] = pos[j][2];
+
+		if (pbones[j].parent == -1)
+			R_ConcatTransforms(rotationmatrix, bonematrix, bonetransform[j]);
+		else
+			R_ConcatTransforms(bonetransform[pbones[j].parent], bonematrix, bonetransform[j]);
+	}
+}
+
+void SV_SetStudioHullPlane( mplane_t* pplane, int iBone, int k, float dist );
+
+/*
+====================
+R_StudioHull
+
+====================
+*/
+hull_t* R_StudioHull( model_t* pModel, float frame, int sequence, const vec_t* angles, const vec_t* origin, const vec_t* size,
+	const byte* pcontroller, const byte* pblending, int* pNumHulls )
+{
+	int		i, j;
+	mstudiobbox_t* pbbox;
+	vec3_t	angles2;
+	r_studiocache_t* pCached;
+	int		numHitBoxes;
+
+	SV_InitStudioHull();
+
+	pCached = R_CheckStudioCache(pModel, frame, sequence, angles, origin, size, pcontroller, pblending);
+	if (pCached)
+	{
+		memcpy(studio_planes, &cache_planes[pCached->nStartPlane], sizeof(mplane_t) * 6 * pCached->numhulls);
+		memcpy(studio_hull, &cache_hull[pCached->nStartHull], sizeof(hull_t) * pCached->numhulls);
+		memcpy(studio_hull_hitgroup, &cache_hull_hitgroup[pCached->nStartHull], sizeof(int) * pCached->numhulls);
+		*pNumHulls = pCached->numhulls;
+		return studio_hull;
+	}
+
+	pstudiohdr = (studiohdr_t*)Mod_Extradata(pModel);
+
+	VectorCopy(angles, angles2);
+	angles2[PITCH] = -angles[PITCH]; // stupid quake bug
+	SV_StudioSetupBones(pModel, frame, sequence, angles2, origin, pcontroller, pblending, -1);
+
+	pbbox = (mstudiobbox_t*)((byte*)pstudiohdr + pstudiohdr->hitboxindex);
+
+	numHitBoxes = pstudiohdr->numhitboxes;
+	for (i = 0; i < numHitBoxes; i++)
+	{
+		studio_hull_hitgroup[i] = pbbox[i].group;
+
+		for (j = 0; j < 3; j++)
+		{
+			mplane_t* p0, * p1;
+
+			p0 = &studio_planes[i * 6 + j * 2 + 0];
+			p1 = &studio_planes[i * 6 + j * 2 + 1];
+
+			SV_SetStudioHullPlane(p0, pbbox[i].bone, j, pbbox[i].bbmax[j]);
+			SV_SetStudioHullPlane(p1, pbbox[i].bone, j, pbbox[i].bbmin[j]);
+
+			p0->dist += fabsf(p0->normal[0] * size[0]) + fabsf(p0->normal[1] * size[1]) + fabsf(p0->normal[2] * size[2]);
+			p1->dist -= fabsf(p1->normal[0] * size[0]) + fabsf(p1->normal[1] * size[1]) + fabsf(p1->normal[2] * size[2]);
+		}
+	}
+
+	*pNumHulls = pstudiohdr->numhitboxes;
+
+	R_AddToStudioCache(frame, sequence, angles, origin, size, pcontroller, pblending, pModel, studio_hull, *pNumHulls);
+
+	return &studio_hull[0];
+}
+
+/*
+========================
+SV_HitgroupForStudioHull
+========================
+*/
+int SV_HitgroupForStudioHull( int index )
+{
+	return studio_hull_hitgroup[index];
+}
+
+/*
+====================
+R_InitStudioCache
+
+====================
+*/
+void R_InitStudioCache( void )
+{
+	memset(rgStudioCache, 0, sizeof(rgStudioCache));
+
+	r_cachecurrent = 0;
+	nCurrentHull = 0;
+	nCurrentPlane = 0;
+}
+
+/*
+======================
+R_StudioBodyVariations
+
+Get number of body variations
+======================
+*/
+int R_StudioBodyVariations( model_t* model )
+{
+	studiohdr_t* pstudiohdr;
+	mstudiobodyparts_t* pbodypart;
+	int		i, count;
+
+	if (model->type != mod_studio)
+		return 0;
+
+	pstudiohdr = (studiohdr_t*)Mod_Extradata(model);
+	if (!pstudiohdr)
+		return 0;
+
+	count = 1;
+
+	pbodypart = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex);
+	for (i = 0; i < pstudiohdr->numbodyparts; i++, pbodypart++)
+	{
+		count *= pbodypart->nummodels;
+	}
+
+	return count;
+}
+
+/*
+====================
+SV_StudioPlayerBlend
+
+====================
+*/
+void SV_StudioPlayerBlend( mstudioseqdesc_t* pseqdesc, int* pBlend, float* pPitch )
+{
+	// calc up/down pointing
+	*pBlend = (*pPitch * 3);
+	if (*pBlend < pseqdesc->blendstart[0])
+	{
+		*pPitch -= pseqdesc->blendstart[0] / 3.0f;
+		*pBlend = 0;
+	}
+	else if (*pBlend > pseqdesc->blendend[0])
+	{
+		*pPitch -= pseqdesc->blendend[0] / 3.0f;
+		*pBlend = 255;
+	}
+	else
+	{
+		if (pseqdesc->blendend[0] - pseqdesc->blendstart[0] < 0.1f) // catch qc error
+			*pBlend = 127;
+		else
+			*pBlend = 255 * (*pBlend - pseqdesc->blendstart[0]) / (pseqdesc->blendend[0] - pseqdesc->blendstart[0]);
+		*pPitch = 0;
+	}
+}
+
+/*
+====================
+SV_HullForStudioModel
+
+====================
+*/
+hull_t* SV_HullForStudioModel( const edict_t* pEdict, const vec_t* mins, const vec_t* maxs, vec_t* offset, int* pNumHulls )
+{
+	qboolean	useComplexHull;
+	vec3_t		size;
+	float		factor;
+	vec3_t		angles;
+	unsigned char	controller[4];
+	unsigned char	blending[2];
+	int			iBlend;
+	mstudioseqdesc_t* pseqdesc;
+
+	useComplexHull = FALSE;
+	factor = 0.5f;
+
+	VectorSubtract(maxs, mins, size);
+	if (VectorCompare(vec3_origin, size))
+	{
+		if (!(gGlobalVariables.trace_flags & FTRACE_SIMPLEBOX))
+		{
+			useComplexHull = TRUE;
+
+			if (pEdict->v.flags & FL_CLIENT)
+			{
+				if (!sv_clienttrace.value)
+				{
+					useComplexHull = FALSE;
+				}
+				else
+				{
+					factor = sv_clienttrace.value * 0.5f;
+					size[0] = 1.0f;
+					size[1] = 1.0f;
+					size[2] = 1.0f;
+				}
+			}
+		}
+	}
+
+	if ((sv.models[pEdict->v.modelindex]->flags & STUDIO_TRACE_HITBOX) || useComplexHull)
+	{
+		VectorScale(size, factor, size);
+		VectorCopy(vec3_origin, offset);
+
+		if (pEdict->v.flags & FL_CLIENT)
+		{
+			pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
+			pseqdesc = (mstudioseqdesc_t*)((byte*)pstudiohdr + pstudiohdr->seqindex) + pEdict->v.sequence;
+
+			VectorCopy(pEdict->v.angles, angles);
+			SV_StudioPlayerBlend(pseqdesc, &iBlend, &angles[PITCH]);
+
+			controller[0] = controller[1] = controller[2] = controller[3] = 127;
+			blending[0] = (unsigned char)iBlend;
+			blending[1] = 0;
+
+			return R_StudioHull(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, angles, pEdict->v.origin,
+				size, controller, blending, pNumHulls);
+		}
+
+		return R_StudioHull(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, pEdict->v.angles, pEdict->v.origin,
+			size, pEdict->v.controller, pEdict->v.blending, pNumHulls);
+	}
+	else
+	{
+		*pNumHulls = 1;
+		return SV_HullForEntity((edict_t*)pEdict, mins, maxs, offset);
+	}
+}
+
+/*
+===============
+GetBonePosition
+===============
+*/
+void GetBonePosition( const edict_t* pEdict, int iBone, float* rgflOrigin, float* rgflAngles )
+{
+	pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
+
+	SV_StudioSetupBones(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, pEdict->v.angles, pEdict->v.origin,
+		pEdict->v.controller, pEdict->v.blending, iBone);
+
+	if (rgflOrigin)
+	{
+		rgflOrigin[0] = bonetransform[iBone][0][3];
+		rgflOrigin[1] = bonetransform[iBone][1][3];
+		rgflOrigin[2] = bonetransform[iBone][2][3];
+	}
+}
+
+/*
+====================
+GetAttachment
+
+Get the attachment origin and angles
+====================
+*/
+void GetAttachment( const edict_t* pEdict, int iAttachment, float* rgflOrigin, float* rgflAngles )
+{
+	mstudioattachment_t* pattachment;
+	vec3_t angles;
+
+	pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
+
+	VectorCopy(pEdict->v.angles, angles);
+	angles[PITCH] = -pEdict->v.angles[PITCH]; // stupid quake bug
+
+	pattachment = (mstudioattachment_t*)((byte*)pstudiohdr + pstudiohdr->attachmentindex) + iAttachment;
+
+	SV_StudioSetupBones(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, angles, pEdict->v.origin,
+		pEdict->v.controller, pEdict->v.blending, pattachment->bone);
+
+	if (rgflOrigin)
+	{
+		VectorTransform(pattachment->org, bonetransform[pattachment->bone], rgflOrigin);
+	}
+}
+
+/*
+===========
+R_StudioCheckBBox
+
+Checks if entity's bbox is in the view frustum
+===========
+*/
+qboolean R_StudioCheckBBox( void )
+{
+	vec3_t		mins, maxs;
+
+	R_StudioRotateBBox(mins, maxs);
+
+	if (currententity->model && !strncmp(&currententity->model->name[7], "barnacle", 8))
+		mins[2] -= 1024.0f;
+
+	return !R_CullBox(mins, maxs);
+}
+
+/*
+================
+R_StudioSetUpTransform
+================
+*/
+void R_StudioSetUpTransform( int trivial_accept, int localClient )
+{
+	int				i;
+	vec3_t			angles;
+	vec3_t			modelpos;
+
+	// tweek model origin
+		//for (i = 0; i < 3; i++)
+		//	modelpos[i] = currententity->origin[i];
+
+	VectorCopy(currententity->origin, modelpos);
+
+	// TODO: should really be stored with the entity instead of being reconstructed
+	// TODO: should use a look-up table
+	// TODO: could cache lazily, stored in the entity
+	angles[ROLL] = currententity->angles[ROLL];
+	angles[PITCH] = currententity->angles[PITCH];
+	angles[YAW] = currententity->angles[YAW];
+
+	//Con_DPrintf("Angles %4.2f prev %4.2f for %i\n", angles[PITCH], currententity->index);
+	//Con_DPrintf("movetype %d %d\n", currententity->movetype, currententity->aiment);
+	if (currententity->movetype == MOVETYPE_STEP)
+	{
+		float			f = 0;
+		float			d;
+
+		// don't do it if the goalstarttime hasn't updated in a while.
+
+		// NOTE:  Because we need to interpolate multiplayer characters, the interpolation time limit
+		//  was increased to 1.0 s., which is 2x the max lag we are accounting for.
+
+		if ((cl[localClient].time < currententity->animtime + 1.0f) &&
+			(currententity->animtime != currententity->prevanimtime))
+		{
+			f = (cl[localClient].time - currententity->animtime) / (currententity->animtime - currententity->prevanimtime);
+			//Con_DPrintf("%4.2f %.2f %.2f\n", f, currententity->animtime, cl.time);
+		}
+
+		if (r_dointerp)
+		{
+			// ugly hack to interpolate angle, position. current is reached 0.1 seconds after being set
+			f = f - 1.0f;
+		}
+		else
+		{
+			f = 0;
+		}
+
+		for (i = 0; i < 3; i++)
+		{
+			modelpos[i] += (currententity->origin[i] - currententity->prevorigin[i]) * f;
+		}
+
+		// NOTE:  Because multiplayer lag can be relatively large, we don't want to cap
+		//  f at 1.5 anymore.
+		//if (f > -1.0 && f < 1.5) {}
+
+//			Con_DPrintf("%.0f %.0f\n", currententity->msg_angles[0][YAW], currententity->msg_angles[1][YAW]);
+		for (i = 0; i < 3; i++)
+		{
+			float ang1, ang2;
+
+			ang1 = currententity->angles[i];
+			ang2 = currententity->prevangles[i];
+
+			d = ang1 - ang2;
+			if (d > 180)
+			{
+				d -= 360;
+			}
+			else if (d < -180)
+			{
+				d += 360;
+			}
+
+			angles[i] += d * f;
+		}
+		//Con_DPrintf("%.3f \n", f);
+	}
+
+	if (!pstudiohdr->numattachments)
+	{
+		if (currententity->effects & EF_VIEWTARGET0)
+		{
+			VectorCopy(modelpos, cl[0].viewtargetposition);
+		}
+		if (currententity->effects & EF_VIEWTARGET1)
+		{
+			VectorCopy(modelpos, cl[1].viewtargetposition);
+		}
+	}
+	//Con_DPrintf("%.0f %0.f %0.f\n", modelpos[0], modelpos[1], modelpos[2]);
+	//Con_DPrintf("%.0f %0.f %0.f\n", angles[0], angles[1], angles[2]);
+
+	angles[PITCH] = -angles[PITCH];
+	AngleMatrix(angles, rotationmatrix);
+
+	rotationmatrix[0][3] = modelpos[0];
+	rotationmatrix[1][3] = modelpos[1];
+	rotationmatrix[2][3] = modelpos[2];
+}
+
+/*
+================
+VectorIRotate
+
+rotate by the inverse of the matrix
+================
+*/
+void VectorIRotate( vec_t* in1, float(*in2)[4], vec_t* out )
+{
+	out[0] = in1[0] * in2[0][0] + in1[1] * in2[1][0] + in1[2] * in2[2][0];
+	out[1] = in1[0] * in2[0][1] + in1[1] * in2[1][1] + in1[2] * in2[2][1];
+	out[2] = in1[0] * in2[0][2] + in1[1] * in2[1][2] + in1[2] * in2[2][2];
+}
+
+/*
+====================
 CL_StudioEstimateInterpolant
 
 ====================
@@ -793,40 +1337,6 @@ void R_StudioCalcRotations( vec3_t* pos, vec4_t* q, mstudioseqdesc_t* pseqdesc, 
 
 /*
 ====================
-R_GetAnim
-
-====================
-*/
-mstudioanim_t* R_GetAnim( model_t* psubmodel, mstudioseqdesc_t* pseqdesc )
-{
-	mstudioseqgroup_t* pseqgroup;
-	cache_user_t* paSequences;
-
-	pseqgroup = (mstudioseqgroup_t*)((byte*)pstudiohdr + pstudiohdr->seqgroupindex) + pseqdesc->seqgroup;
-
-	if (pseqdesc->seqgroup == 0)
-	{
-		return (mstudioanim_t*)((byte*)pstudiohdr + pseqdesc->animindex + pseqgroup->data);
-	}
-
-	paSequences = (cache_user_t*)psubmodel->submodels;
-
-	if (paSequences == NULL)
-	{
-		paSequences = (cache_user_t*)calloc(MAXSTUDIOGROUPS, sizeof(cache_user_t)); // UNDONE: leak!
-		psubmodel->submodels = (dmodel_t*)paSequences;
-	}
-
-	if (!Cache_Check(&paSequences[pseqdesc->seqgroup]))
-	{
-		Con_DPrintf("Loading sequence [%s]\n", pseqgroup->name);
-		COM_LoadCacheFile(pseqgroup->name, &paSequences[pseqdesc->seqgroup], NULL);
-	}
-	return (mstudioanim_t*)((byte*)paSequences[pseqdesc->seqgroup].data + pseqdesc->animindex);
-}
-
-/*
-====================
 R_PrecacheStudioSeqGroup
 ====================
 */
@@ -856,36 +1366,6 @@ void R_PrecacheStudioSeqGroup( model_t* model, int group )
 	if (!Cache_Check(&paSequences[group]))
 	{
 		COM_LoadCacheFile(pseqgroup->name, &paSequences[group], NULL);
-	}
-}
-
-/*
-====================
-R_StudioSlerpBones
-
-====================
-*/
-void R_StudioSlerpBones( vec4_t* q1, vec3_t* pos1, vec4_t* q2, vec3_t* pos2, float s )
-{
-	int			i;
-	vec4_t		q3;
-	float		s1;
-
-	if (s < 0) s = 0;
-	else if (s > 1.0f) s = 1.0f;
-
-	s1 = 1.0f - s;
-
-	for (i = 0; i < pstudiohdr->numbones; i++)
-	{
-		QuaternionSlerp(q1[i], q2[i], s, q3);
-		q1[i][0] = q3[0];
-		q1[i][1] = q3[1];
-		q1[i][2] = q3[2];
-		q1[i][3] = q3[3];
-		pos1[i][0] = pos1[i][0] * s1 + pos2[i][0] * s;
-		pos1[i][1] = pos1[i][1] * s1 + pos2[i][1] * s;
-		pos1[i][2] = pos1[i][2] * s1 + pos2[i][2] * s;
 	}
 }
 
@@ -1224,206 +1704,12 @@ void R_StudioMergeBones( model_t* psubmodel, int localClient )
 }
 
 /*
-====================
-SV_StudioSetupBones
-
-Server-side setup of studio bones
-====================
-*/
-void SV_StudioSetupBones( model_t* pModel, float frame, int sequence, const vec_t* angles, const vec_t* origin,
-	const unsigned char* pcontroller, const unsigned char* pblending, int iBone )
-{
-	int					i, j;
-	float				f;
-	float				s;
-	float				adj[MAXSTUDIOCONTROLLERS];
-	mstudiobone_t* pbones;
-	mstudioseqdesc_t* pseqdesc;
-	mstudioanim_t* panim;
-
-	static float		pos[MAXSTUDIOBONES][3];
-	float				bonematrix[3][4];
-	static vec4_t		q[MAXSTUDIOBONES];
-
-	int					chain[MAXSTUDIOBONES];
-	int					chainlength = 0;
-
-	// Bound sequence number
-	if (sequence < 0 || sequence >= pstudiohdr->numseq)
-	{
-		Con_DPrintf("sequence %d out of range for model %s\n", sequence, pstudiohdr->name);
-		sequence = 0;
-	}
-
-	pbones = (mstudiobone_t*)((byte*)pstudiohdr + pstudiohdr->boneindex);
-	pseqdesc = (mstudioseqdesc_t*)((byte*)pstudiohdr + pstudiohdr->seqindex) + sequence;
-	panim = R_GetAnim(pModel, pseqdesc);
-
-	if (iBone < -1 || iBone >= pstudiohdr->numbones)
-		iBone = 0;
-
-	if (iBone == -1)
-	{
-		chainlength = pstudiohdr->numbones;
-		for (i = 0; i < chainlength; i++)
-			chain[(chainlength - i) - 1] = i;
-	}
-	else
-	{
-		// only the parent bones
-		for (i = iBone; i != -1; i = pbones[i].parent)
-			chain[chainlength++] = i;
-	}
-
-	if (pseqdesc->numframes > 1)
-	{
-		f = (float)(pseqdesc->numframes - 1) * frame / 256.0f;
-	}
-	else
-	{
-		f = 0.0f;
-	}
-
-	s = f - (int)f;
-	R_StudioCalcBoneAdj(0.0f, adj, pcontroller, pcontroller, 0);
-
-	for (i = chainlength - 1; i >= 0; i--)
-	{
-		j = chain[i];
-		R_StudioCalcBoneQuaterion(f, s, &pbones[j], &panim[j], adj, q[j]);
-		R_StudioCalcBonePosition(f, s, &pbones[j], &panim[j], adj, pos[j]);
-	}
-
-	if (pseqdesc->numblends > 1)
-	{
-		static vec3_t pos2[MAXSTUDIOBONES];
-		static vec4_t q2[MAXSTUDIOBONES];
-		float b;
-
-		panim = R_GetAnim(pModel, pseqdesc) + pstudiohdr->numbones;
-
-		for (i = chainlength - 1; i >= 0; i--)
-		{
-			j = chain[i];
-			R_StudioCalcBoneQuaterion(f, s, &pbones[j], &panim[j], adj, q2[j]);
-			R_StudioCalcBonePosition(f, s, &pbones[j], &panim[j], adj, pos2[j]);
-		}
-
-		b = *pblending / 255.0f;
-		R_StudioSlerpBones(q, pos, q2, pos2, b);
-	}
-
-	AngleMatrix(angles, rotationmatrix);
-	rotationmatrix[0][3] = origin[0];
-	rotationmatrix[1][3] = origin[1];
-	rotationmatrix[2][3] = origin[2];
-
-	for (i = chainlength - 1; i >= 0; i--)
-	{
-		j = chain[i];
-		QuaternionMatrix(q[j], bonematrix);
-		bonematrix[0][3] = pos[j][0];
-		bonematrix[1][3] = pos[j][1];
-		bonematrix[2][3] = pos[j][2];
-
-		if (pbones[j].parent == -1)
-			R_ConcatTransforms(rotationmatrix, bonematrix, bonetransform[j]);
-		else
-			R_ConcatTransforms(bonetransform[pbones[j].parent], bonematrix, bonetransform[j]);
-	}
-}
-
-/*
 =================
 AnimationAutomove
 =================
 */
 void AnimationAutomove( const edict_t* pEdict, float flTime )
 {
-}
-
-/*
-===============
-GetBonePosition
-===============
-*/
-void GetBonePosition( const edict_t* pEdict, int iBone, float* rgflOrigin, float* rgflAngles )
-{
-	pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
-
-	SV_StudioSetupBones(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, pEdict->v.angles, pEdict->v.origin,
-		pEdict->v.controller, pEdict->v.blending, iBone);
-
-	if (rgflOrigin)
-	{
-		rgflOrigin[0] = bonetransform[iBone][0][3];
-		rgflOrigin[1] = bonetransform[iBone][1][3];
-		rgflOrigin[2] = bonetransform[iBone][2][3];
-	}
-}
-
-/*
-====================
-GetAttachment
-
-Get the attachment origin and angles
-====================
-*/
-void GetAttachment( const edict_t* pEdict, int iAttachment, float* rgflOrigin, float* rgflAngles )
-{
-	mstudioattachment_t* pattachment;
-	vec3_t angles;
-
-	pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
-
-	VectorCopy(pEdict->v.angles, angles);
-	angles[PITCH] = -pEdict->v.angles[PITCH]; // stupid quake bug
-
-	pattachment = (mstudioattachment_t*)((byte*)pstudiohdr + pstudiohdr->attachmentindex) + iAttachment;
-
-	SV_StudioSetupBones(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, angles, pEdict->v.origin,
-		pEdict->v.controller, pEdict->v.blending, pattachment->bone);
-
-	if (rgflOrigin)
-	{
-		VectorTransform(pattachment->org, bonetransform[pattachment->bone], rgflOrigin);
-	}
-}
-
-/*
-====================
-SV_InitStudioHull
-
-Initialize studio clipnodes and hulls
-====================
-*/
-void SV_InitStudioHull( void )
-{
-	int		i;
-	int		side;
-
-	if (studio_hull[0].planes) // already initailized
-		return;
-
-	for (i = 0; i < 6; i++)
-	{
-		side = i & 1;
-		studio_clipnodes[i].planenum = i;
-		studio_clipnodes[i].children[side] = CONTENTS_EMPTY;
-
-		if (i == 5)
-			studio_clipnodes[i].children[side ^ 1] = CONTENTS_SOLID;
-		else
-			studio_clipnodes[i].children[side ^ 1] = i + 1;
-	}
-
-	for (i = 0; i < STUDIO_NUM_HULLS; i++)
-	{
-		studio_hull[i].planes = &studio_planes[i * 6];
-		studio_hull[i].clipnodes = &studio_clipnodes[0];
-		studio_hull[i].firstclipnode = 0;
-		studio_hull[i].lastclipnode = 5;
-	}
 }
 
 /*
@@ -1449,218 +1735,6 @@ void SV_SetStudioHullPlane( mplane_t* pplane, int iBone, int k, float dist )
 
 /*
 ====================
-SV_StudioPlayerBlend
-
-====================
-*/
-void SV_StudioPlayerBlend( mstudioseqdesc_t* pseqdesc, int* pBlend, float* pPitch )
-{
-	// calc up/down pointing
-	*pBlend = (*pPitch * 3);
-	if (*pBlend < pseqdesc->blendstart[0])
-	{
-		*pPitch -= pseqdesc->blendstart[0] / 3.0f;
-		*pBlend = 0;
-	}
-	else if (*pBlend > pseqdesc->blendend[0])
-	{
-		*pPitch -= pseqdesc->blendend[0] / 3.0f;
-		*pBlend = 255;
-	}
-	else
-	{
-		if (pseqdesc->blendend[0] - pseqdesc->blendstart[0] < 0.1f) // catch qc error
-			*pBlend = 127;
-		else
-			*pBlend = 255 * (*pBlend - pseqdesc->blendstart[0]) / (pseqdesc->blendend[0] - pseqdesc->blendstart[0]);
-		*pPitch = 0;
-	}
-}
-
-/*
-====================
-SV_HullForStudioModel
-
-====================
-*/
-hull_t* SV_HullForStudioModel( const edict_t* pEdict, const vec_t* mins, const vec_t* maxs, vec_t* offset, int* pNumHulls )
-{
-	qboolean	useComplexHull;
-	vec3_t		size;
-	float		factor;
-	vec3_t		angles;
-	unsigned char	controller[4];
-	unsigned char	blending[2];
-	int			iBlend;
-	mstudioseqdesc_t* pseqdesc;
-
-	useComplexHull = FALSE;
-	factor = 0.5f;
-
-	VectorSubtract(maxs, mins, size);
-	if (VectorCompare(vec3_origin, size))
-	{
-		if (!(gGlobalVariables.trace_flags & FTRACE_SIMPLEBOX))
-		{
-			useComplexHull = TRUE;
-
-			if (pEdict->v.flags & FL_CLIENT)
-			{
-				if (!sv_clienttrace.value)
-				{
-					useComplexHull = FALSE;
-				}
-				else
-				{
-					factor = sv_clienttrace.value * 0.5f;
-					size[0] = 1.0f;
-					size[1] = 1.0f;
-					size[2] = 1.0f;
-				}
-			}
-		}
-	}
-
-	if ((sv.models[pEdict->v.modelindex]->flags & STUDIO_TRACE_HITBOX) || useComplexHull)
-	{
-		VectorScale(size, factor, size);
-		VectorCopy(vec3_origin, offset);
-
-		if (pEdict->v.flags & FL_CLIENT)
-		{
-			pstudiohdr = (studiohdr_t*)Mod_Extradata(sv.models[pEdict->v.modelindex]);
-			pseqdesc = (mstudioseqdesc_t*)((byte*)pstudiohdr + pstudiohdr->seqindex) + pEdict->v.sequence;
-
-			VectorCopy(pEdict->v.angles, angles);
-			SV_StudioPlayerBlend(pseqdesc, &iBlend, &angles[PITCH]);
-
-			controller[0] = controller[1] = controller[2] = controller[3] = 127;
-			blending[0] = (unsigned char)iBlend;
-			blending[1] = 0;
-
-			return R_StudioHull(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, angles, pEdict->v.origin,
-				size, controller, blending, pNumHulls);
-		}
-
-		return R_StudioHull(sv.models[pEdict->v.modelindex], pEdict->v.frame, pEdict->v.sequence, pEdict->v.angles, pEdict->v.origin,
-			size, pEdict->v.controller, pEdict->v.blending, pNumHulls);
-	}
-	else
-	{
-		*pNumHulls = 1;
-		return SV_HullForEntity((edict_t*)pEdict, mins, maxs, offset);
-	}
-}
-
-/*
-====================
-R_InitStudioCache
-
-====================
-*/
-void R_InitStudioCache( void )
-{
-	memset(rgStudioCache, 0, sizeof(rgStudioCache));
-
-	r_cachecurrent = 0;
-	nCurrentHull = 0;
-	nCurrentPlane = 0;
-}
-
-/*
-====================
-R_CheckStudioCache
-
-Check if a specified studio cache does exist
-====================
-*/
-r_studiocache_t* R_CheckStudioCache( model_t* pModel, float frame, int sequence,
-	const vec_t* angles, const vec_t* origin, const vec_t* size, const unsigned char* controller, const unsigned char* blending )
-{
-	int		i;
-	r_studiocache_t* pCached;
-
-	// Check if the cache exists
-	for (i = 0; i < STUDIO_CACHE_SIZE; i++)
-	{
-		pCached = &rgStudioCache[(r_cachecurrent - i) & STUDIO_CACHEMASK];
-
-		// All parameters in cache data must match,
-		// so check everything to figure out that there is a cache we are looking for
-		if (pCached->pModel != pModel)
-			continue;
-
-		if (pCached->frame != frame)
-			continue;
-
-		if (pCached->sequence != sequence)
-			continue;
-
-		if (!VectorCompare(pCached->angles, angles))
-			continue;
-
-		if (!VectorCompare(pCached->origin, origin))
-			continue;
-
-		if (!VectorCompare(pCached->size, size))
-			continue;
-
-		if (!memcmp(pCached->controller, (void*)controller, sizeof(pCached->controller)) &&
-			!memcmp(pCached->blending, (void*)blending, sizeof(pCached->blending)))
-		{
-			// Found it
-			return pCached;
-		}
-	}
-
-	return NULL;
-}
-
-/*
-====================
-R_AddToStudioCache
-
-Add studio model data to studio cache
-====================
-*/
-void R_AddToStudioCache( float frame, int sequence, const vec_t* angles, const vec_t* origin, const vec_t* size,
-	const unsigned char* controller, const unsigned char* pblending, model_t* pModel, hull_t* pHulls, int numhulls )
-{
-	r_studiocache_t* p;
-
-	if (numhulls + nCurrentHull >= MAXSTUDIOBONES)
-	{
-		R_FlushStudioCache();
-	}
-
-	r_cachecurrent++;
-	p = &rgStudioCache[r_cachecurrent & STUDIO_CACHEMASK];
-	p->frame = frame;
-	p->sequence = sequence;
-
-	VectorCopy(angles, p->angles);
-	VectorCopy(origin, p->origin);
-	VectorCopy(size, p->size);
-
-	memcpy(p->controller, controller, sizeof(p->controller));
-	memcpy(p->blending, pblending, sizeof(p->blending));
-
-	p->pModel = pModel;
-	p->nStartHull = nCurrentHull;
-	p->nStartPlane = nCurrentPlane;
-
-	memcpy(&cache_hull[nCurrentHull], pHulls, sizeof(hull_t) * numhulls);
-	memcpy(&cache_planes[nCurrentPlane], studio_planes, sizeof(mplane_t) * 6 * numhulls);
-	memcpy(&cache_hull_hitgroup[nCurrentHull], studio_hull_hitgroup, sizeof(int) * numhulls);
-
-	nCurrentHull += numhulls;
-	nCurrentPlane += numhulls * 6;
-
-	p->numhulls = numhulls;
-}
-
-/*
-====================
 R_FlushStudioCache
 
 ====================
@@ -1668,78 +1742,6 @@ R_FlushStudioCache
 void R_FlushStudioCache( void )
 {
 	R_InitStudioCache();
-}
-
-/*
-====================
-R_StudioHull
-
-====================
-*/
-hull_t* R_StudioHull( model_t* pModel, float frame, int sequence, const vec_t* angles, const vec_t* origin, const vec_t* size,
-	const byte* pcontroller, const byte* pblending, int* pNumHulls )
-{
-	int		i, j;
-	mstudiobbox_t* pbbox;
-	vec3_t	angles2;
-	r_studiocache_t* pCached;
-	int		numHitBoxes;
-
-	SV_InitStudioHull();
-
-	pCached = R_CheckStudioCache(pModel, frame, sequence, angles, origin, size, pcontroller, pblending);
-	if (pCached)
-	{
-		memcpy(studio_planes, &cache_planes[pCached->nStartPlane], sizeof(mplane_t) * 6 * pCached->numhulls);
-		memcpy(studio_hull, &cache_hull[pCached->nStartHull], sizeof(hull_t) * pCached->numhulls);
-		memcpy(studio_hull_hitgroup, &cache_hull_hitgroup[pCached->nStartHull], sizeof(int) * pCached->numhulls);
-		*pNumHulls = pCached->numhulls;
-		return studio_hull;
-	}
-
-	pstudiohdr = (studiohdr_t*)Mod_Extradata(pModel);
-
-	VectorCopy(angles, angles2);
-	angles2[PITCH] = -angles[PITCH]; // stupid quake bug
-	SV_StudioSetupBones(pModel, frame, sequence, angles2, origin, pcontroller, pblending, -1);
-
-	pbbox = (mstudiobbox_t*)((byte*)pstudiohdr + pstudiohdr->hitboxindex);
-
-	numHitBoxes = pstudiohdr->numhitboxes;
-	for (i = 0; i < numHitBoxes; i++)
-	{
-		studio_hull_hitgroup[i] = pbbox[i].group;
-
-		for (j = 0; j < 3; j++)
-		{
-			mplane_t* p0, * p1;
-
-			p0 = &studio_planes[i * 6 + j * 2 + 0];
-			p1 = &studio_planes[i * 6 + j * 2 + 1];
-
-			SV_SetStudioHullPlane(p0, pbbox[i].bone, j, pbbox[i].bbmax[j]);
-			SV_SetStudioHullPlane(p1, pbbox[i].bone, j, pbbox[i].bbmin[j]);
-
-			p0->dist += fabsf(p0->normal[0] * size[0]) + fabsf(p0->normal[1] * size[1]) + fabsf(p0->normal[2] * size[2]);
-			p1->dist -= fabsf(p1->normal[0] * size[0]) + fabsf(p1->normal[1] * size[1]) + fabsf(p1->normal[2] * size[2]);
-		}
-	}
-
-	*pNumHulls = pstudiohdr->numhitboxes;
-
-	R_AddToStudioCache(frame, sequence, angles, origin, size, pcontroller, pblending, pModel, studio_hull, *pNumHulls);
-
-	return &studio_hull[0];
-}
-
-/*
-========================
-SV_HitgroupForStudioHull
-========================
-*/
-int SV_HitgroupForStudioHull( int index )
-{
-	return studio_hull_hitgroup[index];
 }
 
 int boxpnt[6][4] =
@@ -2092,82 +2094,6 @@ void R_LightStrength( int bone, float* vert, float(*light)[4] )
 }
 
 /*
-====================
-R_LightLambert
-
-Lambert studio lighting
-
-Designed to prevent the rear of a studio model losing its shape and looking too flat
-The Lambert lighting is completely non-physical, it gives a purely percieved visual
-enhancement and is an example of a forgiving lighting model
-====================
-*/
-void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert )
-{
-	int		i;
-	float	adjr, adjg, adjb;
-	float	c;
-	int		j;
-
-	adjr = 0.0f;
-	adjg = 0.0f;
-	adjb = 0.0f;
-
-	for (i = 0; i < numlights; i++)
-	{
-		float r2, r;
-
-		r = -DotProduct(normal, light[i]);
-		if (r > 0.0f)
-		{
-			if (light[i][3] == 0.0f)
-			{
-				r2 = DotProduct(light[i], light[i]);
-				if (r2 > 0.0f)
-					light[i][3] = locallightR2[i] / (r2 * sqrtf(r2));
-				else
-					light[i][3] = 1.0f;
-			}
-
-			c = r * light[i][3];
-			adjr += locallinearlight[i][0] * c;
-			adjg += locallinearlight[i][1] * c;
-			adjb += locallinearlight[i][2] * c;
-		}
-	}
-
-	// No light at all
-	if (adjr == 0.0f && adjg == 0.0f && adjb == 0.0f)
-	{
-		lambert[0] = src[0];
-		lambert[1] = src[1];
-		lambert[2] = src[2];
-		return;
-	}
-
-	//
-	// Apply light effect
-	//
-	j = adjr + lineargammatable[(int)(src[0] * 1023.0f)];
-	if (j > 1023)
-		lambert[0] = 1.0f;
-	else
-		lambert[0] = screengammatable[j] / 1023.0f;
-
-	j = adjg + lineargammatable[(int)(src[1] * 1023.0f)];
-	if (j > 1023)
-		lambert[1] = 1.0f;
-	else
-		lambert[1] = screengammatable[j] / 1023.0f;
-
-	j = adjb + lineargammatable[(int)(src[2] * 1023.0f)];
-	if (j > 1023)
-		lambert[2] = 1.0f;
-	else
-		lambert[2] = screengammatable[j] / 1023.0f;
-}
-
-/*
 ================
 BuildNormalIndexTable
 
@@ -2205,44 +2131,6 @@ void BuildNormalIndexTable( void )
 			}
 		}
 	}
-}
-
-/*
-================
-BuildGlowShellVerts
-
-================
-*/
-void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts )
-{
-	int	i;
-	byte* pvertbone;
-	vec3_t* pstudionorms;
-	auxvert_t* av;
-	float	vscale = currententity->renderamt * 0.05f;
-
-	pvertbone = ((byte*)pstudiohdr + psubmodel->vertinfoindex);
-	pstudionorms = (vec3_t*)((byte*)pstudiohdr + psubmodel->normindex);
-
-	for (i = 0; i < pstudiohdr->numbones; i++)
-	{
-		chromeage[i] = 0;
-	}
-
-	for (i = 0; i < psubmodel->numverts; i++)
-	{
-		vec3_t vert;
-
-		VectorMA(pstudioverts[i], vscale, pstudionorms[g_NormalIndex[i]], vert);
-		av = &pauxverts[i];
-		R_StudioTransformAuxVert(av, pvertbone[i], vert);
-	}
-
-	g_ChromeOrigin[0] = cosf(r_glowshellfreq.value * cl[0].time) * 4000.0f;
-	g_ChromeOrigin[1] = sinf(r_glowshellfreq.value * cl[0].time) * 4000.0f;
-	g_ChromeOrigin[2] = cosf(r_glowshellfreq.value * cl[0].time * 0.33f) * 4000.0f;
-
-	tri_Color4ub(currententity->rendercolor.r, currententity->rendercolor.g, currententity->rendercolor.b, 255);
 }
 
 /*
@@ -2287,37 +2175,6 @@ void R_StudioChrome( int* pchrome, int bone, vec_t* normal )
 	// calc t coord
 	n = DotProduct(normal, r_chromeup[bone]);
 	pchrome[1] = (n + 1.0f) * (32.0f * 1024.0f);
-}
-
-/*
-================
-R_LoadTextures
-
-Load studio model textures
-================
-*/
-studiohdr_t* R_LoadTextures( model_t* psubmodel )
-{
-	model_t* texmodel;
-
-	if (pstudiohdr->textureindex)
-		return pstudiohdr;
-
-	texmodel = psubmodel->texmodel;
-	if (!texmodel || !texmodel->cache.data)
-	{
-		char modelname[128];
-
-		strcpy(modelname, psubmodel->name);
-		strcpy(&modelname[strlen(modelname) - 4], "T.dol");
-
-		texmodel = Mod_ForName(modelname, TRUE);
-		psubmodel->texmodel = texmodel;
-
-		strcpy(((studiohdr_t*)texmodel->cache.data)->name, modelname);
-	}
-
-	return (studiohdr_t*)texmodel->cache.data;
 }
 
 /*
@@ -2375,157 +2232,6 @@ void R_StudioSetupModel( int bodypart )
 	psubmodel = (mstudiomodel_t*)((byte*)pstudiohdr + pbodypart->modelindex) + index;
 }
 
-/*
-====================
-R_StudioBodyModel
-====================
-*/
-int R_StudioBodyModel( int bodypart )
-{
-	mstudiobodyparts_t* part;
-
-	if (bodypart >= pstudiohdr->numbodyparts)
-		return 0;
-
-	part = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex) + bodypart;
-	if (part->nummodels < 2)
-		return 0;
-
-	return (currententity->body / part->base) % part->nummodels;
-}
-
-/*
-====================
-R_StudioPrimaryModel
-====================
-*/
-int R_StudioPrimaryModel( int bodypart )
-{
-	int		i, model, count;
-	mstudiolod_t* plod;
-
-	plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + bodypart * pstudiohdr->lodstride;
-	model = R_StudioBodyModel(bodypart);
-
-	count = 0;
-	for (i = 0; i < pstudiohdr->numlodmodels; i++)
-	{
-		count += 1 + plod[i].numlods;
-		if (model < count)
-			break;
-	}
-
-	return i;
-}
-
-/*
-====================
-R_StudioSetLod
-====================
-*/
-void R_StudioSetLod( int bodypart, int primary, int lod )
-{
-	int		i, model;
-	mstudiolod_t* plod;
-	mstudiobodyparts_t* part;
-
-	if (bodypart >= pstudiohdr->numbodyparts)
-		return;
-
-	plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + bodypart * pstudiohdr->lodstride;
-
-	model = lod;
-	for (i = 0; i < pstudiohdr->numlodmodels && i < primary; i++)
-	{
-		model += 1 + plod[i].numlods;
-	}
-
-	part = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex) + bodypart;
-	if (primary >= part->nummodels)
-		return;
-
-	currententity->body += (model - (currententity->body / part->base) % part->nummodels) * part->base;
-}
-
-/*
-====================
-R_StudioCheckLod
-====================
-*/
-int R_StudioCheckLod( int localClient )
-{
-	int		i, j;
-	int		lod, primary;
-	float	dist, fov, frac, range;
-	vec3_t	tmp;
-	mstudiolod_t* plod;
-
-	VectorSubtract(currententity->origin, r_refdef.vieworg, tmp);
-
-	fov = scr_fov_value[localClient] * 1.7f;
-	if (fov < 90.0f)
-		fov = 90.0f;
-	dist = Length(tmp) * (fov / 90.0f);
-
-	if (currententity->rendermode != kRenderNormal)
-	{
-		if (currententity->renderamt <= 0)
-			return FALSE;
-	}
-	else if (pstudiohdr->fadestart && dist > pstudiohdr->fadestart)
-	{
-		range = pstudiohdr->fadeend - pstudiohdr->fadestart;
-		frac = 1.0f;
-		if (range > dist - pstudiohdr->fadestart && range != 0.0f)
-			frac = (dist - pstudiohdr->fadestart) / range;
-
-		currententity->rendermode = kRenderTransAlpha;
-		currententity->renderamt = (int)((1.0f - frac) * 255.0f);
-		if (currententity->renderamt < 5)
-			currententity->renderamt = 0;
-
-		AddTEntity(currententity, localClient);
-		return FALSE;
-	}
-
-	if (!pstudiohdr->lodstride)
-		return TRUE;
-
-	lod = 0;
-	for (i = 0; i < pstudiohdr->lodstride; i++)
-	{
-		plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + i * pstudiohdr->lodstride;
-		if (!plod->numlods)
-			break;
-
-		primary = R_StudioPrimaryModel(i);
-		plod += primary;
-
-		j = 0;
-		if (host_numclients >= 2 && plod->distance[0])
-		{
-			lod = 0;
-			j = 1;
-		}
-
-		for (; j < 4 && plod->distance[j]; j++)
-		{
-			range = plod->distance[j];
-			if (host_numclients >= 2)
-				range *= 0.6f;
-
-			lod = j;
-			if (dist < range)
-				break;
-			lod = j + 1;
-		}
-
-		R_StudioSetLod(i, primary, lod);
-	}
-
-	return TRUE;
-}
-
 #if !HLGBX_PS2GL
 /*
 ====================
@@ -2548,6 +2254,8 @@ int R_StudioInFrustum( void )
 	return TRUE;
 }
 #endif
+
+int R_StudioCheckLod( int localClient );
 
 /*
 ====================
@@ -3594,6 +3302,157 @@ void R_StudioRenderFinal( void )
 	glPopMatrix();
 }
 
+/*
+====================
+R_StudioBodyModel
+====================
+*/
+int R_StudioBodyModel( int bodypart )
+{
+	mstudiobodyparts_t* part;
+
+	if (bodypart >= pstudiohdr->numbodyparts)
+		return 0;
+
+	part = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex) + bodypart;
+	if (part->nummodels < 2)
+		return 0;
+
+	return (currententity->body / part->base) % part->nummodels;
+}
+
+/*
+====================
+R_StudioPrimaryModel
+====================
+*/
+int R_StudioPrimaryModel( int bodypart )
+{
+	int		i, model, count;
+	mstudiolod_t* plod;
+
+	plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + bodypart * pstudiohdr->lodstride;
+	model = R_StudioBodyModel(bodypart);
+
+	count = 0;
+	for (i = 0; i < pstudiohdr->numlodmodels; i++)
+	{
+		count += 1 + plod[i].numlods;
+		if (model < count)
+			break;
+	}
+
+	return i;
+}
+
+/*
+====================
+R_StudioSetLod
+====================
+*/
+void R_StudioSetLod( int bodypart, int primary, int lod )
+{
+	int		i, model;
+	mstudiolod_t* plod;
+	mstudiobodyparts_t* part;
+
+	if (bodypart >= pstudiohdr->numbodyparts)
+		return;
+
+	plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + bodypart * pstudiohdr->lodstride;
+
+	model = lod;
+	for (i = 0; i < pstudiohdr->numlodmodels && i < primary; i++)
+	{
+		model += 1 + plod[i].numlods;
+	}
+
+	part = (mstudiobodyparts_t*)((byte*)pstudiohdr + pstudiohdr->bodypartindex) + bodypart;
+	if (primary >= part->nummodels)
+		return;
+
+	currententity->body += (model - (currententity->body / part->base) % part->nummodels) * part->base;
+}
+
+/*
+====================
+R_StudioCheckLod
+====================
+*/
+int R_StudioCheckLod( int localClient )
+{
+	int		i, j;
+	int		lod, primary;
+	float	dist, fov, frac, range;
+	vec3_t	tmp;
+	mstudiolod_t* plod;
+
+	VectorSubtract(currententity->origin, r_refdef.vieworg, tmp);
+
+	fov = scr_fov_value[localClient] * 1.7f;
+	if (fov < 90.0f)
+		fov = 90.0f;
+	dist = Length(tmp) * (fov / 90.0f);
+
+	if (currententity->rendermode != kRenderNormal)
+	{
+		if (currententity->renderamt <= 0)
+			return FALSE;
+	}
+	else if (pstudiohdr->fadestart && dist > pstudiohdr->fadestart)
+	{
+		range = pstudiohdr->fadeend - pstudiohdr->fadestart;
+		frac = 1.0f;
+		if (range > dist - pstudiohdr->fadestart && range != 0.0f)
+			frac = (dist - pstudiohdr->fadestart) / range;
+
+		currententity->rendermode = kRenderTransAlpha;
+		currententity->renderamt = (int)((1.0f - frac) * 255.0f);
+		if (currententity->renderamt < 5)
+			currententity->renderamt = 0;
+
+		AddTEntity(currententity, localClient);
+		return FALSE;
+	}
+
+	if (!pstudiohdr->lodstride)
+		return TRUE;
+
+	lod = 0;
+	for (i = 0; i < pstudiohdr->lodstride; i++)
+	{
+		plod = (mstudiolod_t*)((byte*)pstudiohdr + pstudiohdr->lodindex) + i * pstudiohdr->lodstride;
+		if (!plod->numlods)
+			break;
+
+		primary = R_StudioPrimaryModel(i);
+		plod += primary;
+
+		j = 0;
+		if (host_numclients >= 2 && plod->distance[0])
+		{
+			lod = 0;
+			j = 1;
+		}
+
+		for (; j < 4 && plod->distance[j]; j++)
+		{
+			range = plod->distance[j];
+			if (host_numclients >= 2)
+				range *= 0.6f;
+
+			lod = j;
+			if (dist < range)
+				break;
+			lod = j + 1;
+		}
+
+		R_StudioSetLod(i, primary, lod);
+	}
+
+	return TRUE;
+}
+
 #if !HLGBX_PS2GL
 glbatch_t	r_studioverts;
 #endif
@@ -3669,6 +3528,10 @@ static inline void R_StudioEndStrip( void )
 	glEnd();
 #endif
 }
+
+studiohdr_t* R_LoadTextures( model_t* psubmodel );
+void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts );
+void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert );
 
 /*
 ================
@@ -3873,6 +3736,151 @@ void R_StudioDrawPoints( void )
 #if !HLGBX_PS2GL
 	GL_DrawBatch(&r_studioverts);
 #endif
+}
+
+/*
+================
+R_LoadTextures
+
+Load studio model textures
+================
+*/
+studiohdr_t* R_LoadTextures( model_t* psubmodel )
+{
+	model_t* texmodel;
+
+	if (pstudiohdr->textureindex)
+		return pstudiohdr;
+
+	texmodel = psubmodel->texmodel;
+	if (!texmodel || !texmodel->cache.data)
+	{
+		char modelname[128];
+
+		strcpy(modelname, psubmodel->name);
+		strcpy(&modelname[strlen(modelname) - 4], "T.dol");
+
+		texmodel = Mod_ForName(modelname, TRUE);
+		psubmodel->texmodel = texmodel;
+
+		strcpy(((studiohdr_t*)texmodel->cache.data)->name, modelname);
+	}
+
+	return (studiohdr_t*)texmodel->cache.data;
+}
+
+/*
+================
+BuildGlowShellVerts
+
+================
+*/
+void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts )
+{
+	int	i;
+	byte* pvertbone;
+	vec3_t* pstudionorms;
+	auxvert_t* av;
+	float	vscale = currententity->renderamt * 0.05f;
+
+	pvertbone = ((byte*)pstudiohdr + psubmodel->vertinfoindex);
+	pstudionorms = (vec3_t*)((byte*)pstudiohdr + psubmodel->normindex);
+
+	for (i = 0; i < pstudiohdr->numbones; i++)
+	{
+		chromeage[i] = 0;
+	}
+
+	for (i = 0; i < psubmodel->numverts; i++)
+	{
+		vec3_t vert;
+
+		VectorMA(pstudioverts[i], vscale, pstudionorms[g_NormalIndex[i]], vert);
+		av = &pauxverts[i];
+		R_StudioTransformAuxVert(av, pvertbone[i], vert);
+	}
+
+	g_ChromeOrigin[0] = cosf(r_glowshellfreq.value * cl[0].time) * 4000.0f;
+	g_ChromeOrigin[1] = sinf(r_glowshellfreq.value * cl[0].time) * 4000.0f;
+	g_ChromeOrigin[2] = cosf(r_glowshellfreq.value * cl[0].time * 0.33f) * 4000.0f;
+
+	tri_Color4ub(currententity->rendercolor.r, currententity->rendercolor.g, currententity->rendercolor.b, 255);
+}
+
+/*
+====================
+R_LightLambert
+
+Lambert studio lighting
+
+Designed to prevent the rear of a studio model losing its shape and looking too flat
+The Lambert lighting is completely non-physical, it gives a purely percieved visual
+enhancement and is an example of a forgiving lighting model
+====================
+*/
+void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert )
+{
+	int		i;
+	float	adjr, adjg, adjb;
+	float	c;
+	int		j;
+
+	adjr = 0.0f;
+	adjg = 0.0f;
+	adjb = 0.0f;
+
+	for (i = 0; i < numlights; i++)
+	{
+		float r2, r;
+
+		r = -DotProduct(normal, light[i]);
+		if (r > 0.0f)
+		{
+			if (light[i][3] == 0.0f)
+			{
+				r2 = DotProduct(light[i], light[i]);
+				if (r2 > 0.0f)
+					light[i][3] = locallightR2[i] / (r2 * sqrtf(r2));
+				else
+					light[i][3] = 1.0f;
+			}
+
+			c = r * light[i][3];
+			adjr += locallinearlight[i][0] * c;
+			adjg += locallinearlight[i][1] * c;
+			adjb += locallinearlight[i][2] * c;
+		}
+	}
+
+	// No light at all
+	if (adjr == 0.0f && adjg == 0.0f && adjb == 0.0f)
+	{
+		lambert[0] = src[0];
+		lambert[1] = src[1];
+		lambert[2] = src[2];
+		return;
+	}
+
+	//
+	// Apply light effect
+	//
+	j = adjr + lineargammatable[(int)(src[0] * 1023.0f)];
+	if (j > 1023)
+		lambert[0] = 1.0f;
+	else
+		lambert[0] = screengammatable[j] / 1023.0f;
+
+	j = adjg + lineargammatable[(int)(src[1] * 1023.0f)];
+	if (j > 1023)
+		lambert[1] = 1.0f;
+	else
+		lambert[1] = screengammatable[j] / 1023.0f;
+
+	j = adjb + lineargammatable[(int)(src[2] * 1023.0f)];
+	if (j > 1023)
+		lambert[2] = 1.0f;
+	else
+		lambert[2] = screengammatable[j] / 1023.0f;
 }
 
 /*

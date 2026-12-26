@@ -118,161 +118,6 @@ void S_AmbientOn( void )
 
 
 /*
-================
-S_SoundInfo_f
-================
-*/
-void S_SoundInfo_f( void )
-{
-	if (!sound_started || !shm)
-	{
-		Con_Printf("sound system not started\n");
-		return;
-	}
-
-	Con_Printf("%5d stereo\n", shm->channels - 1);
-	Con_Printf("%5d samples\n", shm->samples);
-	Con_Printf("%5d samplepos\n", shm->samplepos);
-	Con_Printf("%5d samplebits\n", shm->samplebits);
-	Con_Printf("%5d submission_chunk\n", shm->submission_chunk);
-	Con_Printf("%5d speed\n", shm->speed);
-	Con_Printf("0x%x dma buffer\n", (unsigned int)(uintptr_t)shm->buffer);
-	Con_Printf("%5d total_channels\n", total_channels);
-}
-
-
-/*
-================
-S_Startup
-================
-*/
-void S_Startup( void )
-{
-	int		rc;
-
-	if (!snd_initialized)
-		return;
-
-	rc = SNDDMA_Init();
-
-	if (!rc)
-	{
-		sound_started = FALSE;
-		return;
-	}
-
-	sound_started = TRUE;
-}
-
-
-/*
-================
-S_Init
-================
-*/
-void S_Init( int localClient )
-{
-	Con_DPrintf("\nSound Initialization\n");
-
-	S_InitSentences();
-
-	if (COM_CheckParm("-nosound"))
-		return;
-
-	Cmd_AddCommand("play", S_Play);
-	Cmd_AddCommand("playvol", S_PlayVol);
-	Cmd_AddCommand("speak", S_Say);
-	Cmd_AddCommand("stopsound", S_StopAllSoundsC);
-	Cmd_AddCommand("soundreport", S_SoundReport);
-	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
-
-	Cvar_RegisterVariable(&volume);
-	Cvar_RegisterVariable(&suitvolume);
-	Cvar_RegisterVariable(&bgmvolume);
-	Cvar_RegisterVariable(&stereosound);
-	Cvar_RegisterVariable(&nosound);
-	Cvar_RegisterVariable(&hisound);
-	Cvar_RegisterVariable(&precache);
-	Cvar_RegisterVariable(&loadas8bit);
-	Cvar_RegisterVariable(&bgmbuffer);
-	Cvar_RegisterVariable(&ambient_level);
-	Cvar_RegisterVariable(&ambient_fade);
-	Cvar_RegisterVariable(&snd_noextraupdate);
-	Cvar_RegisterVariable(&snd_show);
-	Cvar_RegisterVariable(&_snd_mixahead);
-
-	snd_initialized = TRUE;
-
-	S_Startup();
-
-	if (!sound_started)
-		return;
-
-	SND_InitScaletable();
-
-	known_sfx = (sfx_t*)malloc(MAX_SFX * sizeof(sfx_t));
-	if (!known_sfx)
-	{
-		Sys_Error("S_Init: could not allocate sounds");
-		return;
-	}
-	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
-	num_sfx = 0;
-
-	global_sfx = known_sfx;
-	game_sfx = NULL;
-	level_sfx = NULL;
-	num_global_sfx = 0;
-	num_game_sfx = 0;
-	num_level_sfx = 0;
-
-	Con_DPrintf("Sound sampling rate: %i\n", shm->speed);
-
-	S_StopAllSounds(TRUE, localClient);
-
-	SX_Init();
-
-	Wavstream_Init();
-
-	FrontendSound_SetBGMVolume(bgmvolume.value);
-}
-
-
-/*
-================
-S_Shutdown
-
-Shutdown sound engine
-================
-*/
-void S_Shutdown( void )
-{
-	if (!sound_started)
-		return;
-
-	if (shm)
-		shm->gamealive = FALSE;
-
-	shm = 0;
-	sound_started = FALSE;
-
-	SNDDMA_Shutdown();
-}
-
-
-/*
-================
-S_UpdateVolume
-================
-*/
-void S_UpdateVolume( void )
-{
-	FrontendSound_SetEffectVolume(volume.value);
-	FrontendSound_SetBGMVolume(bgmvolume.value);
-}
-
-
-/*
 ==================
 S_AddGlobalSound
 ==================
@@ -404,6 +249,156 @@ void S_SoundReport( void )
 		FS_FPrintf(file, "[%s]\r\n", level_sfx[i].name);
 
 	FS_Close(file);
+}
+
+/*
+================
+S_SoundInfo_f
+================
+*/
+void S_SoundInfo_f( void )
+{
+	if (!sound_started || !shm)
+	{
+		Con_Printf("sound system not started\n");
+		return;
+	}
+
+	Con_Printf("%5d stereo\n", shm->channels - 1);
+	Con_Printf("%5d samples\n", shm->samples);
+	Con_Printf("%5d samplepos\n", shm->samplepos);
+	Con_Printf("%5d samplebits\n", shm->samplebits);
+	Con_Printf("%5d submission_chunk\n", shm->submission_chunk);
+	Con_Printf("%5d speed\n", shm->speed);
+	Con_Printf("0x%x dma buffer\n", (unsigned int)(uintptr_t)shm->buffer);
+	Con_Printf("%5d total_channels\n", total_channels);
+}
+
+/*
+================
+S_Startup
+================
+*/
+void S_Startup( void )
+{
+	int		rc;
+
+	if (!snd_initialized)
+		return;
+
+	rc = SNDDMA_Init();
+
+	if (!rc)
+	{
+		sound_started = FALSE;
+		return;
+	}
+
+	sound_started = TRUE;
+}
+
+/*
+================
+S_Init
+================
+*/
+void S_Init( int localClient )
+{
+	Con_DPrintf("\nSound Initialization\n");
+
+	S_InitSentences();
+
+	if (COM_CheckParm("-nosound"))
+		return;
+
+	Cmd_AddCommand("play", S_Play);
+	Cmd_AddCommand("playvol", S_PlayVol);
+	Cmd_AddCommand("speak", S_Say);
+	Cmd_AddCommand("stopsound", S_StopAllSoundsC);
+	Cmd_AddCommand("soundreport", S_SoundReport);
+	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
+
+	Cvar_RegisterVariable(&volume);
+	Cvar_RegisterVariable(&suitvolume);
+	Cvar_RegisterVariable(&bgmvolume);
+	Cvar_RegisterVariable(&stereosound);
+	Cvar_RegisterVariable(&nosound);
+	Cvar_RegisterVariable(&hisound);
+	Cvar_RegisterVariable(&precache);
+	Cvar_RegisterVariable(&loadas8bit);
+	Cvar_RegisterVariable(&bgmbuffer);
+	Cvar_RegisterVariable(&ambient_level);
+	Cvar_RegisterVariable(&ambient_fade);
+	Cvar_RegisterVariable(&snd_noextraupdate);
+	Cvar_RegisterVariable(&snd_show);
+	Cvar_RegisterVariable(&_snd_mixahead);
+
+	snd_initialized = TRUE;
+
+	S_Startup();
+
+	if (!sound_started)
+		return;
+
+	SND_InitScaletable();
+
+	known_sfx = (sfx_t*)malloc(MAX_SFX * sizeof(sfx_t));
+	if (!known_sfx)
+	{
+		Sys_Error("S_Init: could not allocate sounds");
+		return;
+	}
+	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+	num_sfx = 0;
+
+	global_sfx = known_sfx;
+	game_sfx = NULL;
+	level_sfx = NULL;
+	num_global_sfx = 0;
+	num_game_sfx = 0;
+	num_level_sfx = 0;
+
+	Con_DPrintf("Sound sampling rate: %i\n", shm->speed);
+
+	S_StopAllSounds(TRUE, localClient);
+
+	SX_Init();
+
+	Wavstream_Init();
+
+	FrontendSound_SetBGMVolume(bgmvolume.value);
+}
+
+/*
+================
+S_UpdateVolume
+================
+*/
+void S_UpdateVolume( void )
+{
+	FrontendSound_SetEffectVolume(volume.value);
+	FrontendSound_SetBGMVolume(bgmvolume.value);
+}
+
+/*
+================
+S_Shutdown
+
+Shutdown sound engine
+================
+*/
+void S_Shutdown( void )
+{
+	if (!sound_started)
+		return;
+
+	if (shm)
+		shm->gamealive = FALSE;
+
+	shm = 0;
+	sound_started = FALSE;
+
+	SNDDMA_Shutdown();
 }
 
 /*

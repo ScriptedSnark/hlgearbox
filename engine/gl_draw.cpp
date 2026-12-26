@@ -97,6 +97,34 @@ extern int	gHostSpawnCount;
 extern byte	texgammatable[256];	// palette is sent through this to convert to screen gamma
 
 /*
+===============
+GL_TextureUsage_f
+===============
+*/
+void GL_TextureUsage_f( void )
+{
+	int		i;
+	int		world, other, unused;
+	gltexture_t* glt;
+
+	world = 0;
+	other = 0;
+	unused = 0;
+
+	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
+	{
+		if (glt->servercount == -1)
+			unused++;
+		else if (glt->servercount)
+			world++;
+		else
+			other++;
+	}
+
+	Con_Printf("World: %d, Other: %d, Free: %d, Unused: %d\n", world, other, unused, MAX_GLTEXTURES - numgltextures);
+}
+
+/*
 ================
 GL_Bind
 ================
@@ -154,19 +182,7 @@ int Font_GetStringWidth( font_t* font, const char* psz )
 	return totalWidth;
 }
 
-/*
-===============
-Draw_MapCharacter
-===============
-*/
-int Draw_MapCharacter( int num )
-{
-	if (num >= 191)
-		return num - 63;
-	if (num == 161)
-		return 193;
-	return num;
-}
+int Draw_MapCharacter( int num );
 
 /*
 ===============
@@ -329,34 +345,6 @@ void Draw_TextureMode_f( void )
 			glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 		}
 	}
-}
-
-/*
-===============
-GL_TextureUsage_f
-===============
-*/
-void GL_TextureUsage_f( void )
-{
-	int		i;
-	int		world, other, unused;
-	gltexture_t* glt;
-
-	world = 0;
-	other = 0;
-	unused = 0;
-
-	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
-	{
-		if (glt->servercount == -1)
-			unused++;
-		else if (glt->servercount)
-			world++;
-		else
-			other++;
-	}
-
-	Con_Printf("World: %d, Other: %d, Free: %d, Unused: %d\n", world, other, unused, MAX_GLTEXTURES - numgltextures);
 }
 
 /*
@@ -580,73 +568,6 @@ void Draw_Pic( int x, int y, glpic_t* pic )
 	glTexCoord2f(0, 1);
 	glVertex2f(x, y + pic->height);
 	glEnd();
-}
-
-/*
-================
-Draw_Loading
-================
-*/
-void Draw_Loading( void )
-{
-	if (draw_loading)
-		Draw_CenterPic(draw_loading);
-}
-
-/*
-================
-Draw_ConsoleBackground
-================
-*/
-void Draw_ConsoleBackground( int lines )
-{
-	int		x, y;
-	char	ver[80];
-
-	y = lines - glheight;
-
-	glMatrixMode(GL_PROJECTION);
-	glPushMatrix();
-	glLoadIdentity();
-	glOrtho(0, glwidth, glheight, 0, -99999, 99999);
-	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
-	glLoadIdentity();
-
-	glDisable(GL_ALPHA_TEST);
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_TEXTURE_2D);
-	glEnable(GL_BLEND);
-	GL_Bind(con_char_texture);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glColor4f(0, 0, 0, 1);
-
-	glBegin(GL_POLYGON);
-	glVertex2f(0, y);
-	glVertex2f(glwidth, y);
-	glVertex2f(glwidth, y + glheight + 1);
-	glVertex2f(0, y + glheight + 1);
-	glEnd();
-
-	glDisable(GL_BLEND);
-	glEnable(GL_TEXTURE_2D);
-	glEnable(GL_DEPTH_TEST);
-	glEnable(GL_ALPHA_TEST);
-
-	glMatrixMode(GL_PROJECTION);
-	glPopMatrix();
-	glMatrixMode(GL_MODELVIEW);
-	glPopMatrix();
-
-	if (con_loading && lines == (int)vid.height)
-		Draw_Loading();
-
-	// lambda
-	sprintf(ver, "H\x7fLF-LIFE -- PS2");
-	x = vid.conwidth - Draw_StringLen(ver);
-
-	if (!con_loading && !(giSubState & ENG_NOLOADCONSOLE))
-		Draw_String(x, 24, ver);
 }
 
 int scissor_x = 0, scissor_y = 0, scissor_width = 0, scissor_height = 0;
@@ -889,6 +810,62 @@ void Draw_SpriteFrameAdditive( mspriteframedesc_t* pFrame, int x, int y, const w
 }
 
 /*
+================
+Draw_ConsoleBackground
+================
+*/
+void Draw_ConsoleBackground( int lines )
+{
+	int		x, y;
+	char	ver[80];
+
+	y = lines - glheight;
+
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, glwidth, glheight, 0, -99999, 99999);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_TEXTURE_2D);
+	glEnable(GL_BLEND);
+	GL_Bind(con_char_texture);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glColor4f(0, 0, 0, 1);
+
+	glBegin(GL_POLYGON);
+	glVertex2f(0, y);
+	glVertex2f(glwidth, y);
+	glVertex2f(glwidth, y + glheight + 1);
+	glVertex2f(0, y + glheight + 1);
+	glEnd();
+
+	glDisable(GL_BLEND);
+	glEnable(GL_TEXTURE_2D);
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_ALPHA_TEST);
+
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+
+	if (con_loading && lines == (int)vid.height)
+		Draw_Loading();
+
+	// lambda
+	sprintf(ver, "H\x7fLF-LIFE -- PS2");
+	x = vid.conwidth - Draw_StringLen(ver);
+
+	if (!con_loading && !(giSubState & ENG_NOLOADCONSOLE))
+		Draw_String(x, 24, ver);
+}
+
+/*
 ===============
 Draw_FillRGBA
 
@@ -945,6 +922,17 @@ void Draw_FadeScreen( void )
 	glDisable(GL_BLEND);
 }
 
+/*
+================
+Draw_Loading
+================
+*/
+void Draw_Loading( void )
+{
+	if (draw_loading)
+		Draw_CenterPic(draw_loading);
+}
+
 //====================================================================
 
 /*
@@ -996,6 +984,34 @@ void GL_DeleteTexture( gltexture_t* glt )
 
 /*
 ================
+GL_UnloadTextures
+
+Unload all loaded textures
+We do this every time we load the map
+================
+*/
+void GL_UnloadTextures( void )
+{
+	int i, count;
+	gltexture_t* glt;
+
+	GL_Bind(con_char_texture);
+
+	count = 0;
+	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
+	{
+		if (glt->servercount > 0 && glt->servercount != gHostSpawnCount)
+		{
+			GL_DeleteTexture(glt);
+			count++;
+		}
+	}
+
+	Con_DPrintf("GL_UnloadTextures: Unloaded %d textures\n", count);
+}
+
+/*
+================
 GL_UnloadTexture
 ================
 */
@@ -1042,34 +1058,6 @@ void GL_FreeTexture( int texnum )
 	}
 
 	Con_Printf("WARNING: Texture not found [%d]\n", texnum);
-}
-
-/*
-================
-GL_UnloadTextures
-
-Unload all loaded textures
-We do this every time we load the map
-================
-*/
-void GL_UnloadTextures( void )
-{
-	int i, count;
-	gltexture_t* glt;
-
-	GL_Bind(con_char_texture);
-
-	count = 0;
-	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
-	{
-		if (glt->servercount > 0 && glt->servercount != gHostSpawnCount)
-		{
-			GL_DeleteTexture(glt);
-			count++;
-		}
-	}
-
-	Con_DPrintf("GL_UnloadTextures: Unloaded %d textures\n", count);
 }
 
 /*
@@ -1184,4 +1172,18 @@ tryagain:
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
 	return glt->texnum;
+}
+
+/*
+===============
+Draw_MapCharacter
+===============
+*/
+int Draw_MapCharacter( int num )
+{
+	if (num >= 191)
+		return num - 63;
+	if (num == 161)
+		return 193;
+	return num;
 }

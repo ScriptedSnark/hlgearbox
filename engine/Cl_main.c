@@ -39,34 +39,22 @@ void ClientDLL_HudInit( int localClient );
 void SCR_EndLoadingPlaque( void );
 void TextMessageInit( void );
 
-// these two are not intended to be set directly
-cvar_t	password = { "password", "", FCVAR_USERINFO };
-cvar_t	spectator = { "spectator", "", FCVAR_USERINFO };
-
-cvar_t	team = { "team", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
-cvar_t	cl_name[MAX_LOCAL_CLIENTS] =
-{
-	{ "name_0", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT },
-	{ "name_1", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-cvar_t	cl_model[MAX_LOCAL_CLIENTS] =
-{
-	{ "model_0", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT },
-	{ "model_1", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-
-cvar_t	skin = { "skin", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
-cvar_t	topcolor = { "topcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
-cvar_t	bottomcolor = { "bottomcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
-cvar_t	rate = { "rate", "2500", FCVAR_ARCHIVE | FCVAR_USERINFO };
 cvar_t	cl_himodels = { "cl_himodels", "0", FCVAR_ARCHIVE };
+cvar_t	cl_gaitestimation = { "cl_gaitestimation", "1" };
+cvar_t	cl_nolerp = { "cl_nolerp", "0" };
 
 cvar_t	cl_spectator_password = { "cl_spectator_password", "0" };
 
-cvar_t	cl_nolerp = { "cl_nolerp", "0" };
-
 cvar_t	lookspring = { "lookspring", "0", FCVAR_CONFIG };
 cvar_t	lookstrafe = { "lookstrafe", "0", FCVAR_ARCHIVE };
+cvar_t	cl_skyname = { "cl_skyname", "desert", FCVAR_ARCHIVE };
+cvar_t	cl_skycolor_r = { "cl_skycolor_r", "0" };
+cvar_t	cl_skycolor_g = { "cl_skycolor_g", "0" };
+cvar_t	cl_skycolor_b = { "cl_skycolor_b", "0" };
+cvar_t	cl_skyvec_x = { "cl_skyvec_x", "0" };
+cvar_t	cl_skyvec_y = { "cl_skyvec_y", "0" };
+cvar_t	cl_skyvec_z = { "cl_skyvec_z", "0" };
+
 cvar_t	sensitivity[MAX_LOCAL_CLIENTS] =
 {
 	{ "sensitivity_0", "10", FCVAR_CONFIG },
@@ -93,13 +81,10 @@ cvar_t	m_side[MAX_LOCAL_CLIENTS] =
 	{ "m_side_1", "0.8", FCVAR_CONFIG | FCVAR_LOCALCLIENT | (1 << 16) }
 };
 
-cvar_t	cl_pitchup = { "cl_pitchup", "89" };
-cvar_t	cl_pitchdown = { "cl_pitchdown", "89" };
-
-cvar_t	cl_resend = { "cl_resend", "6.0" };
-
 cvar_t	rcon_address = { "rcon_address", "" };
 cvar_t	rcon_port = { "rcon_port", "0" };
+
+cvar_t	cl_resend = { "cl_resend", "6.0" };
 
 cvar_t	cl_downloadinterval = { "cl_downloadinterval", "1.0" };
 cvar_t	cl_slisttimeout = { "cl_slist", "10.0" };
@@ -108,6 +93,30 @@ cvar_t	cl_allowupload = { "cl_allowupload", "1" };
 cvar_t	cl_upload_max = { "cl_upload_max", "0" };
 cvar_t	cl_download_max = { "cl_download_max", "0" };
 cvar_t	cl_download_ingame = { "cl_download_ingame", "1" };
+
+// these two are not intended to be set directly
+cvar_t	password = { "password", "", FCVAR_USERINFO };
+cvar_t	spectator = { "spectator", "", FCVAR_USERINFO };
+
+cvar_t	rate = { "rate", "2500", FCVAR_ARCHIVE | FCVAR_USERINFO };
+cvar_t	team = { "team", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
+cvar_t	cl_name[MAX_LOCAL_CLIENTS] =
+{
+	{ "name_0", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT },
+	{ "name_1", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT | (1 << 16) }
+};
+cvar_t	cl_model[MAX_LOCAL_CLIENTS] =
+{
+	{ "model_0", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT },
+	{ "model_1", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT | (1 << 16) }
+};
+
+cvar_t	skin = { "skin", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
+cvar_t	topcolor = { "topcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
+cvar_t	bottomcolor = { "bottomcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
+
+cvar_t	cl_pitchup = { "cl_pitchup", "89" };
+cvar_t	cl_pitchdown = { "cl_pitchdown", "89" };
 
 client_static_t	cls[MAX_LOCAL_CLIENTS];
 client_state_t	cl[MAX_LOCAL_CLIENTS];

@@ -292,13 +292,13 @@ void V_DriftPitch( int localClient )
 ==============================================================================
 */
 
-cvar_t		v_texgamma = { "v_texgamma", "2.0" };		// source gamma of textures
-cvar_t		v_lambert = { "v_lambert", "1.5" };
-cvar_t		v_direct = { "v_direct", "0.9" };
-
 cvar_t		v_gamma = { "v_gamma", "3.0", FCVAR_SYSTEM };	// monitor gamma
 cvar_t		v_brightness = { "v_brightness", "1.0", FCVAR_ARCHIVE };	// low level light adjustment
 cvar_t		v_lightgamma = { "v_lightgamma", "2.5" };
+
+cvar_t		v_texgamma = { "v_texgamma", "2.0" };		// source gamma of textures
+cvar_t		v_lambert = { "v_lambert", "1.5" };
+cvar_t		v_direct = { "v_direct", "0.9" };
 
 int			lightgammatable[1024];
 

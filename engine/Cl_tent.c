@@ -761,6 +761,79 @@ void R_BreakModel( float* pos, float* size, float* dir, float random, float life
 }
 
 /*
+=================
+R_TempModel
+
+Create some simple physically simulated models
+=================
+*/
+TEMPENTITY* R_TempModel( float* pos, float* dir, float* angles, float life, int modelIndex, int soundtype, int localClient )
+{
+	TEMPENTITY* pTemp;
+	model_t* model;
+	int			frameCount;
+
+	if (!modelIndex)
+		return NULL;
+
+	model = cl[localClient].model_precache[modelIndex];
+	if (!model)
+	{
+		Con_Printf("No model %d!\n", modelIndex);
+		return NULL;
+	}
+
+	frameCount = ModelFrameCount(model);
+
+	pTemp = CL_TempEntAlloc(pos, model, localClient);
+	if (!pTemp)
+		return NULL;
+
+	VectorCopy(angles, pTemp->entity.angles);
+
+	pTemp->frameMax = frameCount;
+	pTemp->flags |= (FTENT_COLLIDEWORLD | FTENT_GRAVITY);
+
+	// keep track of shell type
+	switch (soundtype)
+	{
+	case TE_BOUNCE_NULL:
+		pTemp->hitSound = 0;
+		break;
+	case TE_BOUNCE_SHELL:
+		pTemp->hitSound = BOUNCE_SHELL;
+		ENT_BASELINE(&pTemp->entity)->angles[0] = RandomFloat(-512, 511);
+		ENT_BASELINE(&pTemp->entity)->angles[1] = RandomFloat(-256, 255);
+		ENT_BASELINE(&pTemp->entity)->angles[2] = RandomFloat(-256, 255);
+		pTemp->flags |= FTENT_ROTATE;
+		break;
+	case TE_BOUNCE_SHOTSHELL:
+		pTemp->hitSound = BOUNCE_SHOTSHELL;
+		ENT_BASELINE(&pTemp->entity)->angles[0] = RandomFloat(-512, 511);
+		ENT_BASELINE(&pTemp->entity)->angles[1] = RandomFloat(-256, 255);
+		ENT_BASELINE(&pTemp->entity)->angles[2] = RandomFloat(-256, 255);
+		pTemp->flags |= (FTENT_ROTATE | FTENT_SLOWGRAVITY);
+		break;
+	}
+
+	VectorCopy(dir, ENT_BASELINE(&pTemp->entity)->origin);
+
+	pTemp->die = cl[localClient].time + life;
+
+	// is the model a sprite?
+	if (model->type == mod_sprite)
+	{
+		pTemp->entity.frame = RandomLong(0, frameCount - 1);
+	}
+	else
+	{
+		pTemp->entity.body = RandomLong(0, frameCount - 1);
+	}
+
+	return pTemp;
+}
+
+/*
 ====================
 R_TempSprite
 
@@ -1310,114 +1383,6 @@ void R_FunnelSprite( float* org, int modelIndex, int reverse, int localClient )
 }
 
 /*
-===============
-R_ExtremeFunnelSprite
-===============
-*/
-void R_ExtremeFunnelSprite( float* org, int modelIndex, int reverse, int count, float* angles, int localClient )
-{
-	TEMPENTITY* pTemp;
-	int				i, j, k;
-	int				step, extent;
-	float			flDist, vel;
-	vec3_t			dir, dest;
-	vec3_t			forward, right, up;
-	float			scale;
-	model_t* model;
-	int				frameCount;
-
-	if (!modelIndex)
-	{
-		Con_Printf("No modelindex for funnel!!\n");
-		return;
-	}
-
-	model = cl[localClient].model_precache[modelIndex];
-	if (!model)
-	{
-		Con_Printf("No model %d!\n", modelIndex);
-		return;
-	}
-
-	frameCount = ModelFrameCount(model);
-
-	AngleVectors(angles, forward, right, up);
-
-	if (count == 255)
-		step = 127;
-	else if (count <= 0)
-		step = 1;
-	else
-		step = count * 4;
-
-	extent = count * 2;
-	if (count == 1)
-		step = extent * 10;
-
-	for (i = -extent; i <= extent; i += step)
-	{
-		for (j = -extent; j <= extent; j += step)
-		{
-			pTemp = CL_TempEntAlloc(org, model, localClient);
-			if (!pTemp)
-				return;
-
-			if (reverse)
-			{
-				VectorCopy(org, pTemp->entity.origin);
-
-				for (k = 0; k < 3; k++)
-					dest[k] = org[k] + RandomFloat(-60, 60);
-
-				VectorMA(dest, RandomFloat(0, 500), forward, dest);
-				scale = RandomFloat(-500, 500);
-				VectorMA(dest, scale, right, dest);
-				scale = RandomFloat(-500, 500);
-				VectorMA(dest, scale, up, dest);
-
-				// send particle heading to dest at a random speed
-				VectorSubtract(dest, pTemp->entity.origin, dir);
-
-				vel = dest[2] / 8;// velocity based on how far particle has to travel away from org
-			}
-			else
-			{
-				pTemp->entity.origin[0] = org[0] + i;
-				pTemp->entity.origin[1] = org[1] + j;
-				pTemp->entity.origin[2] = org[2] + RandomFloat(-400, 400);
-
-				// send particle heading to org at a random speed
-				VectorSubtract(org, pTemp->entity.origin, dir);
-
-				vel = pTemp->entity.origin[2] / 8;// velocity based on how far particle starts from org
-			}
-
-			pTemp->entity.rendermode = kRenderTransAdd;
-			pTemp->entity.renderfx = kRenderFxNoDissipation;
-			pTemp->entity.renderamt = 200;
-			ENT_BASELINE(&pTemp->entity)->renderamt = 200;
-
-			pTemp->frameMax = frameCount;
-			pTemp->entity.framerate = RandomFloat(0.1f, 0.4f);
-			pTemp->flags = FTENT_ROTATE | FTENT_FADEOUT;
-
-			flDist = VectorNormalize(dir);	// save the distance
-
-			if (vel < 64)
-			{
-				vel = 64;
-			}
-
-			vel += RandomFloat(64, 178);
-			VectorScale(dir, vel, ENT_BASELINE(&pTemp->entity)->origin);
-
-			pTemp->fadeSpeed = 2.0f;
-			pTemp->die = cl[localClient].time + (flDist / vel) - 0.5f;
-		}
-	}
-}
-
-/*
 =================
 R_RicochetSprite
 
@@ -1865,6 +1830,8 @@ void CL_ParseTextMessage( void )
 
 	DispatchDirectUserMsg("HudText", strlen(pNetMessage->pName), (void*)pNetMessage->pName, 0);
 }
+
+void R_ExtremeFunnelSprite( float* org, int modelIndex, int reverse, int count, float* angles, int localClient );
 
 /*
 =================
@@ -2786,79 +2753,6 @@ void CL_ParseTEnt( int localClient )
 		Sys_Error("CL_ParseTEnt: bad type");
 		break;
 	}
-}
-
-/*
-=================
-R_TempModel
-
-Create some simple physically simulated models
-=================
-*/
-TEMPENTITY* R_TempModel( float* pos, float* dir, float* angles, float life, int modelIndex, int soundtype, int localClient )
-{
-	TEMPENTITY* pTemp;
-	model_t* model;
-	int			frameCount;
-
-	if (!modelIndex)
-		return NULL;
-
-	model = cl[localClient].model_precache[modelIndex];
-	if (!model)
-	{
-		Con_Printf("No model %d!\n", modelIndex);
-		return NULL;
-	}
-
-	frameCount = ModelFrameCount(model);
-
-	pTemp = CL_TempEntAlloc(pos, model, localClient);
-	if (!pTemp)
-		return NULL;
-
-	VectorCopy(angles, pTemp->entity.angles);
-
-	pTemp->frameMax = frameCount;
-	pTemp->flags |= (FTENT_COLLIDEWORLD | FTENT_GRAVITY);
-
-	// keep track of shell type
-	switch (soundtype)
-	{
-	case TE_BOUNCE_NULL:
-		pTemp->hitSound = 0;
-		break;
-	case TE_BOUNCE_SHELL:
-		pTemp->hitSound = BOUNCE_SHELL;
-		ENT_BASELINE(&pTemp->entity)->angles[0] = RandomFloat(-512, 511);
-		ENT_BASELINE(&pTemp->entity)->angles[1] = RandomFloat(-256, 255);
-		ENT_BASELINE(&pTemp->entity)->angles[2] = RandomFloat(-256, 255);
-		pTemp->flags |= FTENT_ROTATE;
-		break;
-	case TE_BOUNCE_SHOTSHELL:
-		pTemp->hitSound = BOUNCE_SHOTSHELL;
-		ENT_BASELINE(&pTemp->entity)->angles[0] = RandomFloat(-512, 511);
-		ENT_BASELINE(&pTemp->entity)->angles[1] = RandomFloat(-256, 255);
-		ENT_BASELINE(&pTemp->entity)->angles[2] = RandomFloat(-256, 255);
-		pTemp->flags |= (FTENT_ROTATE | FTENT_SLOWGRAVITY);
-		break;
-	}
-
-	VectorCopy(dir, ENT_BASELINE(&pTemp->entity)->origin);
-
-	pTemp->die = cl[localClient].time + life;
-
-	// is the model a sprite?
-	if (model->type == mod_sprite)
-	{
-		pTemp->entity.frame = RandomLong(0, frameCount - 1);
-	}
-	else
-	{
-		pTemp->entity.body = RandomLong(0, frameCount - 1);
-	}
-
-	return pTemp;
 }
 
 /*
@@ -3817,4 +3711,112 @@ float* R_GetAttachmentPoint( int entity, int attachment, int localClient )
 		return pEntity->attachment[attachment - 1];
 
 	return pEntity->origin;
+}
+
+/*
+===============
+R_ExtremeFunnelSprite
+===============
+*/
+void R_ExtremeFunnelSprite( float* org, int modelIndex, int reverse, int count, float* angles, int localClient )
+{
+	TEMPENTITY* pTemp;
+	int				i, j, k;
+	int				step, extent;
+	float			flDist, vel;
+	vec3_t			dir, dest;
+	vec3_t			forward, right, up;
+	float			scale;
+	model_t* model;
+	int				frameCount;
+
+	if (!modelIndex)
+	{
+		Con_Printf("No modelindex for funnel!!\n");
+		return;
+	}
+
+	model = cl[localClient].model_precache[modelIndex];
+	if (!model)
+	{
+		Con_Printf("No model %d!\n", modelIndex);
+		return;
+	}
+
+	frameCount = ModelFrameCount(model);
+
+	AngleVectors(angles, forward, right, up);
+
+	if (count == 255)
+		step = 127;
+	else if (count <= 0)
+		step = 1;
+	else
+		step = count * 4;
+
+	extent = count * 2;
+	if (count == 1)
+		step = extent * 10;
+
+	for (i = -extent; i <= extent; i += step)
+	{
+		for (j = -extent; j <= extent; j += step)
+		{
+			pTemp = CL_TempEntAlloc(org, model, localClient);
+			if (!pTemp)
+				return;
+
+			if (reverse)
+			{
+				VectorCopy(org, pTemp->entity.origin);
+
+				for (k = 0; k < 3; k++)
+					dest[k] = org[k] + RandomFloat(-60, 60);
+
+				VectorMA(dest, RandomFloat(0, 500), forward, dest);
+				scale = RandomFloat(-500, 500);
+				VectorMA(dest, scale, right, dest);
+				scale = RandomFloat(-500, 500);
+				VectorMA(dest, scale, up, dest);
+
+				// send particle heading to dest at a random speed
+				VectorSubtract(dest, pTemp->entity.origin, dir);
+
+				vel = dest[2] / 8;// velocity based on how far particle has to travel away from org
+			}
+			else
+			{
+				pTemp->entity.origin[0] = org[0] + i;
+				pTemp->entity.origin[1] = org[1] + j;
+				pTemp->entity.origin[2] = org[2] + RandomFloat(-400, 400);
+
+				// send particle heading to org at a random speed
+				VectorSubtract(org, pTemp->entity.origin, dir);
+
+				vel = pTemp->entity.origin[2] / 8;// velocity based on how far particle starts from org
+			}
+
+			pTemp->entity.rendermode = kRenderTransAdd;
+			pTemp->entity.renderfx = kRenderFxNoDissipation;
+			pTemp->entity.renderamt = 200;
+			ENT_BASELINE(&pTemp->entity)->renderamt = 200;
+
+			pTemp->frameMax = frameCount;
+			pTemp->entity.framerate = RandomFloat(0.1f, 0.4f);
+			pTemp->flags = FTENT_ROTATE | FTENT_FADEOUT;
+
+			flDist = VectorNormalize(dir);	// save the distance
+
+			if (vel < 64)
+			{
+				vel = 64;
+			}
+
+			vel += RandomFloat(64, 178);
+			VectorScale(dir, vel, ENT_BASELINE(&pTemp->entity)->origin);
+
+			pTemp->fadeSpeed = 2.0f;
+			pTemp->die = cl[localClient].time + (flDist / vel) - 0.5f;
+		}
+	}
 }

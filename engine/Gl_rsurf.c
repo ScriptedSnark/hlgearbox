@@ -491,90 +491,6 @@ int R_ClipPoly( float in[][5], int numverts, float out[][5], const float* plane 
 }
 #endif
 
-/*
-================
-R_DrawPoly
-================
-*/
-void R_DrawPoly( glpoly_t* p, const float* st, float sOffset )
-{
-	int		i;
-#if HLGBX_PS2GL
-	static float	verts[2][MAX_POLYCLIP_VERTS][5];
-	int		j, k, count, clipped, current;
-	const float*	v;
-
-	clipped = 0;
-	for (i = 0; i < POLYCLIP_PLANES; i++)
-	{
-		count = 0;
-		for (j = 0, v = p->verts; j < p->numverts; j++, v += 3)
-		{
-			if (DotProduct(v, r_polyclip[i]) + r_polyclip[i][3] < 0)
-				count++;
-		}
-
-		if (count == p->numverts)
-			return;
-		if (count)
-			clipped |= 1 << i;
-	}
-
-	if (!clipped && !sOffset)
-	{
-		glEnableClientState(GL_VERTEX_ARRAY);
-		glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-		glVertexPointer(3, GL_FLOAT, 0, p->verts);
-		glTexCoordPointer(2, GL_FLOAT, 0, st);
-		glDrawArrays(GL_TRIANGLE_STRIP, 0, p->numverts);
-		glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-		glDisableClientState(GL_VERTEX_ARRAY);
-		return;
-	}
-
-	count = p->numverts;
-	if (count > MAX_POLYCLIP_VERTS)
-		return;
-
-	for (i = 0; i < count; i++)
-	{
-		j = GL_PolyVertex(count, i);
-		VectorCopy(p->verts + j * 3, verts[0][i]);
-		verts[0][i][3] = st[j * 2] + sOffset;
-		verts[0][i][4] = st[j * 2 + 1];
-	}
-
-	current = 0;
-	for (i = 0; i < POLYCLIP_PLANES; i++)
-	{
-		if (!(clipped & (1 << i)))
-			continue;
-
-		count = R_ClipPoly(verts[current], count, verts[current ^ 1], r_polyclip[i]);
-		if (count < 3)
-			return;
-		current ^= 1;
-	}
-
-	glBegin(GL_TRIANGLE_STRIP);
-	for (i = 0; i < count; i++)
-	{
-		k = GL_StripVertex(count, i);
-		glTexCoord2f(verts[current][k][3], verts[current][k][4]);
-		glVertex3fv(verts[current][k]);
-	}
-	glEnd();
-#else
-	glBegin(GL_POLYGON);
-	for (i = 0; i < p->numverts; i++)
-	{
-		glTexCoord2f(st[i * 2] + sOffset, st[i * 2 + 1]);
-		glVertex3fv(p->verts + i * 3);
-	}
-	glEnd();
-#endif
-}
-
 #if !HLGBX_PS2GL
 /*
 ================
@@ -659,6 +575,8 @@ void R_RenderDynamicLightmaps( msurface_t* fa, int localClient )
 	}
 }
 
+void R_DrawPoly( glpoly_t* p, const float* st, float sOffset );
+
 /*
 ================
 DrawGLPoly
@@ -735,123 +653,6 @@ typedef struct
 	float		s, t;
 	int			light;
 } vlvertex_t;
-
-/*
-================
-R_DrawVL
-================
-*/
-void R_DrawVL( msurface_t* fa )
-{
-	int			i, j, k, maps;
-	int			numverts, numstrips, count;
-	int			smax, size, scale;
-	unsigned	light[3];
-	float		color[3], alpha, colorscale;
-	float		s, t, x, y, z;
-	byte*		lightmap;
-	byte*		pSourcePalette;
-	vlvertex_t*	verts;
-	vlvertex_t*	v;
-	unsigned short* strip;
-
-	if (!r_drawvls || !fa->polys)
-		return;
-
-	switch (currententity->rendermode)
-	{
-	case kRenderTransColor:
-	case kRenderTransTexture:
-	case kRenderTransAlpha:
-		alpha = r_blend;
-		break;
-	default:
-		alpha = 1;
-		break;
-	}
-
-	colorscale = 0.75f / 1023;
-
-	smax = (fa->extents[0] >> 4) + 1;
-	size = smax * ((fa->extents[1] >> 4) + 1) * 3;
-
-	GL_Bind(R_TextureAnimation(fa)->gl_texturenum);
-	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-	glShadeModel(GL_SMOOTH);
-
-	numverts = ((int*)fa->polys)[1];
-	verts = (vlvertex_t*)((int*)fa->polys + 2);
-	numstrips = *(int*)(verts + numverts);
-	strip = (unsigned short*)((int*)(verts + numverts) + 1);
-
-	if (fa->flags & SURF_DRAWTURB)
-	{
-		pSourcePalette = fa->texture->palette;
-		if (pSourcePalette)
-			D_SetFadeColor(pSourcePalette[12], pSourcePalette[13], pSourcePalette[14], pSourcePalette[16]);
-	}
-
-	for (i = 0; i < numstrips; i++)
-	{
-		count = *strip++;
-
-		glBegin(GL_TRIANGLE_STRIP);
-		for (j = 0; j < count; j++)
-		{
-			v = &verts[*strip++];
-
-			light[0] = light[1] = light[2] = 255 * 256;
-			if (fa->samples)
-			{
-				lightmap = fa->samples + 3 * (((v->light >> 8) & 0xFF) * smax + (v->light & 0xFF));
-
-				light[0] = light[1] = light[2] = 0;
-				for (maps = 0; maps < MAXLIGHTMAPS; maps++, lightmap += size)
-				{
-					if (maps && fa->styles[maps] == 255)
-						continue;
-
-					scale = maps ? d_lightstylevalue[fa->styles[maps]] : 264;
-					for (k = 0; k < 3; k++)
-						light[k] += lightmap[k] * scale;
-				}
-			}
-
-			for (k = 0; k < 3; k++)
-			{
-				light[k] >>= 6;
-				if (light[k] > 1023)
-					light[k] = 1023;
-				color[k] = lightgammatable[light[k]] * colorscale;
-			}
-			glColor4f(color[0], color[1], color[2], alpha);
-
-			x = v->position[0];
-			y = v->position[1];
-			z = v->position[2];
-			s = v->s;
-			t = v->t;
-
-			if (fa->flags & SURF_DRAWTURB)
-			{
-				s += turbwarp[(int)(x + cl[0].time * 40.743664f) & 255];
-				t += turbwarp[(int)(y + cl[0].time * 52.998592f) & 255];
-				z += (turbsin[(int)(cl[0].time * 160.0f + x + y) & 255]
-					+ turbsin2[(int)(cl[0].time * 171.0f + x * 5.0f - y) & 255]) * currententity->scale;
-			}
-
-			glTexCoord2f(s, t);
-			glVertex3f(x, y, z);
-		}
-		glEnd();
-
-		if (!(count & 1))
-			strip++;
-	}
-
-	glShadeModel(GL_FLAT);
-	glColor4f(1, 1, 1, 1);
-}
 
 /*
 ==================
@@ -1049,6 +850,8 @@ void R_BlendLightmaps( void )
 	glDepthMask(1);		// back to normal Z buffering
 }
 
+void R_DrawVL( msurface_t* fa );
+
 /*
 ================
 R_RenderBrushPoly
@@ -1127,158 +930,6 @@ void R_RenderBrushPoly( msurface_t* fa, int localClient )
 		{
 			lightmap_modified[fa->lightmaptexturenum] = TRUE;
 			GL_CreateSurfaceLightmap(fa, localClient);
-		}
-	}
-}
-
-/*
-================
-DrawTextureChain
-================
-*/
-void DrawTextureChain( msurface_t* s, int localClient )
-{
-	msurface_t*	next;
-	msurface_t*	second;
-#if !HLGBX_PS2GL
-	texture_t*	t;
-	texture_t*	lasttexture;
-	float		lastmipadjust;
-
-	lasttexture = NULL;
-	lastmipadjust = 0;
-#endif
-
-	second = NULL;
-
-	for (; s; s = next)
-	{
-		next = SURF_TEXTURECHAIN(s);
-
-		if (s->flags & (SURF_DRAWSKY | SURF_DONTWARP))
-			continue;
-
-		if (s->flags & (SURF_VERTEXLIT | SURF_DRAWTILED))
-		{
-			SURF_TEXTURECHAIN(s) = second;
-			second = s;
-		}
-		else if (s->drawpolys)
-		{
-#if HLGBX_PS2GL
-			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
-			DrawGLPoly(s->drawpolys);
-#else
-			t = R_TextureAnimation(s);
-			if (t != lasttexture || s->mipadjust != lastmipadjust)
-			{
-				GL_FlushBatch();
-				lasttexture = t;
-				lastmipadjust = s->mipadjust;
-				GL_Bind(t->gl_texturenum);
-				GL_UploadCurrentTexture();
-			}
-
-			c_glpoly_starts++;
-			c_glpoly_verts += s->drawpolys->numverts;
-
-			gl_texturescale = s->mipadjust;
-			gl_clientarrays = 1;
-			R_SetPolyArrays(s->drawpolys, s->drawpolys->verts + GL_SurfaceVectorSize(s->drawpolys->numverts, 3));
-			GL_BatchArrays(GL_ARRAYS_PACKED);
-			gl_clientarrays = 0;
-			gl_texturescale = 0;
-#endif
-		}
-
-		if ((s->flags & SURF_VERTEXLIT) || !s->drawpolys)
-			continue;
-
-		if (GL_SurfaceHasLightmap(s))
-			R_RenderDynamicLightmaps(s, localClient);
-
-		if (s->pdecals)
-			R_AddDecalSurface(s);
-	}
-
-#if !HLGBX_PS2GL
-	GL_FlushBatch();
-#endif
-
-	for (s = second; s; s = SURF_TEXTURECHAIN(s))
-	{
-		if (s->flags & SURF_VERTEXLIT)
-		{
-			R_DrawVL(s);
-		}
-		else
-		{
-			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
-#if !HLGBX_PS2GL
-			gl_texturescale = s->mipadjust;
-#endif
-			DrawGLPolyScroll(s, currententity);
-#if !HLGBX_PS2GL
-			gl_texturescale = 0;
-#endif
-		}
-	}
-}
-
-/*
-================
-DrawTextureChains
-================
-*/
-void DrawTextureChains( int localClient )
-{
-	int		i;
-	int		count;
-	msurface_t* s;
-	texture_t* t;
-
-	currententity = (cl_entity_t*)cl_entities[localClient];
-	count = 100;
-
-	for (i = 0; i < cl[localClient].worldmodel->numtextures; i++)
-	{
-		t = &cl[localClient].worldmodel->textures[i];
-		s = t->texturechain;
-		if (!s)
-			continue;
-		if (i == skytexturenum)
-		{
-#if !HLGBX_PS2GL
-			if (r_fogging)
-			{
-				glDisable(GL_FOG);
-				GL_SetProgram(VU1_DRAWWORLD);
-			}
-#endif
-			R_DrawSkyChain(s);
-#if !HLGBX_PS2GL
-			if (r_fogging)
-			{
-				glEnable(GL_FOG);
-				GL_SetProgram(VU1_DRAWFOG);
-			}
-#endif
-		}
-		else
-		{
-			if ((s->flags & SURF_DRAWTURB) && r_wateralpha.value != 1.0f)
-				continue;	// draw translucent water later
-			DrawTextureChain(s, localClient);
-		}
-
-		t->texturechain = NULL;
-
-		// don't let sound get messed up if going slow
-		count--;
-		if (!count)
-		{
-			count = 100;
-			S_ExtraUpdate(localClient);
 		}
 	}
 }
@@ -1593,6 +1244,8 @@ void R_RecursiveWorldNode( mnode_t* node, int localClient )
 	R_RecursiveWorldNode(node->children[!side], localClient);
 }
 
+void DrawTextureChains( int localClient );
+
 /*
 =============
 R_DrawWorld
@@ -1835,20 +1488,13 @@ void BuildSurfaceDisplayList( msurface_t* fa, glpoly_t* poly )
 
 /*
 ========================
-GL_AllocSurfaceLightmap
+GL_AllocSurfaceDisplayLists
 ========================
 */
-void GL_AllocSurfaceLightmap( msurface_t* surf )
+void GL_AllocSurfaceDisplayLists( int size )
 {
-	int		smax, tmax;
-
-	if (!GL_SurfaceHasLightmap(surf))
-		return;
-
-	smax = (surf->extents[0] >> 4) + 1;
-	tmax = (surf->extents[1] >> 4) + 1;
-
-	surf->lightmaptexturenum = AllocBlock(smax, tmax, &surf->light_s, &surf->light_t);
+	r_surfacedisplaybytes = size;
+	r_surfacedisplaylist = Hunk_AllocName(size, "SurfaceDisplayList");
 }
 
 /*
@@ -1876,6 +1522,24 @@ GL_ClearLightmapBlocks
 void GL_ClearLightmapBlocks( void )
 {
 	memset(allocated, 0, sizeof(allocated));
+}
+
+/*
+========================
+GL_AllocSurfaceLightmap
+========================
+*/
+void GL_AllocSurfaceLightmap( msurface_t* surf )
+{
+	int		smax, tmax;
+
+	if (!GL_SurfaceHasLightmap(surf))
+		return;
+
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+
+	surf->lightmaptexturenum = AllocBlock(smax, tmax, &surf->light_s, &surf->light_t);
 }
 
 /*
@@ -1928,17 +1592,6 @@ void GL_AllocLightmaps( void )
 #if HLGBX_PS2GL
 	lightmap_planes = Hunk_AllocName(count * 3 * BLOCK_WIDTH * BLOCK_HEIGHT, "LightmapPlanes");
 #endif
-}
-
-/*
-========================
-GL_AllocSurfaceDisplayLists
-========================
-*/
-void GL_AllocSurfaceDisplayLists( int size )
-{
-	r_surfacedisplaybytes = size;
-	r_surfacedisplaylist = Hunk_AllocName(size, "SurfaceDisplayList");
 }
 
 /*
@@ -3184,4 +2837,359 @@ void R_DrawDecals( void )
 	glDepthMask(GL_TRUE);
 
 	gDecalSurfCount = 0;
+}
+
+void DrawTextureChain( msurface_t* s, int localClient );
+
+/*
+================
+DrawTextureChains
+================
+*/
+void DrawTextureChains( int localClient )
+{
+	int		i;
+	int		count;
+	msurface_t* s;
+	texture_t* t;
+
+	currententity = (cl_entity_t*)cl_entities[localClient];
+	count = 100;
+
+	for (i = 0; i < cl[localClient].worldmodel->numtextures; i++)
+	{
+		t = &cl[localClient].worldmodel->textures[i];
+		s = t->texturechain;
+		if (!s)
+			continue;
+		if (i == skytexturenum)
+		{
+#if !HLGBX_PS2GL
+			if (r_fogging)
+			{
+				glDisable(GL_FOG);
+				GL_SetProgram(VU1_DRAWWORLD);
+			}
+#endif
+			R_DrawSkyChain(s);
+#if !HLGBX_PS2GL
+			if (r_fogging)
+			{
+				glEnable(GL_FOG);
+				GL_SetProgram(VU1_DRAWFOG);
+			}
+#endif
+		}
+		else
+		{
+			if ((s->flags & SURF_DRAWTURB) && r_wateralpha.value != 1.0f)
+				continue;	// draw translucent water later
+			DrawTextureChain(s, localClient);
+		}
+
+		t->texturechain = NULL;
+
+		// don't let sound get messed up if going slow
+		count--;
+		if (!count)
+		{
+			count = 100;
+			S_ExtraUpdate(localClient);
+		}
+	}
+}
+
+/*
+================
+R_DrawPoly
+================
+*/
+void R_DrawPoly( glpoly_t* p, const float* st, float sOffset )
+{
+	int		i;
+#if HLGBX_PS2GL
+	static float	verts[2][MAX_POLYCLIP_VERTS][5];
+	int		j, k, count, clipped, current;
+	const float*	v;
+
+	clipped = 0;
+	for (i = 0; i < POLYCLIP_PLANES; i++)
+	{
+		count = 0;
+		for (j = 0, v = p->verts; j < p->numverts; j++, v += 3)
+		{
+			if (DotProduct(v, r_polyclip[i]) + r_polyclip[i][3] < 0)
+				count++;
+		}
+
+		if (count == p->numverts)
+			return;
+		if (count)
+			clipped |= 1 << i;
+	}
+
+	if (!clipped && !sOffset)
+	{
+		glEnableClientState(GL_VERTEX_ARRAY);
+		glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+		glVertexPointer(3, GL_FLOAT, 0, p->verts);
+		glTexCoordPointer(2, GL_FLOAT, 0, st);
+		glDrawArrays(GL_TRIANGLE_STRIP, 0, p->numverts);
+		glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+		glDisableClientState(GL_VERTEX_ARRAY);
+		return;
+	}
+
+	count = p->numverts;
+	if (count > MAX_POLYCLIP_VERTS)
+		return;
+
+	for (i = 0; i < count; i++)
+	{
+		j = GL_PolyVertex(count, i);
+		VectorCopy(p->verts + j * 3, verts[0][i]);
+		verts[0][i][3] = st[j * 2] + sOffset;
+		verts[0][i][4] = st[j * 2 + 1];
+	}
+
+	current = 0;
+	for (i = 0; i < POLYCLIP_PLANES; i++)
+	{
+		if (!(clipped & (1 << i)))
+			continue;
+
+		count = R_ClipPoly(verts[current], count, verts[current ^ 1], r_polyclip[i]);
+		if (count < 3)
+			return;
+		current ^= 1;
+	}
+
+	glBegin(GL_TRIANGLE_STRIP);
+	for (i = 0; i < count; i++)
+	{
+		k = GL_StripVertex(count, i);
+		glTexCoord2f(verts[current][k][3], verts[current][k][4]);
+		glVertex3fv(verts[current][k]);
+	}
+	glEnd();
+#else
+	glBegin(GL_POLYGON);
+	for (i = 0; i < p->numverts; i++)
+	{
+		glTexCoord2f(st[i * 2] + sOffset, st[i * 2 + 1]);
+		glVertex3fv(p->verts + i * 3);
+	}
+	glEnd();
+#endif
+}
+
+/*
+================
+DrawTextureChain
+================
+*/
+void DrawTextureChain( msurface_t* s, int localClient )
+{
+	msurface_t*	next;
+	msurface_t*	second;
+#if !HLGBX_PS2GL
+	texture_t*	t;
+	texture_t*	lasttexture;
+	float		lastmipadjust;
+
+	lasttexture = NULL;
+	lastmipadjust = 0;
+#endif
+
+	second = NULL;
+
+	for (; s; s = next)
+	{
+		next = SURF_TEXTURECHAIN(s);
+
+		if (s->flags & (SURF_DRAWSKY | SURF_DONTWARP))
+			continue;
+
+		if (s->flags & (SURF_VERTEXLIT | SURF_DRAWTILED))
+		{
+			SURF_TEXTURECHAIN(s) = second;
+			second = s;
+		}
+		else if (s->drawpolys)
+		{
+#if HLGBX_PS2GL
+			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
+			DrawGLPoly(s->drawpolys);
+#else
+			t = R_TextureAnimation(s);
+			if (t != lasttexture || s->mipadjust != lastmipadjust)
+			{
+				GL_FlushBatch();
+				lasttexture = t;
+				lastmipadjust = s->mipadjust;
+				GL_Bind(t->gl_texturenum);
+				GL_UploadCurrentTexture();
+			}
+
+			c_glpoly_starts++;
+			c_glpoly_verts += s->drawpolys->numverts;
+
+			gl_texturescale = s->mipadjust;
+			gl_clientarrays = 1;
+			R_SetPolyArrays(s->drawpolys, s->drawpolys->verts + GL_SurfaceVectorSize(s->drawpolys->numverts, 3));
+			GL_BatchArrays(GL_ARRAYS_PACKED);
+			gl_clientarrays = 0;
+			gl_texturescale = 0;
+#endif
+		}
+
+		if ((s->flags & SURF_VERTEXLIT) || !s->drawpolys)
+			continue;
+
+		if (GL_SurfaceHasLightmap(s))
+			R_RenderDynamicLightmaps(s, localClient);
+
+		if (s->pdecals)
+			R_AddDecalSurface(s);
+	}
+
+#if !HLGBX_PS2GL
+	GL_FlushBatch();
+#endif
+
+	for (s = second; s; s = SURF_TEXTURECHAIN(s))
+	{
+		if (s->flags & SURF_VERTEXLIT)
+		{
+			R_DrawVL(s);
+		}
+		else
+		{
+			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
+#if !HLGBX_PS2GL
+			gl_texturescale = s->mipadjust;
+#endif
+			DrawGLPolyScroll(s, currententity);
+#if !HLGBX_PS2GL
+			gl_texturescale = 0;
+#endif
+		}
+	}
+}
+
+/*
+================
+R_DrawVL
+================
+*/
+void R_DrawVL( msurface_t* fa )
+{
+	int			i, j, k, maps;
+	int			numverts, numstrips, count;
+	int			smax, size, scale;
+	unsigned	light[3];
+	float		color[3], alpha, colorscale;
+	float		s, t, x, y, z;
+	byte*		lightmap;
+	byte*		pSourcePalette;
+	vlvertex_t*	verts;
+	vlvertex_t*	v;
+	unsigned short* strip;
+
+	if (!r_drawvls || !fa->polys)
+		return;
+
+	switch (currententity->rendermode)
+	{
+	case kRenderTransColor:
+	case kRenderTransTexture:
+	case kRenderTransAlpha:
+		alpha = r_blend;
+		break;
+	default:
+		alpha = 1;
+		break;
+	}
+
+	colorscale = 0.75f / 1023;
+
+	smax = (fa->extents[0] >> 4) + 1;
+	size = smax * ((fa->extents[1] >> 4) + 1) * 3;
+
+	GL_Bind(R_TextureAnimation(fa)->gl_texturenum);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glShadeModel(GL_SMOOTH);
+
+	numverts = ((int*)fa->polys)[1];
+	verts = (vlvertex_t*)((int*)fa->polys + 2);
+	numstrips = *(int*)(verts + numverts);
+	strip = (unsigned short*)((int*)(verts + numverts) + 1);
+
+	if (fa->flags & SURF_DRAWTURB)
+	{
+		pSourcePalette = fa->texture->palette;
+		if (pSourcePalette)
+			D_SetFadeColor(pSourcePalette[12], pSourcePalette[13], pSourcePalette[14], pSourcePalette[16]);
+	}
+
+	for (i = 0; i < numstrips; i++)
+	{
+		count = *strip++;
+
+		glBegin(GL_TRIANGLE_STRIP);
+		for (j = 0; j < count; j++)
+		{
+			v = &verts[*strip++];
+
+			light[0] = light[1] = light[2] = 255 * 256;
+			if (fa->samples)
+			{
+				lightmap = fa->samples + 3 * (((v->light >> 8) & 0xFF) * smax + (v->light & 0xFF));
+
+				light[0] = light[1] = light[2] = 0;
+				for (maps = 0; maps < MAXLIGHTMAPS; maps++, lightmap += size)
+				{
+					if (maps && fa->styles[maps] == 255)
+						continue;
+
+					scale = maps ? d_lightstylevalue[fa->styles[maps]] : 264;
+					for (k = 0; k < 3; k++)
+						light[k] += lightmap[k] * scale;
+				}
+			}
+
+			for (k = 0; k < 3; k++)
+			{
+				light[k] >>= 6;
+				if (light[k] > 1023)
+					light[k] = 1023;
+				color[k] = lightgammatable[light[k]] * colorscale;
+			}
+			glColor4f(color[0], color[1], color[2], alpha);
+
+			x = v->position[0];
+			y = v->position[1];
+			z = v->position[2];
+			s = v->s;
+			t = v->t;
+
+			if (fa->flags & SURF_DRAWTURB)
+			{
+				s += turbwarp[(int)(x + cl[0].time * 40.743664f) & 255];
+				t += turbwarp[(int)(y + cl[0].time * 52.998592f) & 255];
+				z += (turbsin[(int)(cl[0].time * 160.0f + x + y) & 255]
+					+ turbsin2[(int)(cl[0].time * 171.0f + x * 5.0f - y) & 255]) * currententity->scale;
+			}
+
+			glTexCoord2f(s, t);
+			glVertex3f(x, y, z);
+		}
+		glEnd();
+
+		if (!(count & 1))
+			strip++;
+	}
+
+	glShadeModel(GL_FLAT);
+	glColor4f(1, 1, 1, 1);
 }

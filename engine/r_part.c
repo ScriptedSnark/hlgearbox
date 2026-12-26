@@ -928,100 +928,6 @@ void R_LargeFunnel( float* org, int reverse, int localClient )
 
 /*
 ===============
-R_ExtremeFunnel
-===============
-*/
-void R_ExtremeFunnel( float* org, int reverse, int count, float* angles, int localClient )
-{
-	int			i, j, k;
-	int			step, extent;
-	particle_t* p;
-	float		vel, scale;
-	vec3_t		dir, dest;
-	vec3_t		forward, right, up;
-	float		flDist;
-
-	AngleVectors(angles, forward, right, up);
-
-	if (count == 255)
-		step = 318;
-	else if (count <= 0)
-		step = 1;
-	else
-		step = count * 2;
-
-	if (count == 1)
-		extent = 2;
-	else
-		extent = count * 3;
-
-	for (i = -extent; i <= extent; i += step)
-	{
-		for (j = -extent; j <= extent; j += step)
-		{
-			if (!free_particles)
-				return;
-
-			p = free_particles;
-			free_particles = p->next;
-			p->next = active_particles;
-			active_particles = p;
-
-			if (reverse)
-			{
-				for (k = 0; k < 3; k++)
-					p->org[k] = org[k] + RandomFloat(-60, 60);
-
-				dest[0] = p->org[0] + i + RandomFloat(-500, 500);
-				dest[1] = p->org[1] + j + RandomFloat(-500, 500);
-				dest[2] = p->org[2] + RandomFloat(-500, 0);
-
-				scale = RandomFloat(0, 500);
-				VectorMA(p->org, scale, forward, dest);
-				scale = RandomFloat(-500, 500);
-				VectorMA(dest, scale, right, dest);
-				scale = RandomFloat(-500, 500);
-				VectorMA(dest, scale, up, dest);
-
-				// send particle heading to dest at a random speed
-				VectorSubtract(dest, p->org, dir);
-
-				vel = dest[2] / 8.0f;// velocity based on how far particle starts from org
-			}
-			else
-			{
-				p->org[0] = org[0] + i;
-				p->org[1] = org[1] + j;
-				p->org[2] = org[2] + RandomFloat(-800, 800);
-
-				// send particle heading to dest at a random speed
-				VectorSubtract(org, p->org, dir);
-
-				vel = p->org[2] / 8.0f;// velocity based on how far particle starts from org
-			}
-
-			p->type = pt_static;
-			p->color = 244;
-			p->packedColor = 0;
-
-			flDist = VectorNormalize(dir);	// save the distance
-
-			if (vel < 64)
-			{
-				vel = 64;
-			}
-
-			vel += RandomFloat(64, 178);
-			VectorScale(dir, vel, p->vel);
-
-			// die right when you get there
-			p->die = cl[localClient].time + (flDist / vel);
-		}
-	}
-}
-
-/*
-===============
 R_TeleportSplash
 
 Quake1 teleport splash
@@ -3440,4 +3346,98 @@ void R_BeamDrawList( int localClient )
 	glDepthMask(GL_TRUE);
 	tri_CullFace(TRI_FRONT);
 	tri_RenderMode(kRenderNormal);
+}
+
+/*
+===============
+R_ExtremeFunnel
+===============
+*/
+void R_ExtremeFunnel( float* org, int reverse, int count, float* angles, int localClient )
+{
+	int			i, j, k;
+	int			step, extent;
+	particle_t* p;
+	float		vel, scale;
+	vec3_t		dir, dest;
+	vec3_t		forward, right, up;
+	float		flDist;
+
+	AngleVectors(angles, forward, right, up);
+
+	if (count == 255)
+		step = 318;
+	else if (count <= 0)
+		step = 1;
+	else
+		step = count * 2;
+
+	if (count == 1)
+		extent = 2;
+	else
+		extent = count * 3;
+
+	for (i = -extent; i <= extent; i += step)
+	{
+		for (j = -extent; j <= extent; j += step)
+		{
+			if (!free_particles)
+				return;
+
+			p = free_particles;
+			free_particles = p->next;
+			p->next = active_particles;
+			active_particles = p;
+
+			if (reverse)
+			{
+				for (k = 0; k < 3; k++)
+					p->org[k] = org[k] + RandomFloat(-60, 60);
+
+				dest[0] = p->org[0] + i + RandomFloat(-500, 500);
+				dest[1] = p->org[1] + j + RandomFloat(-500, 500);
+				dest[2] = p->org[2] + RandomFloat(-500, 0);
+
+				scale = RandomFloat(0, 500);
+				VectorMA(p->org, scale, forward, dest);
+				scale = RandomFloat(-500, 500);
+				VectorMA(dest, scale, right, dest);
+				scale = RandomFloat(-500, 500);
+				VectorMA(dest, scale, up, dest);
+
+				// send particle heading to dest at a random speed
+				VectorSubtract(dest, p->org, dir);
+
+				vel = dest[2] / 8.0f;// velocity based on how far particle starts from org
+			}
+			else
+			{
+				p->org[0] = org[0] + i;
+				p->org[1] = org[1] + j;
+				p->org[2] = org[2] + RandomFloat(-800, 800);
+
+				// send particle heading to dest at a random speed
+				VectorSubtract(org, p->org, dir);
+
+				vel = p->org[2] / 8.0f;// velocity based on how far particle starts from org
+			}
+
+			p->type = pt_static;
+			p->color = 244;
+			p->packedColor = 0;
+
+			flDist = VectorNormalize(dir);	// save the distance
+
+			if (vel < 64)
+			{
+				vel = 64;
+			}
+
+			vel += RandomFloat(64, 178);
+			VectorScale(dir, vel, p->vel);
+
+			// die right when you get there
+			p->die = cl[localClient].time + (flDist / vel);
+		}
+	}
 }

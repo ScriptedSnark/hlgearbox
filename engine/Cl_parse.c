@@ -360,6 +360,20 @@ pfnUserMsgHook HookServerMsg( const char* pszName, pfnUserMsgHook pfn, int local
 	return NULL;
 }
 
+/*
+=================
+CL_UserMsgs_f
+=================
+*/
+void CL_UserMsgs_f( void )
+{
+	UserMsg* pMsg;
+	int		i;
+
+	for (i = 0, pMsg = gClientUserMsgs[0]; i < gClientUserMsgCount[0]; i++, pMsg++)
+		Con_Printf("%i:%s Sz %i\n", pMsg->iMsg, pMsg->szName, pMsg->iSize);
+}
+
 ///////////////////////////////////////////////////
 //
 // SOUND
@@ -535,6 +549,46 @@ void CL_UpdateDownloadCount( void )
 }
 
 /*
+====================
+CL_PrintResource
+====================
+*/
+void CL_PrintResource( int index, resource_t* pResource )
+{
+	static char type[16];
+	static char fatal[4];
+
+	if (pResource->ucFlags & RES_FATALIFMISSING)
+		sprintf(fatal, "Y");
+	else
+		sprintf(fatal, "N");
+
+	switch (pResource->type)
+	{
+	case t_sound:
+		sprintf(type, "sound");
+		break;
+	case t_skin:
+		sprintf(type, "skin");
+		break;
+	case t_model:
+		sprintf(type, "model");
+		break;
+	case t_decal:
+		sprintf(type, "decal");
+		break;
+	case t_generic:
+		sprintf(type, "generic");
+		break;
+	default:
+		sprintf(type, "unknown");
+		break;
+	}
+
+	Con_Printf("%3i %s:%15s %i %s\n", index, type, pResource->szFileName, pResource->nIndex, fatal);
+}
+
+/*
 ==================
 CL_RegisterResources
 
@@ -572,54 +626,6 @@ void CL_RegisterResources( int localClient )
 	// Done with all resources, issue spawn command.
 	// Include server count in case server disconnects and changes level during d/l
 	MSG_WriteString(&cls[localClient].netchan.message, va("prespawn %i 0", cl[localClient].servercount));
-}
-
-/*
-==================
-CL_PrecacheResource
-==================
-*/
-int CL_PrecacheResource( resource_t* pResource, int localClient )
-{
-	switch (pResource->type)
-	{
-	case t_sound:
-		S_BeginPrecaching();
-		cl[localClient].sound_precache[pResource->nIndex] = S_PrecacheSound(pResource->szFileName);
-		S_EndPrecaching();
-		if (!cl[localClient].sound_precache[pResource->nIndex] && (pResource->ucFlags & RES_FATALIFMISSING))
-		{
-			Con_Printf("Cannot continue without sound %s, disconnecting\n", pResource->szFileName);
-			return FALSE;
-		}
-		break;
-	case t_skin:
-	case t_generic:
-		break;
-	case t_model:
-		cl[localClient].model_precache[pResource->nIndex] = Mod_ForName(pResource->szFileName, FALSE);
-		if (!cl[localClient].model_precache[pResource->nIndex])
-		{
-			Con_Printf("Model %s not found\n", pResource->szFileName);
-			if (pResource->ucFlags & RES_FATALIFMISSING)
-			{
-				Con_Printf("Cannot continue without model %s, disconnecting\n", pResource->szFileName);
-				return FALSE;
-			}
-		}
-		break;
-	case t_decal:
-		if (!(pResource->ucFlags & RES_CUSTOM))
-		{
-			Draw_DecalSetName(pResource->nIndex, pResource->szFileName);
-		}
-		break;
-	default:
-		Con_DPrintf("Unknown resource type\n");
-		break;
-	}
-
-	return TRUE;
 }
 
 /*
@@ -750,6 +756,54 @@ void CL_StartResourceDownloading( const char* pszMessage, qboolean bCustom, int 
 
 	memset(cls[localClient].rgDownloads, 0, sizeof(cls[localClient].rgDownloads));
 	cls[localClient].downloadnumber = 0;
+}
+
+/*
+==================
+CL_PrecacheResource
+==================
+*/
+int CL_PrecacheResource( resource_t* pResource, int localClient )
+{
+	switch (pResource->type)
+	{
+	case t_sound:
+		S_BeginPrecaching();
+		cl[localClient].sound_precache[pResource->nIndex] = S_PrecacheSound(pResource->szFileName);
+		S_EndPrecaching();
+		if (!cl[localClient].sound_precache[pResource->nIndex] && (pResource->ucFlags & RES_FATALIFMISSING))
+		{
+			Con_Printf("Cannot continue without sound %s, disconnecting\n", pResource->szFileName);
+			return FALSE;
+		}
+		break;
+	case t_skin:
+	case t_generic:
+		break;
+	case t_model:
+		cl[localClient].model_precache[pResource->nIndex] = Mod_ForName(pResource->szFileName, FALSE);
+		if (!cl[localClient].model_precache[pResource->nIndex])
+		{
+			Con_Printf("Model %s not found\n", pResource->szFileName);
+			if (pResource->ucFlags & RES_FATALIFMISSING)
+			{
+				Con_Printf("Cannot continue without model %s, disconnecting\n", pResource->szFileName);
+				return FALSE;
+			}
+		}
+		break;
+	case t_decal:
+		if (!(pResource->ucFlags & RES_CUSTOM))
+		{
+			Draw_DecalSetName(pResource->nIndex, pResource->szFileName);
+		}
+		break;
+	default:
+		Con_DPrintf("Unknown resource type\n");
+		break;
+	}
+
+	return TRUE;
 }
 
 /*
@@ -1336,55 +1390,6 @@ void CL_ParseSoundFade( int localClient )
 }
 
 /*
-==================
-Host_SoundFade_f
-
-==================
-*/
-void Host_SoundFade_f( void )
-{
-	int percent;
-	int inTime, holdTime, outTime;
-
-	if (Cmd_Argc() != 3 && Cmd_Argc() != 5)
-	{
-		Con_Printf("soundfade <percent> <hold> [<out> <int>]\n");
-		return;
-	}
-
-	percent = Q_atoi(Cmd_Argv(1));
-
-	if (percent > 100)
-		percent = 100;
-	if (percent < 0)
-		percent = 0;
-
-	holdTime = Q_atoi(Cmd_Argv(2));
-
-	if (holdTime > 255)
-		holdTime = 255;
-
-	inTime = 0;
-	outTime = 0;
-	if (Cmd_Argc() == 5)
-	{
-		outTime = Q_atoi(Cmd_Argv(3));
-		if (outTime > 255)
-			outTime = 255;
-
-		inTime = Q_atoi(Cmd_Argv(4));
-		if (inTime > 255)
-			inTime = 255;
-	}
-
-	cls[0].soundfade.nStartPercent = percent;
-	cls[0].soundfade.soundFadeStartTime = realtime;
-	cls[0].soundfade.soundFadeOutTime = outTime;
-	cls[0].soundfade.soundFadeHoldTime = holdTime;
-	cls[0].soundfade.soundFadeInTime = inTime;
-}
-
-/*
 ===============
 CL_Restore
 
@@ -1408,60 +1413,6 @@ void CL_Restore( const char* fileName )
 		// JAY UNDONE:  Actually load decals that transferred through the transition!!!
 		Con_Printf("Loading decals from %s\n", mapName);
 	}
-}
-
-/*
-=================
-CL_UserMsgs_f
-=================
-*/
-void CL_UserMsgs_f( void )
-{
-	UserMsg* pMsg;
-	int		i;
-
-	for (i = 0, pMsg = gClientUserMsgs[0]; i < gClientUserMsgCount[0]; i++, pMsg++)
-		Con_Printf("%i:%s Sz %i\n", pMsg->iMsg, pMsg->szName, pMsg->iSize);
-}
-
-/*
-====================
-CL_PrintResource
-====================
-*/
-void CL_PrintResource( int index, resource_t* pResource )
-{
-	static char type[16];
-	static char fatal[4];
-
-	if (pResource->ucFlags & RES_FATALIFMISSING)
-		sprintf(fatal, "Y");
-	else
-		sprintf(fatal, "N");
-
-	switch (pResource->type)
-	{
-	case t_sound:
-		sprintf(type, "sound");
-		break;
-	case t_skin:
-		sprintf(type, "skin");
-		break;
-	case t_model:
-		sprintf(type, "model");
-		break;
-	case t_decal:
-		sprintf(type, "decal");
-		break;
-	case t_generic:
-		sprintf(type, "generic");
-		break;
-	default:
-		sprintf(type, "unknown");
-		break;
-	}
-
-	Con_Printf("%3i %s:%15s %i %s\n", index, type, pResource->szFileName, pResource->nIndex, fatal);
 }
 
 /*
@@ -1932,4 +1883,53 @@ void CL_ParseServerMessage( int localClient )
 	CL_TransferMessageData();
 
 	CL_SetSolidEntities(localClient);
+}
+
+/*
+==================
+Host_SoundFade_f
+
+==================
+*/
+void Host_SoundFade_f( void )
+{
+	int percent;
+	int inTime, holdTime, outTime;
+
+	if (Cmd_Argc() != 3 && Cmd_Argc() != 5)
+	{
+		Con_Printf("soundfade <percent> <hold> [<out> <int>]\n");
+		return;
+	}
+
+	percent = Q_atoi(Cmd_Argv(1));
+
+	if (percent > 100)
+		percent = 100;
+	if (percent < 0)
+		percent = 0;
+
+	holdTime = Q_atoi(Cmd_Argv(2));
+
+	if (holdTime > 255)
+		holdTime = 255;
+
+	inTime = 0;
+	outTime = 0;
+	if (Cmd_Argc() == 5)
+	{
+		outTime = Q_atoi(Cmd_Argv(3));
+		if (outTime > 255)
+			outTime = 255;
+
+		inTime = Q_atoi(Cmd_Argv(4));
+		if (inTime > 255)
+			inTime = 255;
+	}
+
+	cls[0].soundfade.nStartPercent = percent;
+	cls[0].soundfade.soundFadeStartTime = realtime;
+	cls[0].soundfade.soundFadeOutTime = outTime;
+	cls[0].soundfade.soundFadeHoldTime = holdTime;
+	cls[0].soundfade.soundFadeInTime = inTime;
 }

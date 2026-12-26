@@ -68,6 +68,51 @@ cvar_t	sv_lan = { "sv_lan", "0" };
 
 /*
 ===============
+Netchan_UpdateFlow
+================
+*/
+void Netchan_UpdateFlow( netchan_t* chan )
+{
+	int			i, j, last;
+	int			bytes;
+	float		seconds;
+	flow_t* flow;
+	flowstats_t* stat, * prev;
+
+	bytes = 0;
+	seconds = 0.0f;
+
+	for (i = 0; i < 2; i++)
+	{
+		flow = &chan->flow[i];
+
+		if (realtime - flow->nextcompute < 0.1f)
+			continue;
+
+		flow->nextcompute = realtime + 0.1f;
+
+		last = flow->current - 1;
+		stat = &flow->stats[last & (MAX_LATENT - 1)];
+
+		for (j = 1; j < MAX_LATENT; j++)
+		{
+			prev = &flow->stats[(last - j) & (MAX_LATENT - 1)];
+			seconds += stat->time - prev->time;
+			bytes += prev->size;
+			stat = prev;
+		}
+
+		if (seconds)
+			flow->kbytespersec = ((float)bytes / seconds) * (1.0f / 1024.0f);
+		else
+			flow->kbytespersec = 0.0f;
+
+		flow->avgkbytespersec = flow->avgkbytespersec * (2.0f / 3.0f) + flow->kbytespersec * (1.0f / 3.0f);
+	}
+}
+
+/*
+===============
 Net_Rate_f
 
 Calculates the amount of bytes per second max that the server can send you data
@@ -97,24 +142,6 @@ void Net_Rate_f( void )
 
 	net_rate = fNewRate;
 	cls[0].netchan.rate = fNewRate;
-}
-
-/*
-===============
-Netchan_Init
-
-===============
-*/
-void Netchan_Init( void )
-{
-	Cvar_RegisterVariable(&showpackets);
-	Cvar_RegisterVariable(&showdrop);
-	Cvar_RegisterVariable(&r_netgraph);
-	Cvar_RegisterVariable(&net_chokeloopback);
-
-	Cmd_AddCommand("uprate", Net_Rate_f);
-
-	net_rate = DEFAULT_RATE;
 }
 
 /*
@@ -191,84 +218,6 @@ void Netchan_Setup( netsrc_t socketnumber, netchan_t* chan, netadr_t adr )
 }
 
 
-/*
-===============
-Netchan_UpdateFlow
-================
-*/
-void Netchan_UpdateFlow( netchan_t* chan )
-{
-	int			i, j, last;
-	int			bytes;
-	float		seconds;
-	flow_t* flow;
-	flowstats_t* stat, * prev;
-
-	bytes = 0;
-	seconds = 0.0f;
-
-	for (i = 0; i < 2; i++)
-	{
-		flow = &chan->flow[i];
-
-		if (realtime - flow->nextcompute < 0.1f)
-			continue;
-
-		flow->nextcompute = realtime + 0.1f;
-
-		last = flow->current - 1;
-		stat = &flow->stats[last & (MAX_LATENT - 1)];
-
-		for (j = 1; j < MAX_LATENT; j++)
-		{
-			prev = &flow->stats[(last - j) & (MAX_LATENT - 1)];
-			seconds += stat->time - prev->time;
-			bytes += prev->size;
-			stat = prev;
-		}
-
-		if (seconds)
-			flow->kbytespersec = ((float)bytes / seconds) * (1.0f / 1024.0f);
-		else
-			flow->kbytespersec = 0.0f;
-
-		flow->avgkbytespersec = flow->avgkbytespersec * (2.0f / 3.0f) + flow->kbytespersec * (1.0f / 3.0f);
-	}
-}
-
-
-/*
-===============
-Netchan_UpdateLatency
-================
-*/
-void Netchan_UpdateLatency( netchan_t* chan, int latency, float frame_rate )
-{
-	int			i;
-	float		totallatency, totalrate;
-
-	i = chan->good_count & (MAX_RATE_HISTORY - 1);
-	chan->history[i].latency = latency;
-	chan->history[i].frame_rate = frame_rate;
-
-	chan->frame_latency = 0.0f;
-	chan->frame_rate = 0.0f;
-
-	if (chan->good_count < MAX_RATE_HISTORY)
-		return;
-
-	totallatency = 0.0f;
-	totalrate = 0.0f;
-
-	for (i = 0; i < MAX_RATE_HISTORY; i++)
-	{
-		totallatency += chan->history[i].latency;
-		totalrate += chan->history[i].frame_rate;
-	}
-
-	chan->frame_latency = totallatency * (1.0f / MAX_RATE_HISTORY);
-	chan->frame_rate = totalrate * (1.0f / MAX_RATE_HISTORY);
-}
 
 /*
 ===============
@@ -394,6 +343,39 @@ void Netchan_Transmit( netchan_t* chan, int length, byte* data, int dest )
 }
 
 /*
+===============
+Netchan_UpdateLatency
+================
+*/
+void Netchan_UpdateLatency( netchan_t* chan, int latency, float frame_rate )
+{
+	int			i;
+	float		totallatency, totalrate;
+
+	i = chan->good_count & (MAX_RATE_HISTORY - 1);
+	chan->history[i].latency = latency;
+	chan->history[i].frame_rate = frame_rate;
+
+	chan->frame_latency = 0.0f;
+	chan->frame_rate = 0.0f;
+
+	if (chan->good_count < MAX_RATE_HISTORY)
+		return;
+
+	totallatency = 0.0f;
+	totalrate = 0.0f;
+
+	for (i = 0; i < MAX_RATE_HISTORY; i++)
+	{
+		totallatency += chan->history[i].latency;
+		totalrate += chan->history[i].frame_rate;
+	}
+
+	chan->frame_latency = totallatency * (1.0f / MAX_RATE_HISTORY);
+	chan->frame_rate = totalrate * (1.0f / MAX_RATE_HISTORY);
+}
+
+/*
 =================
 Netchan_Process
 
@@ -508,4 +490,22 @@ int Netchan_Process( netchan_t* chan )
 	Netchan_UpdateFlow(chan);
 
 	return TRUE;
+}
+
+/*
+===============
+Netchan_Init
+
+===============
+*/
+void Netchan_Init( void )
+{
+	Cvar_RegisterVariable(&showpackets);
+	Cvar_RegisterVariable(&showdrop);
+	Cvar_RegisterVariable(&r_netgraph);
+	Cvar_RegisterVariable(&net_chokeloopback);
+
+	Cmd_AddCommand("uprate", Net_Rate_f);
+
+	net_rate = DEFAULT_RATE;
 }

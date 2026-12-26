@@ -689,17 +689,6 @@ void Host_ClearMemory( int bQuiet )
 	SV_ClearClientStates();
 }
 
-/*
-================
-Host_SetHunkLevel
-================
-*/
-void Host_SetHunkLevel( void )
-{
-	Hunk_AllocName(0, "-HOST_HUNKLEVEL-");
-	host_hunklevel = Hunk_LowMark();
-}
-
 //============================================================================
 
 /*
@@ -869,6 +858,48 @@ void Master_Heartbeat( void )
 
 /*
 ==================
+Master_Shutdown
+
+Server is shutting down, unload master servers list, tell masters that we are closing the server
+==================
+*/
+void Master_Shutdown( qboolean bUnload )
+{
+	char		string[2048];
+	master_t*	p;
+	master_t*	next;
+
+	if (gfNoMasterServer ||      // We are ignoring heartbeats
+		noip ||
+		sv_lan.value ||
+		(svs.maxclients <= 1))   // not a multiplayer server.
+		return;
+
+	Master_Init();
+
+	sprintf(string, "%c\n", S2M_SHUTDOWN);
+
+	for (p = gMasterList; p; p = p->next)
+	{
+		if (bUnload)
+			Con_DPrintf("Sending shutdown to %s\n", NET_AdrToString(p->adr));
+
+		NET_SendPacket(NS_SERVER, strlen(string), string, p->adr, NS_CLIENT);
+	}
+
+	if (!bUnload)
+		return;
+
+	for (p = gMasterList; p; p = next)
+	{
+		next = p->next;
+		free(p);
+	}
+	gMasterList = NULL;
+}
+
+/*
+==================
 Master_AddServer
 ==================
 */
@@ -913,48 +944,6 @@ void Master_UseDefault( void )
 
 	if (NET_StringToAdr(szAdr, &adr))
 		Master_AddServer(&adr);
-}
-
-/*
-==================
-Master_Shutdown
-
-Server is shutting down, unload master servers list, tell masters that we are closing the server
-==================
-*/
-void Master_Shutdown( qboolean bUnload )
-{
-	char		string[2048];
-	master_t*	p;
-	master_t*	next;
-
-	if (gfNoMasterServer ||      // We are ignoring heartbeats
-		noip ||
-		sv_lan.value ||
-		(svs.maxclients <= 1))   // not a multiplayer server.
-		return;
-
-	Master_Init();
-
-	sprintf(string, "%c\n", S2M_SHUTDOWN);
-
-	for (p = gMasterList; p; p = p->next)
-	{
-		if (bUnload)
-			Con_DPrintf("Sending shutdown to %s\n", NET_AdrToString(p->adr));
-
-		NET_SendPacket(NS_SERVER, strlen(string), string, p->adr, NS_CLIENT);
-	}
-
-	if (!bUnload)
-		return;
-
-	for (p = gMasterList; p; p = next)
-	{
-		next = p->next;
-		free(p);
-	}
-	gMasterList = NULL;
 }
 
 /*
@@ -1521,6 +1510,17 @@ int Host_Init( quakeparms_t* parms )
 	host_initialized = TRUE;
 
 	return 1;
+}
+
+/*
+================
+Host_SetHunkLevel
+================
+*/
+void Host_SetHunkLevel( void )
+{
+	Hunk_AllocName(0, "-HOST_HUNKLEVEL-");
+	host_hunklevel = Hunk_LowMark();
 }
 
 /*

@@ -270,65 +270,6 @@ int SNDDMA_InitRing( void )
 
 /*
 ==================
-SNDDMA_InitWav
-==================
-*/
-qboolean SNDDMA_InitWav( void )
-{
-	int				i;
-
-	snd_sent = 0;
-	snd_completed = 0;
-
-	/*
-	*	Allocate and lock memory for the waveform data. The memory
-	*	for waveform data must be globally allocated with
-	*	GMEM_MOVEABLE and GMEM_SHARE flags.
-	*/
-	gSndBufSize = WAV_BUFFERS * WAV_BUFFER_SIZE;
-	lpData = (unsigned char*)memalign(64, gSndBufSize);
-	lpWaveHdr = (soundblock_t*)malloc(sizeof(soundblock_t) * WAV_BUFFERS);
-
-	if (!lpData || !lpWaveHdr || !SNDDMA_InitRing())
-	{
-		free(lpData);
-		free(lpWaveHdr);
-		lpData = NULL;
-		lpWaveHdr = NULL;
-		return FALSE;
-	}
-
-	memset(lpData, 0, gSndBufSize);
-
-	/* After allocation, set up and prepare headers. */
-	for (i = 0; i < WAV_BUFFERS; i++)
-	{
-		lpWaveHdr[i].data = lpData + i * WAV_BUFFER_SIZE;
-		lpWaveHdr[i].flags = 0;
-	}
-
-	shm = &sn;
-
-	shm->channels = 2;
-	shm->samplebits = 16;
-	shm->speed = 11025;
-	shm->dmaspeed = SOUND_DMA_SPEED;
-
-	shm->soundalive = TRUE;
-	shm->splitbuffer = FALSE;
-	shm->samples = gSndBufSize / (shm->samplebits / 8);
-	shm->samplepos = 0;
-	shm->submission_chunk = 1;
-	shm->buffer = lpData;
-	sample16 = (shm->samplebits / 8) - 1;
-
-	wav_init = TRUE;
-
-	return TRUE;
-}
-
-/*
-==================
 SNDDMA_Init
 
 Try to find a sound device to mix for.
@@ -709,6 +650,65 @@ void SNDDMA_Submit( void )
 		if (FrontendSound_SetInputVolume(DMA_MAX_VOLUME))
 			dma_input_started = FrontendSound_StartInput(dma_iop_data, DMA_IOP_BLOCKS * CD_SECTOR_SIZE);
 	}
+}
+
+/*
+==================
+SNDDMA_InitWav
+==================
+*/
+qboolean SNDDMA_InitWav( void )
+{
+	int				i;
+
+	snd_sent = 0;
+	snd_completed = 0;
+
+	/*
+	*	Allocate and lock memory for the waveform data. The memory
+	*	for waveform data must be globally allocated with
+	*	GMEM_MOVEABLE and GMEM_SHARE flags.
+	*/
+	gSndBufSize = WAV_BUFFERS * WAV_BUFFER_SIZE;
+	lpData = (unsigned char*)memalign(64, gSndBufSize);
+	lpWaveHdr = (soundblock_t*)malloc(sizeof(soundblock_t) * WAV_BUFFERS);
+
+	if (!lpData || !lpWaveHdr || !SNDDMA_InitRing())
+	{
+		free(lpData);
+		free(lpWaveHdr);
+		lpData = NULL;
+		lpWaveHdr = NULL;
+		return FALSE;
+	}
+
+	memset(lpData, 0, gSndBufSize);
+
+	/* After allocation, set up and prepare headers. */
+	for (i = 0; i < WAV_BUFFERS; i++)
+	{
+		lpWaveHdr[i].data = lpData + i * WAV_BUFFER_SIZE;
+		lpWaveHdr[i].flags = 0;
+	}
+
+	shm = &sn;
+
+	shm->channels = 2;
+	shm->samplebits = 16;
+	shm->speed = 11025;
+	shm->dmaspeed = SOUND_DMA_SPEED;
+
+	shm->soundalive = TRUE;
+	shm->splitbuffer = FALSE;
+	shm->samples = gSndBufSize / (shm->samplebits / 8);
+	shm->samplepos = 0;
+	shm->submission_chunk = 1;
+	shm->buffer = lpData;
+	sample16 = (shm->samplebits / 8) - 1;
+
+	wav_init = TRUE;
+
+	return TRUE;
 }
 
 /*

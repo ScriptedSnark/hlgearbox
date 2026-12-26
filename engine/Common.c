@@ -872,106 +872,6 @@ void MSG_WriteDeltaUsercmd( sizebuf_t* buf, const usercmd_t* cmd, const usercmd_
 	MSG_WriteByte(buf, cmd->msec);
 }
 
-//
-// writing functions
-//
-sizebuf_t* msg_bitwritebuf;
-byte* msg_bitwritebyte;
-int		msg_bitwritecount;
-
-/*
-===================
-MSG_StartBitWriting
-===================
-*/
-void MSG_StartBitWriting( sizebuf_t* buf )
-{
-	msg_bitwritebuf = buf;
-	msg_bitwritebyte = NULL;
-	msg_bitwritecount = 0;
-}
-
-/*
-============
-MSG_WriteBit
-============
-*/
-void MSG_WriteBit( int value )
-{
-	if (msg_bitwritebuf->overflowed)
-		return;
-
-	if (!msg_bitwritebyte || msg_bitwritecount == 8)
-	{
-		msg_bitwritebyte = SZ_GetSpace(msg_bitwritebuf, 1);
-		msg_bitwritecount = 0;
-		if (!msg_bitwritebyte || msg_bitwritebuf->overflowed)
-			return;
-		*msg_bitwritebyte = 0;
-	}
-
-	if (value)
-		*msg_bitwritebyte |= 1U << (7 - msg_bitwritecount);
-	msg_bitwritecount++;
-}
-
-/*
-=================
-MSG_EndBitWriting
-=================
-*/
-void MSG_EndBitWriting( sizebuf_t* buf )
-{
-	if (!msg_bitwritebyte && !buf->overflowed)
-		MSG_WriteByte(buf, 0);
-
-	msg_bitwritebuf = NULL;
-	msg_bitwritebyte = NULL;
-	msg_bitwritecount = 0;
-}
-
-/*
-=============
-MSG_WriteBits
-=============
-*/
-void MSG_WriteBits( unsigned int data, int numbits )
-{
-	while (numbits > 0)
-		MSG_WriteBit(data & (1U << --numbits));
-}
-
-/*
-===================
-MSG_WriteSignedBits
-===================
-*/
-void MSG_WriteSignedBits( int data, int numbits )
-{
-	MSG_WriteBit(data < 0);
-	MSG_WriteBits(data < 0 ? 0U - (unsigned int)data : (unsigned int)data, numbits - 1);
-}
-
-/*
-=================
-MSG_WriteBitAngle
-=================
-*/
-void MSG_WriteBitAngle( float fAngle, int numbits )
-{
-	int		d;
-	unsigned int	mask;
-	unsigned int	shift;
-
-	shift = 1U << numbits;
-	mask = shift - 1;
-
-	d = (int)(fAngle * (float)shift) / 360;
-	d &= mask;
-
-	MSG_WriteBits(d, numbits);
-}
-
 /*
 ========================
 MSG_WriteBitDeltaUsercmd
@@ -1024,6 +924,121 @@ void MSG_WriteBitDeltaUsercmd( const usercmd_t* cmd, const usercmd_t* from )
 		MSG_WriteBits(cmd->impulse, 8);
 	MSG_WriteBits(cmd->lightlevel >> 2, 6);
 	MSG_WriteBits(cmd->msec, 8);
+}
+
+//
+// writing functions
+//
+sizebuf_t* msg_bitwritebuf;
+byte* msg_bitwritebyte;
+int		msg_bitwritecount;
+
+/*
+============
+MSG_WriteBit
+============
+*/
+void MSG_WriteBit( int value )
+{
+	if (msg_bitwritebuf->overflowed)
+		return;
+
+	if (!msg_bitwritebyte || msg_bitwritecount == 8)
+	{
+		msg_bitwritebyte = SZ_GetSpace(msg_bitwritebuf, 1);
+		msg_bitwritecount = 0;
+		if (!msg_bitwritebyte || msg_bitwritebuf->overflowed)
+			return;
+		*msg_bitwritebyte = 0;
+	}
+
+	if (value)
+		*msg_bitwritebyte |= 1U << (7 - msg_bitwritecount);
+	msg_bitwritecount++;
+}
+
+/*
+===================
+MSG_StartBitWriting
+===================
+*/
+void MSG_StartBitWriting( sizebuf_t* buf )
+{
+	msg_bitwritebuf = buf;
+	msg_bitwritebyte = NULL;
+	msg_bitwritecount = 0;
+}
+
+/*
+=================
+MSG_EndBitWriting
+=================
+*/
+void MSG_EndBitWriting( sizebuf_t* buf )
+{
+	if (!msg_bitwritebyte && !buf->overflowed)
+		MSG_WriteByte(buf, 0);
+
+	msg_bitwritebuf = NULL;
+	msg_bitwritebyte = NULL;
+	msg_bitwritecount = 0;
+}
+
+/*
+==================
+MSG_ReadSignedBits
+==================
+*/
+int MSG_ReadSignedBits( int numbits )
+{
+	int		negative, value;
+
+	negative = MSG_ReadBit();
+	value = MSG_ReadBits(numbits - 1);
+
+	return negative ? -value : value;
+}
+
+/*
+=============
+MSG_WriteBits
+=============
+*/
+void MSG_WriteBits( unsigned int data, int numbits )
+{
+	while (numbits > 0)
+		MSG_WriteBit(data & (1U << --numbits));
+}
+
+/*
+===================
+MSG_WriteSignedBits
+===================
+*/
+void MSG_WriteSignedBits( int data, int numbits )
+{
+	MSG_WriteBit(data < 0);
+	MSG_WriteBits(data < 0 ? 0U - (unsigned int)data : (unsigned int)data, numbits - 1);
+}
+
+/*
+=================
+MSG_WriteBitAngle
+=================
+*/
+void MSG_WriteBitAngle( float fAngle, int numbits )
+{
+	int		d;
+	unsigned int	mask;
+	unsigned int	shift;
+
+	shift = 1U << numbits;
+	mask = shift - 1;
+
+	d = (int)(fAngle * (float)shift) / 360;
+	d &= mask;
+
+	MSG_WriteBits(d, numbits);
 }
 
 //
@@ -1426,21 +1441,6 @@ unsigned int MSG_PeekBits( int numbits )
 	msg_readcount = readcount;
 
 	return result;
-}
-
-/*
-==================
-MSG_ReadSignedBits
-==================
-*/
-int MSG_ReadSignedBits( int numbits )
-{
-	int		negative, value;
-
-	negative = MSG_ReadBit();
-	value = MSG_ReadBits(numbits - 1);
-
-	return negative ? -value : value;
 }
 
 /*

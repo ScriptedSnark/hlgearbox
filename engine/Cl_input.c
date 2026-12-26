@@ -78,6 +78,587 @@ cvar_t	sv_crouch_toggle[MAX_LOCAL_CLIENTS] =
 	{ "sv_crouch_toggle_2", "0", FCVAR_SYSTEM }
 };
 
+#define CAM_DIST_DELTA 1.0f
+#define CAM_ANGLE_DELTA 2.5f
+#define CAM_ANGLE_SPEED 2.5f
+#define CAM_MIN_DIST 30.0f
+#define CAM_ANGLE_MOVE 0.5f
+#define MAX_ANGLE_DIFF 10.0f
+#define PITCH_MAX 90.0f
+#define PITCH_MIN 0
+#define YAW_MAX  135.0f
+#define YAW_MIN	 -135.0f
+
+enum ECAM_Command
+{
+	CAM_COMMAND_NONE = 0,
+	CAM_COMMAND_TOTHIRDPERSON = 1,
+	CAM_COMMAND_TOFIRSTPERSON = 2
+};
+
+cvar_t	cam_command = { "cam_command", "0" };	 // tells camera to go to thirdperson
+cvar_t	cam_snapto = { "cam_snapto", "0" };	 // snap to thirdperson view
+cvar_t	cam_idealyaw = { "cam_idealyaw", "90" };	 // thirdperson yaw
+cvar_t	cam_idealpitch = { "cam_idealpitch", "0" };	 // thirperson pitch
+cvar_t	cam_idealdist = { "cam_idealdist", "64" };	 // thirdperson distance
+cvar_t	cam_contain = { "cam_contain", "0" };	// contain camera to world
+
+cvar_t	c_maxpitch = { "c_maxpitch", "90.0" };
+cvar_t	c_minpitch = { "c_minpitch", "0.0" };
+cvar_t	c_maxyaw = { "c_maxyaw", "135.0" };
+cvar_t	c_minyaw = { "c_minyaw", "-135.0" };
+cvar_t	c_maxdistance = { "c_maxdistance", "200.0" };
+cvar_t	c_mindistance = { "c_mindistance", "30.0" };
+
+// pitch, yaw, dist
+vec3_t cam_ofs;
+
+
+// In third person
+int cam_thirdperson;
+int cam_mousemove; //true if we are moving the cam with the mouse, False if not
+int cam_distancemove;
+int window_center_x, window_center_y;
+int cam_old_mouse_x, cam_old_mouse_y; //holds the last ticks mouse movement
+struct
+{
+	int x, y;
+} cam_mouse;
+
+kbutton_t cam_pitchup, cam_pitchdown, cam_yawleft, cam_yawright;
+kbutton_t cam_in, cam_out, cam_move;
+
+void CAM_ToThirdPerson( void );
+void CAM_ToFirstPerson( void );
+void CAM_StartDistance( void );
+void CAM_EndDistance( void );
+
+/*
+============
+MoveToward
+============
+*/
+float MoveToward( float cur, float goal, float maxspeed )
+{
+	if (cur != goal)
+	{
+		if (abs((int)(cur - goal)) > 180)
+		{
+			if (cur < goal)
+				cur += 360.0f;
+			else
+				cur -= 360.0f;
+		}
+
+		if (cur < goal)
+		{
+			if (cur < goal - 1.0f)
+				cur += (goal - cur) / 4.0f;
+			else
+				cur = goal;
+		}
+		else
+		{
+			if (cur > goal + 1.0f)
+				cur -= (cur - goal) / 4.0f;
+			else
+				cur = goal;
+		}
+	}
+
+
+	// bring cur back into range
+	if (cur < 0)
+		cur += 360.0f;
+	else if (cur >= 360)
+		cur -= 360;
+
+	return cur;
+}
+
+typedef struct
+{
+	vec3_t		boxmins, boxmaxs;// enclose the test object along entire move
+	float* mins, * maxs;	// size of the moving object
+	vec3_t		mins2, maxs2;	// size when clipping against mosnters
+	float* start, * end;
+	trace_t		trace;
+	int			type;
+	edict_t* passedict;
+	qboolean	monsterclip;
+} moveclip_t;
+
+/*
+============
+CAM_Think
+============
+*/
+void CAM_Think( void )
+{
+	vec3_t ext, pnt, camForward, camRight, camUp;
+	moveclip_t	clip;
+	float dist;
+	vec3_t camAngles;
+	int i;
+	cl_entity_t* ent = NULL;
+
+	switch ((int)cam_command.value)
+	{
+		case CAM_COMMAND_TOTHIRDPERSON:
+			CAM_ToThirdPerson();
+			break;
+
+		case CAM_COMMAND_TOFIRSTPERSON:
+			CAM_ToFirstPerson();
+			break;
+
+		case CAM_COMMAND_NONE:
+		default:
+			break;
+	}
+
+	if (!cam_thirdperson)
+		return;
+
+	if (cam_contain.value)
+	{
+		if (!sv.active || !cl_entities[0])
+			return;
+
+		ext[0] = ext[1] = ext[2] = 0.0f;
+		ent = &((cl_entity_t*)cl_entities[0])[cl[0].viewentity];
+	}
+
+	camAngles[PITCH] = cam_idealpitch.value;
+	camAngles[YAW] = cam_idealyaw.value;
+	dist = cam_idealdist.value;
+	//
+	//movement of the camera with the mouse
+	//
+	if (cam_mousemove)
+	{
+		//check for X delta values and adjust accordingly
+		//eventually adjust YAW based on amount of movement
+	  //don't do any movement of the cam using YAW/PITCH if we are zooming in/out the camera
+		if (!cam_distancemove)
+		{
+
+			//keep the camera within certain limits around the player (ie avoid certain bad viewing angles)
+			if (cam_mouse.x > window_center_x)
+			{
+				//if ((camAngles[YAW] >= 225.0) || (camAngles[YAW] < 135.0))
+				if (camAngles[YAW] < c_maxyaw.value)
+				{
+					camAngles[YAW] += (CAM_ANGLE_MOVE) * ((cam_mouse.x - window_center_x) / 2);
+				}
+				if (camAngles[YAW] > c_maxyaw.value)
+				{
+
+					camAngles[YAW] = c_maxyaw.value;
+				}
+			}
+			else if (cam_mouse.x < window_center_x)
+			{
+				//if ((camAngles[YAW] <= 135.0) || (camAngles[YAW] > 225.0))
+				if (camAngles[YAW] > c_minyaw.value)
+				{
+					camAngles[YAW] += (CAM_ANGLE_MOVE) * ((cam_mouse.x - window_center_x) / 2);
+
+				}
+				if (camAngles[YAW] < c_minyaw.value)
+				{
+					camAngles[YAW] = c_minyaw.value;
+
+				}
+			}
+
+			//check for y delta values and adjust accordingly
+			//eventually adjust PITCH based on amount of movement
+			//also make sure camera is within bounds
+			if (cam_mouse.y > window_center_y)
+			{
+				if (camAngles[PITCH] < c_maxpitch.value)
+				{
+					camAngles[PITCH] += (CAM_ANGLE_MOVE) * ((cam_mouse.y - window_center_y) / 2);
+				}
+				if (camAngles[PITCH] > c_maxpitch.value)
+				{
+					camAngles[PITCH] = c_maxpitch.value;
+				}
+			}
+			else if (cam_mouse.y < window_center_y)
+			{
+				if (camAngles[PITCH] > c_minpitch.value)
+				{
+					camAngles[PITCH] += (CAM_ANGLE_MOVE) * ((cam_mouse.y - window_center_y) / 2);
+				}
+				if (camAngles[PITCH] < c_minpitch.value)
+				{
+					camAngles[PITCH] = c_minpitch.value;
+				}
+			}
+
+			//set old mouse coordinates to current mouse coordinates
+			//since we are done with the mouse
+
+			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
+			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
+		}
+	}
+
+	//Nathan code here
+	if (CL_KeyState(&cam_pitchup))
+		camAngles[PITCH] += CAM_ANGLE_DELTA;
+	else if (CL_KeyState(&cam_pitchdown))
+		camAngles[PITCH] -= CAM_ANGLE_DELTA;
+
+	if (CL_KeyState(&cam_yawleft))
+		camAngles[YAW] -= CAM_ANGLE_DELTA;
+	else if (CL_KeyState(&cam_yawright))
+		camAngles[YAW] += CAM_ANGLE_DELTA;
+
+	if (CL_KeyState(&cam_in))
+	{
+		dist -= CAM_DIST_DELTA;
+		if (dist < CAM_MIN_DIST)
+		{
+			// If we go back into first person, reset the angle
+			camAngles[PITCH] = 0;
+			camAngles[YAW] = 0;
+			dist = CAM_MIN_DIST;
+		}
+
+	}
+	else if (CL_KeyState(&cam_out))
+		dist += CAM_DIST_DELTA;
+
+	if (cam_distancemove)
+	{
+		if (cam_mouse.y > window_center_y)
+		{
+			if (dist < c_maxdistance.value)
+			{
+				dist += CAM_DIST_DELTA * ((cam_mouse.y - window_center_y) / 2);
+			}
+			if (dist > c_maxdistance.value)
+			{
+				dist = c_maxdistance.value;
+			}
+		}
+		else if (cam_mouse.y < window_center_y)
+		{
+			if (dist > c_mindistance.value)
+			{
+				dist += (CAM_DIST_DELTA) * ((cam_mouse.y - window_center_y) / 2);
+			}
+			if (dist < c_mindistance.value)
+			{
+				dist = c_mindistance.value;
+			}
+		}
+		//set old mouse coordinates to current mouse coordinates
+		//since we are done with the mouse
+		cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
+		cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
+	}
+	if (cam_contain.value)
+	{
+		// check new ideal
+		VectorCopy(ent->origin, pnt);
+		AngleVectors(camAngles, camForward, camRight, camUp);
+		for (i = 0; i < 3; i++)
+			pnt[i] += -dist * camForward[i];
+
+		// check line from r_refdef.vieworg to pnt
+		memset(&clip, 0, sizeof(moveclip_t));
+		clip.trace = SV_ClipMoveToEntity(sv.edicts, r_refdef.vieworg, ext, ext, pnt);
+		if (clip.trace.fraction == 1.0f)
+		{
+			// update ideal
+			cam_idealpitch.value = camAngles[PITCH];
+			cam_idealyaw.value = camAngles[YAW];
+			cam_idealdist.value = dist;
+		}
+	}
+	else
+	{
+		// update ideal
+		cam_idealpitch.value = camAngles[PITCH];
+		cam_idealyaw.value = camAngles[YAW];
+		cam_idealdist.value = dist;
+	}
+
+	// Move towards ideal
+	VectorCopy(cam_ofs, camAngles);
+
+	if (cam_snapto.value)
+	{
+		camAngles[YAW] = cam_idealyaw.value + cl[0].viewangles[YAW];
+		camAngles[PITCH] = cam_idealpitch.value + cl[0].viewangles[PITCH];
+		camAngles[2] = cam_idealdist.value;
+	}
+	else
+	{
+		if (camAngles[YAW] - cl[0].viewangles[YAW] != cam_idealyaw.value)
+			camAngles[YAW] = MoveToward(camAngles[YAW], cam_idealyaw.value + cl[0].viewangles[YAW], CAM_ANGLE_SPEED);
+
+		if (camAngles[PITCH] - cl[0].viewangles[PITCH] != cam_idealpitch.value)
+			camAngles[PITCH] = MoveToward(camAngles[PITCH], cam_idealpitch.value + cl[0].viewangles[PITCH], CAM_ANGLE_SPEED);
+
+		if (abs((int)(camAngles[2] - cam_idealdist.value)) < 2)
+			camAngles[2] = cam_idealdist.value;
+		else
+			camAngles[2] += (cam_idealdist.value - camAngles[2]) / 4.0f;
+	}
+	if (cam_contain.value)
+	{
+		// Test new position
+		dist = camAngles[ROLL];
+		camAngles[ROLL] = 0;
+
+		VectorCopy(ent->origin, pnt);
+		AngleVectors(camAngles, camForward, camRight, camUp);
+		for (i = 0; i < 3; i++)
+			pnt[i] += -dist * camForward[i];
+
+		// check line from r_refdef.vieworg to pnt
+		memset(&clip, 0, sizeof(clip));
+		ext[0] = ext[1] = ext[2] = 0.0f;
+		clip.trace = SV_ClipMoveToEntity(sv.edicts, r_refdef.vieworg, ext, ext, pnt);
+		if (clip.trace.fraction != 1.0f)
+			return;
+	}
+	cam_ofs[0] = camAngles[0];
+	cam_ofs[1] = camAngles[1];
+	cam_ofs[2] = dist;
+}
+
+void KeyDown( kbutton_t* b );
+void KeyUp( kbutton_t* b );
+
+void CAM_PitchUpDown( void ) { KeyDown(&cam_pitchup); }
+void CAM_PitchUpUp( void ) { KeyUp(&cam_pitchup); }
+void CAM_PitchDownDown( void ) { KeyDown(&cam_pitchdown); }
+void CAM_PitchDownUp( void ) { KeyUp(&cam_pitchdown); }
+void CAM_YawLeftDown( void ) { KeyDown(&cam_yawleft); }
+void CAM_YawLeftUp( void ) { KeyUp(&cam_yawleft); }
+void CAM_YawRightDown( void ) { KeyDown(&cam_yawright); }
+void CAM_YawRightUp( void ) { KeyUp(&cam_yawright); }
+void CAM_InDown( void ) { KeyDown(&cam_in); }
+void CAM_InUp( void ) { KeyUp(&cam_in); }
+void CAM_OutDown( void ) { KeyDown(&cam_out); }
+void CAM_OutUp( void ) { KeyUp(&cam_out); }
+
+/*
+=================
+CAM_ToThirdPerson
+=================
+*/
+void CAM_ToThirdPerson( void )
+{
+	if (cl[0].maxclients > 1)
+	{
+		// no thirdperson in multiplayer.
+		return;
+	}
+
+	if (!cam_thirdperson)
+	{
+		cam_thirdperson = 1;
+
+		cam_ofs[YAW] = cl[0].viewangles[YAW];
+		cam_ofs[PITCH] = cl[0].viewangles[PITCH];
+		cam_ofs[2] = CAM_MIN_DIST;
+	}
+
+	Cvar_SetValue("cam_command", 0);
+}
+
+/*
+=================
+CAM_ToFirstPerson
+=================
+*/
+void CAM_ToFirstPerson( void )
+{
+	cam_thirdperson = 0;
+
+	Cvar_SetValue("cam_command", 0);
+}
+
+/*
+================
+CAM_ToggleSnapto
+================
+*/
+void CAM_ToggleSnapto( void )
+{
+	cam_snapto.value = !cam_snapto.value;
+}
+
+/*
+============
+CAM_Init
+============
+*/
+void CAM_Init( void )
+{
+	Cmd_AddCommand("+campitchup", CAM_PitchUpDown);
+	Cmd_AddCommand("-campitchup", CAM_PitchUpUp);
+	Cmd_AddCommand("+campitchdown", CAM_PitchDownDown);
+	Cmd_AddCommand("-campitchdown", CAM_PitchDownUp);
+	Cmd_AddCommand("+camyawleft", CAM_YawLeftDown);
+	Cmd_AddCommand("-camyawleft", CAM_YawLeftUp);
+	Cmd_AddCommand("+camyawright", CAM_YawRightDown);
+	Cmd_AddCommand("-camyawright", CAM_YawRightUp);
+	Cmd_AddCommand("+camin", CAM_InDown);
+	Cmd_AddCommand("-camin", CAM_InUp);
+	Cmd_AddCommand("+camout", CAM_OutDown);
+	Cmd_AddCommand("-camout", CAM_OutUp);
+	Cmd_AddCommand("thirdperson", CAM_ToThirdPerson);
+	Cmd_AddCommand("firstperson", CAM_ToFirstPerson);
+	Cmd_AddCommand("+cammousemove", CAM_StartMouseMove);
+	Cmd_AddCommand("-cammousemove", CAM_EndMouseMove);
+	Cmd_AddCommand("+camdistance", CAM_StartDistance);
+	Cmd_AddCommand("-camdistance", CAM_EndDistance);
+	Cmd_AddCommand("snapto", CAM_ToggleSnapto);
+
+	Cvar_RegisterVariable(&cam_command);
+	Cvar_RegisterVariable(&cam_snapto);
+	Cvar_RegisterVariable(&cam_idealyaw);
+	Cvar_RegisterVariable(&cam_idealpitch);
+	Cvar_RegisterVariable(&cam_idealdist);
+	Cvar_RegisterVariable(&cam_contain);
+
+	Cvar_RegisterVariable(&c_maxpitch);
+	Cvar_RegisterVariable(&c_minpitch);
+	Cvar_RegisterVariable(&c_maxyaw);
+	Cvar_RegisterVariable(&c_minyaw);
+	Cvar_RegisterVariable(&c_maxdistance);
+	Cvar_RegisterVariable(&c_mindistance);
+}
+
+/*
+===============
+CAM_ClearStates
+===============
+*/
+void CAM_ClearStates( void )
+{
+	cam_pitchup.state = 0;
+	cam_pitchdown.state = 0;
+	cam_yawleft.state = 0;
+	cam_yawright.state = 0;
+	cam_in.state = 0;
+	cam_out.state = 0;
+
+	cam_thirdperson = 0;
+	cam_command.value = 0;
+	cam_mousemove = 0;
+
+	cam_snapto.value = 0;
+	cam_distancemove = 0;
+
+	cam_ofs[0] = 0.0f;
+	cam_ofs[1] = 0.0f;
+	cam_ofs[2] = CAM_MIN_DIST;
+
+	cam_idealpitch.value = cl[0].viewangles[PITCH];
+	cam_idealyaw.value = cl[0].viewangles[YAW];
+	cam_idealdist.value = CAM_MIN_DIST;
+}
+
+/*
+==================
+CAM_StartMouseMove
+==================
+*/
+void CAM_StartMouseMove( void )
+{
+	//only move the cam with mouse if we are in third person.
+	if (cam_thirdperson)
+	{
+		//set appropriate flags and initialize the old mouse position
+		//variables for mouse camera movement
+		if (!cam_mousemove)
+		{
+			cam_mousemove = 1;
+			iMouseInUse = 1;
+			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
+			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
+		}
+	}
+	//we are not in 3rd person view..therefore do not allow camera movement
+	else
+	{
+		cam_mousemove = 0;
+		iMouseInUse = 0;
+	}
+}
+
+/*
+================
+CAM_EndMouseMove
+
+the key has been released for camera movement
+tell the engine that mouse camera movement is off
+================
+*/
+void CAM_EndMouseMove( void )
+{
+	cam_mousemove = 0;
+	iMouseInUse = 0;
+}
+
+
+/*
+=================
+CAM_StartDistance
+
+routines to start the process of moving the cam in or out
+using the mouse
+=================
+*/
+void CAM_StartDistance( void )
+{
+	//only move the cam with mouse if we are in third person.
+	if (cam_thirdperson)
+	{
+		//set appropriate flags and initialize the old mouse position
+		//variables for mouse camera movement
+		if (!cam_distancemove)
+		{
+			cam_distancemove = 1;
+			cam_mousemove = 1;
+			iMouseInUse = 1;
+			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
+			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
+		}
+	}
+	//we are not in 3rd person view..therefore do not allow camera movement
+	else
+	{
+		cam_distancemove = 0;
+		cam_mousemove = 0;
+		iMouseInUse = 0;
+	}
+}
+
+/*
+===============
+CAM_EndDistance
+
+the key has been released for camera movement
+tell the engine that mouse camera movement is off
+===============
+*/
+void CAM_EndDistance( void )
+{
+	cam_distancemove = 0;
+	cam_mousemove = 0;
+	iMouseInUse = 0;
+}
+
 /*
 ============
 KeyDown
@@ -854,584 +1435,6 @@ void IN_Init( void )
 	memset(in_cancel, 0, sizeof(in_cancel));
 
 	CAM_Init();
-}
-
-#define CAM_DIST_DELTA 1.0f
-#define CAM_ANGLE_DELTA 2.5f
-#define CAM_ANGLE_SPEED 2.5f
-#define CAM_MIN_DIST 30.0f
-#define CAM_ANGLE_MOVE 0.5f
-#define MAX_ANGLE_DIFF 10.0f
-#define PITCH_MAX 90.0f
-#define PITCH_MIN 0
-#define YAW_MAX  135.0f
-#define YAW_MIN	 -135.0f
-
-enum ECAM_Command
-{
-	CAM_COMMAND_NONE = 0,
-	CAM_COMMAND_TOTHIRDPERSON = 1,
-	CAM_COMMAND_TOFIRSTPERSON = 2
-};
-
-cvar_t	cam_command = { "cam_command", "0" };	 // tells camera to go to thirdperson
-cvar_t	cam_snapto = { "cam_snapto", "0" };	 // snap to thirdperson view
-cvar_t	cam_idealyaw = { "cam_idealyaw", "90" };	 // thirdperson yaw
-cvar_t	cam_idealpitch = { "cam_idealpitch", "0" };	 // thirperson pitch
-cvar_t	cam_idealdist = { "cam_idealdist", "64" };	 // thirdperson distance
-cvar_t	cam_contain = { "cam_contain", "0" };	// contain camera to world
-
-cvar_t	c_maxpitch = { "c_maxpitch", "90.0" };
-cvar_t	c_minpitch = { "c_minpitch", "0.0" };
-cvar_t	c_maxyaw = { "c_maxyaw", "135.0" };
-cvar_t	c_minyaw = { "c_minyaw", "-135.0" };
-cvar_t	c_maxdistance = { "c_maxdistance", "200.0" };
-cvar_t	c_mindistance = { "c_mindistance", "30.0" };
-
-// pitch, yaw, dist
-vec3_t cam_ofs;
-
-
-// In third person
-int cam_thirdperson;
-int cam_mousemove; //true if we are moving the cam with the mouse, False if not
-int cam_distancemove;
-int window_center_x, window_center_y;
-int cam_old_mouse_x, cam_old_mouse_y; //holds the last ticks mouse movement
-struct
-{
-	int x, y;
-} cam_mouse;
-
-kbutton_t cam_pitchup, cam_pitchdown, cam_yawleft, cam_yawright;
-kbutton_t cam_in, cam_out, cam_move;
-
-void CAM_ToThirdPerson( void );
-void CAM_ToFirstPerson( void );
-void CAM_StartDistance( void );
-void CAM_EndDistance( void );
-
-/*
-============
-MoveToward
-============
-*/
-float MoveToward( float cur, float goal, float maxspeed )
-{
-	if (cur != goal)
-	{
-		if (abs((int)(cur - goal)) > 180)
-		{
-			if (cur < goal)
-				cur += 360.0f;
-			else
-				cur -= 360.0f;
-		}
-
-		if (cur < goal)
-		{
-			if (cur < goal - 1.0f)
-				cur += (goal - cur) / 4.0f;
-			else
-				cur = goal;
-		}
-		else
-		{
-			if (cur > goal + 1.0f)
-				cur -= (cur - goal) / 4.0f;
-			else
-				cur = goal;
-		}
-	}
-
-
-	// bring cur back into range
-	if (cur < 0)
-		cur += 360.0f;
-	else if (cur >= 360)
-		cur -= 360;
-
-	return cur;
-}
-
-typedef struct
-{
-	vec3_t		boxmins, boxmaxs;// enclose the test object along entire move
-	float* mins, * maxs;	// size of the moving object
-	vec3_t		mins2, maxs2;	// size when clipping against mosnters
-	float* start, * end;
-	trace_t		trace;
-	int			type;
-	edict_t* passedict;
-	qboolean	monsterclip;
-} moveclip_t;
-
-/*
-============
-CAM_Think
-============
-*/
-void CAM_Think( void )
-{
-	vec3_t ext, pnt, camForward, camRight, camUp;
-	moveclip_t	clip;
-	float dist;
-	vec3_t camAngles;
-	int i;
-	cl_entity_t* ent = NULL;
-
-	switch ((int)cam_command.value)
-	{
-		case CAM_COMMAND_TOTHIRDPERSON:
-			CAM_ToThirdPerson();
-			break;
-
-		case CAM_COMMAND_TOFIRSTPERSON:
-			CAM_ToFirstPerson();
-			break;
-
-		case CAM_COMMAND_NONE:
-		default:
-			break;
-	}
-
-	if (!cam_thirdperson)
-		return;
-
-	if (cam_contain.value)
-	{
-		if (!sv.active || !cl_entities[0])
-			return;
-
-		ext[0] = ext[1] = ext[2] = 0.0f;
-		ent = &((cl_entity_t*)cl_entities[0])[cl[0].viewentity];
-	}
-
-	camAngles[PITCH] = cam_idealpitch.value;
-	camAngles[YAW] = cam_idealyaw.value;
-	dist = cam_idealdist.value;
-	//
-	//movement of the camera with the mouse
-	//
-	if (cam_mousemove)
-	{
-		//check for X delta values and adjust accordingly
-		//eventually adjust YAW based on amount of movement
-	  //don't do any movement of the cam using YAW/PITCH if we are zooming in/out the camera
-		if (!cam_distancemove)
-		{
-
-			//keep the camera within certain limits around the player (ie avoid certain bad viewing angles)
-			if (cam_mouse.x > window_center_x)
-			{
-				//if ((camAngles[YAW] >= 225.0) || (camAngles[YAW] < 135.0))
-				if (camAngles[YAW] < c_maxyaw.value)
-				{
-					camAngles[YAW] += (CAM_ANGLE_MOVE) * ((cam_mouse.x - window_center_x) / 2);
-				}
-				if (camAngles[YAW] > c_maxyaw.value)
-				{
-
-					camAngles[YAW] = c_maxyaw.value;
-				}
-			}
-			else if (cam_mouse.x < window_center_x)
-			{
-				//if ((camAngles[YAW] <= 135.0) || (camAngles[YAW] > 225.0))
-				if (camAngles[YAW] > c_minyaw.value)
-				{
-					camAngles[YAW] += (CAM_ANGLE_MOVE) * ((cam_mouse.x - window_center_x) / 2);
-
-				}
-				if (camAngles[YAW] < c_minyaw.value)
-				{
-					camAngles[YAW] = c_minyaw.value;
-
-				}
-			}
-
-			//check for y delta values and adjust accordingly
-			//eventually adjust PITCH based on amount of movement
-			//also make sure camera is within bounds
-			if (cam_mouse.y > window_center_y)
-			{
-				if (camAngles[PITCH] < c_maxpitch.value)
-				{
-					camAngles[PITCH] += (CAM_ANGLE_MOVE) * ((cam_mouse.y - window_center_y) / 2);
-				}
-				if (camAngles[PITCH] > c_maxpitch.value)
-				{
-					camAngles[PITCH] = c_maxpitch.value;
-				}
-			}
-			else if (cam_mouse.y < window_center_y)
-			{
-				if (camAngles[PITCH] > c_minpitch.value)
-				{
-					camAngles[PITCH] += (CAM_ANGLE_MOVE) * ((cam_mouse.y - window_center_y) / 2);
-				}
-				if (camAngles[PITCH] < c_minpitch.value)
-				{
-					camAngles[PITCH] = c_minpitch.value;
-				}
-			}
-
-			//set old mouse coordinates to current mouse coordinates
-			//since we are done with the mouse
-
-			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
-			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
-		}
-	}
-
-	//Nathan code here
-	if (CL_KeyState(&cam_pitchup))
-		camAngles[PITCH] += CAM_ANGLE_DELTA;
-	else if (CL_KeyState(&cam_pitchdown))
-		camAngles[PITCH] -= CAM_ANGLE_DELTA;
-
-	if (CL_KeyState(&cam_yawleft))
-		camAngles[YAW] -= CAM_ANGLE_DELTA;
-	else if (CL_KeyState(&cam_yawright))
-		camAngles[YAW] += CAM_ANGLE_DELTA;
-
-	if (CL_KeyState(&cam_in))
-	{
-		dist -= CAM_DIST_DELTA;
-		if (dist < CAM_MIN_DIST)
-		{
-			// If we go back into first person, reset the angle
-			camAngles[PITCH] = 0;
-			camAngles[YAW] = 0;
-			dist = CAM_MIN_DIST;
-		}
-
-	}
-	else if (CL_KeyState(&cam_out))
-		dist += CAM_DIST_DELTA;
-
-	if (cam_distancemove)
-	{
-		if (cam_mouse.y > window_center_y)
-		{
-			if (dist < c_maxdistance.value)
-			{
-				dist += CAM_DIST_DELTA * ((cam_mouse.y - window_center_y) / 2);
-			}
-			if (dist > c_maxdistance.value)
-			{
-				dist = c_maxdistance.value;
-			}
-		}
-		else if (cam_mouse.y < window_center_y)
-		{
-			if (dist > c_mindistance.value)
-			{
-				dist += (CAM_DIST_DELTA) * ((cam_mouse.y - window_center_y) / 2);
-			}
-			if (dist < c_mindistance.value)
-			{
-				dist = c_mindistance.value;
-			}
-		}
-		//set old mouse coordinates to current mouse coordinates
-		//since we are done with the mouse
-		cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
-		cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
-	}
-	if (cam_contain.value)
-	{
-		// check new ideal
-		VectorCopy(ent->origin, pnt);
-		AngleVectors(camAngles, camForward, camRight, camUp);
-		for (i = 0; i < 3; i++)
-			pnt[i] += -dist * camForward[i];
-
-		// check line from r_refdef.vieworg to pnt
-		memset(&clip, 0, sizeof(moveclip_t));
-		clip.trace = SV_ClipMoveToEntity(sv.edicts, r_refdef.vieworg, ext, ext, pnt);
-		if (clip.trace.fraction == 1.0f)
-		{
-			// update ideal
-			cam_idealpitch.value = camAngles[PITCH];
-			cam_idealyaw.value = camAngles[YAW];
-			cam_idealdist.value = dist;
-		}
-	}
-	else
-	{
-		// update ideal
-		cam_idealpitch.value = camAngles[PITCH];
-		cam_idealyaw.value = camAngles[YAW];
-		cam_idealdist.value = dist;
-	}
-
-	// Move towards ideal
-	VectorCopy(cam_ofs, camAngles);
-
-	if (cam_snapto.value)
-	{
-		camAngles[YAW] = cam_idealyaw.value + cl[0].viewangles[YAW];
-		camAngles[PITCH] = cam_idealpitch.value + cl[0].viewangles[PITCH];
-		camAngles[2] = cam_idealdist.value;
-	}
-	else
-	{
-		if (camAngles[YAW] - cl[0].viewangles[YAW] != cam_idealyaw.value)
-			camAngles[YAW] = MoveToward(camAngles[YAW], cam_idealyaw.value + cl[0].viewangles[YAW], CAM_ANGLE_SPEED);
-
-		if (camAngles[PITCH] - cl[0].viewangles[PITCH] != cam_idealpitch.value)
-			camAngles[PITCH] = MoveToward(camAngles[PITCH], cam_idealpitch.value + cl[0].viewangles[PITCH], CAM_ANGLE_SPEED);
-
-		if (abs((int)(camAngles[2] - cam_idealdist.value)) < 2)
-			camAngles[2] = cam_idealdist.value;
-		else
-			camAngles[2] += (cam_idealdist.value - camAngles[2]) / 4.0f;
-	}
-	if (cam_contain.value)
-	{
-		// Test new position
-		dist = camAngles[ROLL];
-		camAngles[ROLL] = 0;
-
-		VectorCopy(ent->origin, pnt);
-		AngleVectors(camAngles, camForward, camRight, camUp);
-		for (i = 0; i < 3; i++)
-			pnt[i] += -dist * camForward[i];
-
-		// check line from r_refdef.vieworg to pnt
-		memset(&clip, 0, sizeof(clip));
-		ext[0] = ext[1] = ext[2] = 0.0f;
-		clip.trace = SV_ClipMoveToEntity(sv.edicts, r_refdef.vieworg, ext, ext, pnt);
-		if (clip.trace.fraction != 1.0f)
-			return;
-	}
-	cam_ofs[0] = camAngles[0];
-	cam_ofs[1] = camAngles[1];
-	cam_ofs[2] = dist;
-}
-
-void CAM_PitchUpDown( void ) { KeyDown(&cam_pitchup); }
-void CAM_PitchUpUp( void ) { KeyUp(&cam_pitchup); }
-void CAM_PitchDownDown( void ) { KeyDown(&cam_pitchdown); }
-void CAM_PitchDownUp( void ) { KeyUp(&cam_pitchdown); }
-void CAM_YawLeftDown( void ) { KeyDown(&cam_yawleft); }
-void CAM_YawLeftUp( void ) { KeyUp(&cam_yawleft); }
-void CAM_YawRightDown( void ) { KeyDown(&cam_yawright); }
-void CAM_YawRightUp( void ) { KeyUp(&cam_yawright); }
-void CAM_InDown( void ) { KeyDown(&cam_in); }
-void CAM_InUp( void ) { KeyUp(&cam_in); }
-void CAM_OutDown( void ) { KeyDown(&cam_out); }
-void CAM_OutUp( void ) { KeyUp(&cam_out); }
-
-/*
-=================
-CAM_ToThirdPerson
-=================
-*/
-void CAM_ToThirdPerson( void )
-{
-	if (cl[0].maxclients > 1)
-	{
-		// no thirdperson in multiplayer.
-		return;
-	}
-
-	if (!cam_thirdperson)
-	{
-		cam_thirdperson = 1;
-
-		cam_ofs[YAW] = cl[0].viewangles[YAW];
-		cam_ofs[PITCH] = cl[0].viewangles[PITCH];
-		cam_ofs[2] = CAM_MIN_DIST;
-	}
-
-	Cvar_SetValue("cam_command", 0);
-}
-
-/*
-=================
-CAM_ToFirstPerson
-=================
-*/
-void CAM_ToFirstPerson( void )
-{
-	cam_thirdperson = 0;
-
-	Cvar_SetValue("cam_command", 0);
-}
-
-/*
-================
-CAM_ToggleSnapto
-================
-*/
-void CAM_ToggleSnapto( void )
-{
-	cam_snapto.value = !cam_snapto.value;
-}
-
-/*
-============
-CAM_Init
-============
-*/
-void CAM_Init( void )
-{
-	Cmd_AddCommand("+campitchup", CAM_PitchUpDown);
-	Cmd_AddCommand("-campitchup", CAM_PitchUpUp);
-	Cmd_AddCommand("+campitchdown", CAM_PitchDownDown);
-	Cmd_AddCommand("-campitchdown", CAM_PitchDownUp);
-	Cmd_AddCommand("+camyawleft", CAM_YawLeftDown);
-	Cmd_AddCommand("-camyawleft", CAM_YawLeftUp);
-	Cmd_AddCommand("+camyawright", CAM_YawRightDown);
-	Cmd_AddCommand("-camyawright", CAM_YawRightUp);
-	Cmd_AddCommand("+camin", CAM_InDown);
-	Cmd_AddCommand("-camin", CAM_InUp);
-	Cmd_AddCommand("+camout", CAM_OutDown);
-	Cmd_AddCommand("-camout", CAM_OutUp);
-	Cmd_AddCommand("thirdperson", CAM_ToThirdPerson);
-	Cmd_AddCommand("firstperson", CAM_ToFirstPerson);
-	Cmd_AddCommand("+cammousemove", CAM_StartMouseMove);
-	Cmd_AddCommand("-cammousemove", CAM_EndMouseMove);
-	Cmd_AddCommand("+camdistance", CAM_StartDistance);
-	Cmd_AddCommand("-camdistance", CAM_EndDistance);
-	Cmd_AddCommand("snapto", CAM_ToggleSnapto);
-
-	Cvar_RegisterVariable(&cam_command);
-	Cvar_RegisterVariable(&cam_snapto);
-	Cvar_RegisterVariable(&cam_idealyaw);
-	Cvar_RegisterVariable(&cam_idealpitch);
-	Cvar_RegisterVariable(&cam_idealdist);
-	Cvar_RegisterVariable(&cam_contain);
-
-	Cvar_RegisterVariable(&c_maxpitch);
-	Cvar_RegisterVariable(&c_minpitch);
-	Cvar_RegisterVariable(&c_maxyaw);
-	Cvar_RegisterVariable(&c_minyaw);
-	Cvar_RegisterVariable(&c_maxdistance);
-	Cvar_RegisterVariable(&c_mindistance);
-}
-
-/*
-===============
-CAM_ClearStates
-===============
-*/
-void CAM_ClearStates( void )
-{
-	cam_pitchup.state = 0;
-	cam_pitchdown.state = 0;
-	cam_yawleft.state = 0;
-	cam_yawright.state = 0;
-	cam_in.state = 0;
-	cam_out.state = 0;
-
-	cam_thirdperson = 0;
-	cam_command.value = 0;
-	cam_mousemove = 0;
-
-	cam_snapto.value = 0;
-	cam_distancemove = 0;
-
-	cam_ofs[0] = 0.0f;
-	cam_ofs[1] = 0.0f;
-	cam_ofs[2] = CAM_MIN_DIST;
-
-	cam_idealpitch.value = cl[0].viewangles[PITCH];
-	cam_idealyaw.value = cl[0].viewangles[YAW];
-	cam_idealdist.value = CAM_MIN_DIST;
-}
-
-/*
-==================
-CAM_StartMouseMove
-==================
-*/
-void CAM_StartMouseMove( void )
-{
-	//only move the cam with mouse if we are in third person.
-	if (cam_thirdperson)
-	{
-		//set appropriate flags and initialize the old mouse position
-		//variables for mouse camera movement
-		if (!cam_mousemove)
-		{
-			cam_mousemove = 1;
-			iMouseInUse = 1;
-			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
-			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
-		}
-	}
-	//we are not in 3rd person view..therefore do not allow camera movement
-	else
-	{
-		cam_mousemove = 0;
-		iMouseInUse = 0;
-	}
-}
-
-/*
-================
-CAM_EndMouseMove
-
-the key has been released for camera movement
-tell the engine that mouse camera movement is off
-================
-*/
-void CAM_EndMouseMove( void )
-{
-	cam_mousemove = 0;
-	iMouseInUse = 0;
-}
-
-
-/*
-=================
-CAM_StartDistance
-
-routines to start the process of moving the cam in or out
-using the mouse
-=================
-*/
-void CAM_StartDistance( void )
-{
-	//only move the cam with mouse if we are in third person.
-	if (cam_thirdperson)
-	{
-		//set appropriate flags and initialize the old mouse position
-		//variables for mouse camera movement
-		if (!cam_distancemove)
-		{
-			cam_distancemove = 1;
-			cam_mousemove = 1;
-			iMouseInUse = 1;
-			cam_old_mouse_x = cam_mouse.x * sensitivity[0].value;
-			cam_old_mouse_y = cam_mouse.y * sensitivity[0].value;
-		}
-	}
-	//we are not in 3rd person view..therefore do not allow camera movement
-	else
-	{
-		cam_distancemove = 0;
-		cam_mousemove = 0;
-		iMouseInUse = 0;
-	}
-}
-
-/*
-===============
-CAM_EndDistance
-
-the key has been released for camera movement
-tell the engine that mouse camera movement is off
-===============
-*/
-void CAM_EndDistance( void )
-{
-	cam_distancemove = 0;
-	cam_mousemove = 0;
-	iMouseInUse = 0;
 }
 
 /*

@@ -32,31 +32,6 @@ int             loadsize;
 
 /*
 ============
-COM_Path_f
-
-============
-*/
-void COM_Path_f( void )
-{
-	searchpath_t* s;
-
-	Con_Printf("Current search path:\n");
-	for (s = com_searchpaths; s; s = s->next)
-	{
-		if (s->base)
-			Con_Printf("(d) ");
-
-		if (s->pack)
-		{
-			Con_Printf("%s (%i files)\n", s->pack->filename, s->pack->numfiles);
-		}
-		else
-			Con_Printf("%s\n", s->filename);
-	}
-}
-
-/*
-============
 COM_FixSlashes
 
 Changes all '\' characters into '/' characters, in place.
@@ -104,14 +79,27 @@ int COM_PackFileNameCompare( const char* path, const char* name )
 
 /*
 ============
-COM_FreeFile
+COM_Path_f
 
 ============
 */
-void COM_FreeFile( void* buffer )
+void COM_Path_f( void )
 {
-	if (buffer)
-		free(buffer);
+	searchpath_t* s;
+
+	Con_Printf("Current search path:\n");
+	for (s = com_searchpaths; s; s = s->next)
+	{
+		if (s->base)
+			Con_Printf("(d) ");
+
+		if (s->pack)
+		{
+			Con_Printf("%s (%i files)\n", s->pack->filename, s->pack->numfiles);
+		}
+		else
+			Con_Printf("%s\n", s->filename);
+	}
 }
 
 /*
@@ -525,4 +513,16 @@ void COM_ListMaps( const char* pszSubString )
 			Con_Printf("(pak) %s\n", name);
 		}
 	}
+}
+
+/*
+============
+COM_FreeFile
+
+============
+*/
+void COM_FreeFile( void* buffer )
+{
+	if (buffer)
+		free(buffer);
 }

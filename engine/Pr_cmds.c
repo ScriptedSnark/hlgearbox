@@ -2006,12 +2006,12 @@ MESSAGE WRITING
 */
 
 byte		gMsgData[512];
+sizebuf_t	gMsgBuffer = { 0, 0, gMsgData, sizeof(gMsgData), 0 };
 edict_t		*gMsgEntity;
 int			gMsgDest;
 int			gMsgType;
 qboolean	gMsgStarted;
 vec3_t		gMsgOrigin;
-sizebuf_t	gMsgBuffer = { 0, 0, gMsgData, sizeof(gMsgData), 0 };
 
 /*
 ==============

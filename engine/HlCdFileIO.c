@@ -57,22 +57,6 @@ int COM_FindPackedFile( const char* path, int* length, int* sector, int* sectors
 
 /*
 ===========
-COM_PackedFileSize
-
-===========
-*/
-int COM_PackedFileSize( const char* path )
-{
-	int             length, sector, sectors;
-
-	if (COM_FindPackedFile(path, &length, &sector, &sectors))
-		return length;
-
-	return -1;
-}
-
-/*
-===========
 COM_FindDiscFile
 ===========
 */
@@ -304,4 +288,20 @@ pack_t* COM_LoadPackFile( const char* packfile )
 
 	Con_Printf("Added packfile %s (%i files)\n", packfile, numpackfiles);
 	return pack;
+}
+
+/*
+===========
+COM_PackedFileSize
+
+===========
+*/
+int COM_PackedFileSize( const char* path )
+{
+	int             length, sector, sectors;
+
+	if (COM_FindPackedFile(path, &length, &sector, &sectors))
+		return length;
+
+	return -1;
 }

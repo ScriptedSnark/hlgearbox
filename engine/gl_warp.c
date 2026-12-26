@@ -34,8 +34,6 @@ typedef float vec3_t[3];
 #define SKY_IMAGE_RGBA			5
 #define SKY_CLUT_FORMAT			0x8801
 
-cvar_t	cl_skyname = { "cl_skyname", "desert", FCVAR_ARCHIVE };
-
 int		skytexturenum;
 
 colorVec gWaterColor = { 130, 80, 50, 128 };	// a = fog density

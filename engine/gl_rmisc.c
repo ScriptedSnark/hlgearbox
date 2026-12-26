@@ -69,13 +69,9 @@ cvar_t	gl_farfog = { "gl_farfog", "1600" };
 
 cvar_t	cl_zoom_factor = { "cl_zoom_factor", "0.2" };
 
-cvar_t	cl_skycolor_r = { "cl_skycolor_r", "0" };
-cvar_t	cl_skycolor_g = { "cl_skycolor_g", "0" };
-cvar_t	cl_skycolor_b = { "cl_skycolor_b", "0" };
-cvar_t	cl_skyvec_x = { "cl_skyvec_x", "0" };
-cvar_t	cl_skyvec_y = { "cl_skyvec_y", "0" };
-cvar_t	cl_skyvec_z = { "cl_skyvec_z", "0" };
-cvar_t	cl_gaitestimation = { "cl_gaitestimation", "1" };
+extern cvar_t	cl_skycolor_r, cl_skycolor_g, cl_skycolor_b;
+extern cvar_t	cl_skyvec_x, cl_skyvec_y, cl_skyvec_z;
+extern cvar_t	cl_gaitestimation;
 
 
 void R_TimeRefresh_f( void );

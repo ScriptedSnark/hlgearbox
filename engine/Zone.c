@@ -488,49 +488,7 @@ void* Hunk_Alloc( int size )
 	return Hunk_AllocName(size, "unknown");
 }
 
-/*
-===================
-Hunk_ClearSloppy
-===================
-*/
-void Hunk_ClearSloppy( void )
-{
-	hunk_sloppy = NULL;
-	hunk_sloppy_remaining = 0;
-}
-
-/*
-===================
-Hunk_AllocSloppy
-===================
-*/
-void* Hunk_AllocSloppy( int size )
-{
-	byte* buf;
-
-	if (size < 0)
-	{
-		Sys_Error("Hunk_Alloc: bad size: %i", size);
-		return NULL;
-	}
-
-	if (!hunk_sloppy || size > hunk_sloppy_remaining)
-	{
-		hunk_sloppy_remaining = HUNK_SLOPPY_SIZE;
-		if (size > hunk_sloppy_remaining)
-			hunk_sloppy_remaining = size;
-
-		hunk_sloppy = Hunk_AllocName(hunk_sloppy_remaining, "sloppy");
-		if (!hunk_sloppy)
-			return NULL;
-	}
-
-	buf = hunk_sloppy;
-	hunk_sloppy += size;
-	hunk_sloppy_remaining -= size;
-
-	return buf;
-}
+void Hunk_ClearSloppy( void );
 
 /*
 ============
@@ -671,6 +629,50 @@ void* Hunk_TempAlloc( int size )
 	hunk_tempactive = TRUE;
 
 	return buf;
+}
+
+/*
+===================
+Hunk_AllocSloppy
+===================
+*/
+void* Hunk_AllocSloppy( int size )
+{
+	byte* buf;
+
+	if (size < 0)
+	{
+		Sys_Error("Hunk_Alloc: bad size: %i", size);
+		return NULL;
+	}
+
+	if (!hunk_sloppy || size > hunk_sloppy_remaining)
+	{
+		hunk_sloppy_remaining = HUNK_SLOPPY_SIZE;
+		if (size > hunk_sloppy_remaining)
+			hunk_sloppy_remaining = size;
+
+		hunk_sloppy = Hunk_AllocName(hunk_sloppy_remaining, "sloppy");
+		if (!hunk_sloppy)
+			return NULL;
+	}
+
+	buf = hunk_sloppy;
+	hunk_sloppy += size;
+	hunk_sloppy_remaining -= size;
+
+	return buf;
+}
+
+/*
+===================
+Hunk_ClearSloppy
+===================
+*/
+void Hunk_ClearSloppy( void )
+{
+	hunk_sloppy = NULL;
+	hunk_sloppy_remaining = 0;
 }
 
 /*
@@ -1194,101 +1196,6 @@ void* Cache_Alloc( cache_user_t* c, int size, const char* name )
 
 /*
 ============
-Cache_Print_Models_And_Totals
-
-============
-*/
-void Cache_Print_Models_And_Totals( void )
-{
-	char	buf[50];
-	cache_system_t* cd;
-	cache_system_t* sortarray[512];
-	int		i = 0, j;
-	int		totalbytes = 0;
-	void* file;
-
-	file = FS_Open("ModelCache.txt", "w");
-	if (!file)
-		return;
-
-	memset(sortarray, 0, sizeof(sortarray));
-
-	// pack names into the array.
-	for (cd = cache_head.next; cd != &cache_head; cd = cd->next)
-	{
-		if (strstr(cd->name, ".dol"))
-			sortarray[i++] = cd;
-	}
-
-	qsort(sortarray, i, sizeof(cache_system_t*), CacheSystemCompare);
-
-	FS_FPrintf(file, "\r\nCACHED MODELS:\r\n");
-
-	// now process the sorted list.
-	for (j = 0; j < i; j++)
-	{
-		FS_FPrintf(file, "\t%16.16s : %s\r\n", CommatizeNumber(sortarray[j]->size, buf), sortarray[j]->name);
-		totalbytes += sortarray[j]->size;
-	}
-
-	FS_FPrintf(file, "Total bytes in cache used by models:  %s\r\n", CommatizeNumber(totalbytes, buf));
-	FS_Close(file);
-}
-
-/*
-============
-Cache_Print_Sounds_And_Totals
-
-Prints out which sounds are in the cache, how much space they take, and the
-directories that they're in.
-============
-*/
-void Cache_Print_Sounds_And_Totals( void )
-{
-	char	buf[50];
-	cache_system_t* cd;
-	cache_system_t* sortarray[512];
-	int		i = 0, j;
-	int		totalsndbytes = 0;
-	int		subtot = 0;
-	void* file;
-
-	file = FS_Open("SoundCache.txt", "w");
-	if (!file)
-		return;
-
-	memset(sortarray, 0, sizeof(sortarray));
-
-	// pack names into the array
-	for (cd = cache_head.next; cd != &cache_head; cd = cd->next)
-	{
-		if (strstr(cd->name, ".wav"))
-			sortarray[i++] = cd;
-	}
-
-	qsort(sortarray, i, sizeof(cache_system_t*), CacheSystemCompare);
-
-	FS_FPrintf(file, "\r\nCACHED SOUNDS:\r\n");
-
-	// now process the sorted list.  (totals by directory)
-	for (j = 0; j < i; j++)
-	{
-		FS_FPrintf(file, "\t%16.16s : %s\r\n", CommatizeNumber(sortarray[j]->size, buf), sortarray[j]->name);
-		totalsndbytes += sortarray[j]->size;
-
-		if (j + 1 == i || ComparePath1(sortarray[j]->name, sortarray[j + 1]->name) == 0)
-		{
-			FS_FPrintf(file, "\tTotal Bytes used: %s\r\n", CommatizeNumber(totalsndbytes - subtot, buf));
-			subtot = totalsndbytes;
-		}
-	}
-
-	FS_FPrintf(file, "Total bytes in cache used by sound:  %s\r\n", CommatizeNumber(totalsndbytes, buf));
-	FS_Close(file);
-}
-
-/*
-============
 Hunk_Report_f
 ============
 */
@@ -1359,6 +1266,9 @@ void Hunk_Report_f( void )
 
 	FS_Close(file);
 }
+
+void Cache_Print_Sounds_And_Totals( void );
+void Cache_Print_Models_And_Totals( void );
 
 /*
 ============
@@ -1506,4 +1416,99 @@ void Memory_Init( void* buf, int size )
 	Cmd_AddCommand("memmodels", Cache_Print_Models_And_Totals);
 
 	Cvar_RegisterVariable(&mem_dbgfile);
+}
+
+/*
+============
+Cache_Print_Models_And_Totals
+
+============
+*/
+void Cache_Print_Models_And_Totals( void )
+{
+	char	buf[50];
+	cache_system_t* cd;
+	cache_system_t* sortarray[512];
+	int		i = 0, j;
+	int		totalbytes = 0;
+	void* file;
+
+	file = FS_Open("ModelCache.txt", "w");
+	if (!file)
+		return;
+
+	memset(sortarray, 0, sizeof(sortarray));
+
+	// pack names into the array.
+	for (cd = cache_head.next; cd != &cache_head; cd = cd->next)
+	{
+		if (strstr(cd->name, ".dol"))
+			sortarray[i++] = cd;
+	}
+
+	qsort(sortarray, i, sizeof(cache_system_t*), CacheSystemCompare);
+
+	FS_FPrintf(file, "\r\nCACHED MODELS:\r\n");
+
+	// now process the sorted list.
+	for (j = 0; j < i; j++)
+	{
+		FS_FPrintf(file, "\t%16.16s : %s\r\n", CommatizeNumber(sortarray[j]->size, buf), sortarray[j]->name);
+		totalbytes += sortarray[j]->size;
+	}
+
+	FS_FPrintf(file, "Total bytes in cache used by models:  %s\r\n", CommatizeNumber(totalbytes, buf));
+	FS_Close(file);
+}
+
+/*
+============
+Cache_Print_Sounds_And_Totals
+
+Prints out which sounds are in the cache, how much space they take, and the
+directories that they're in.
+============
+*/
+void Cache_Print_Sounds_And_Totals( void )
+{
+	char	buf[50];
+	cache_system_t* cd;
+	cache_system_t* sortarray[512];
+	int		i = 0, j;
+	int		totalsndbytes = 0;
+	int		subtot = 0;
+	void* file;
+
+	file = FS_Open("SoundCache.txt", "w");
+	if (!file)
+		return;
+
+	memset(sortarray, 0, sizeof(sortarray));
+
+	// pack names into the array
+	for (cd = cache_head.next; cd != &cache_head; cd = cd->next)
+	{
+		if (strstr(cd->name, ".wav"))
+			sortarray[i++] = cd;
+	}
+
+	qsort(sortarray, i, sizeof(cache_system_t*), CacheSystemCompare);
+
+	FS_FPrintf(file, "\r\nCACHED SOUNDS:\r\n");
+
+	// now process the sorted list.  (totals by directory)
+	for (j = 0; j < i; j++)
+	{
+		FS_FPrintf(file, "\t%16.16s : %s\r\n", CommatizeNumber(sortarray[j]->size, buf), sortarray[j]->name);
+		totalsndbytes += sortarray[j]->size;
+
+		if (j + 1 == i || ComparePath1(sortarray[j]->name, sortarray[j + 1]->name) == 0)
+		{
+			FS_FPrintf(file, "\tTotal Bytes used: %s\r\n", CommatizeNumber(totalsndbytes - subtot, buf));
+			subtot = totalsndbytes;
+		}
+	}
+
+	FS_FPrintf(file, "Total bytes in cache used by sound:  %s\r\n", CommatizeNumber(totalsndbytes, buf));
+	FS_Close(file);
 }

@@ -24,6 +24,32 @@ cvar_t mp_logecho = { "mp_logecho", "1", FCVAR_SERVER };  // Log multiplayer fra
 
 /*
 ==================
+Log_PrintServerVars
+
+==================
+*/
+void Log_PrintServerVars( void )
+{
+	cvar_t* var;
+
+	if (!svs.log.active)
+		return;
+
+	Log_Printf("server cvars start\n");
+
+	for (var = cvar_vars; var; var = var->next)
+	{
+		if (var->flags & FCVAR_SERVER)
+		{
+			Log_Printf("\"%s\" = \"%s\"\n", var->name, var->string);
+		}
+	}
+
+	Log_Printf("server cvars end\n");
+}
+
+/*
+==================
 Log_Printf
 
 Prints a frag log message to the server's frag log file, console, and possible a UDP port.
@@ -67,32 +93,6 @@ void Log_Printf( const char* fmt, ... )
 	}
 
 	va_end(argptr);
-}
-
-/*
-==================
-Log_PrintServerVars
-
-==================
-*/
-void Log_PrintServerVars( void )
-{
-	cvar_t* var;
-
-	if (!svs.log.active)
-		return;
-
-	Log_Printf("server cvars start\n");
-
-	for (var = cvar_vars; var; var = var->next)
-	{
-		if (var->flags & FCVAR_SERVER)
-		{
-			Log_Printf("\"%s\" = \"%s\"\n", var->name, var->string);
-		}
-	}
-
-	Log_Printf("server cvars end\n");
 }
 
 /*

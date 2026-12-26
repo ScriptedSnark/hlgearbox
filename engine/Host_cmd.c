@@ -681,32 +681,6 @@ void Host_Fly_f( void )
 }
 
 /*
-==================
-Host_Ping_f
-
-==================
-*/
-void Host_Ping_f( void )
-{
-	int		i;
-	client_t* client;
-
-	if (cmd_source == src_command)
-	{
-		Cmd_ForwardToServer();
-		return;
-	}
-
-	SV_ClientPrintf("Client ping times:\n");
-	for (i = 0, client = svs.clients; i < svs.maxclients; i++, client++)
-	{
-		if (!client->active)
-			continue;
-		SV_ClientPrintf("%4i %s\n", SV_CalcPing(client), client->name);
-	}
-}
-
-/*
 ===============================================================================
 
 SERVER TRANSITIONS
@@ -737,6 +711,32 @@ qboolean Host_ValidGame( void )
 		return FALSE;
 	}
 	return TRUE;
+}
+
+/*
+==================
+Host_Ping_f
+
+==================
+*/
+void Host_Ping_f( void )
+{
+	int		i;
+	client_t* client;
+
+	if (cmd_source == src_command)
+	{
+		Cmd_ForwardToServer();
+		return;
+	}
+
+	SV_ClientPrintf("Client ping times:\n");
+	for (i = 0, client = svs.clients; i < svs.maxclients; i++, client++)
+	{
+		if (!client->active)
+			continue;
+		SV_ClientPrintf("%4i %s\n", SV_CalcPing(client), client->name);
+	}
 }
 
 /*
@@ -868,21 +868,6 @@ void Host_Map_f( void )
 	}
 
 	Cvar_Set("HostMap", name);
-	Host_Map(mapstring, name, FALSE);
-}
-
-/*
-==================
-Host_RestartDecay_f
-==================
-*/
-void Host_RestartDecay_f( void )
-{
-	char	mapstring[MAX_MAPSTRING];
-	char	name[MAX_QPATH];
-
-	strcpy(name, sv.name);
-	sprintf(mapstring, "map %s", name);
 	Host_Map(mapstring, name, FALSE);
 }
 
@@ -1033,6 +1018,21 @@ void Host_Restart_f( void )
 		return;
 	SV_LoadEntities();
 	SV_ActivateServer(TRUE);
+}
+
+/*
+==================
+Host_RestartDecay_f
+==================
+*/
+void Host_RestartDecay_f( void )
+{
+	char	mapstring[MAX_MAPSTRING];
+	char	name[MAX_QPATH];
+
+	strcpy(name, sv.name);
+	sprintf(mapstring, "map %s", name);
+	Host_Map(mapstring, name, FALSE);
 }
 
 /*
@@ -2987,42 +2987,6 @@ void Host_Version_f( void )
 
 /*
 ==================
-Host_Protocol_f
-==================
-*/
-void Host_Protocol_f( void )
-{
-	int		version;
-
-	if (Cmd_Argc() != 2)
-	{
-		Con_Printf("protocol is %i\n", net_protocol);
-		return;
-	}
-	if (sv.active)
-	{
-		Con_Printf("protocol cannot be changed while a server is running.\n");
-		return;
-	}
-	if (cls[0].state > ca_disconnected)
-	{
-		Con_Printf("protocol cannot be changed while in a game.\n");
-		return;
-	}
-
-	version = Q_atoi(Cmd_Argv(1));
-	if (version < 35 || version > PROTOCOL_VERSION)
-	{
-		Con_Printf("invalid protocol, valid protocols are 35 through %i\n", PROTOCOL_VERSION);
-		return;
-	}
-	net_protocol = version;
-	Protocol_InitBits(net_protocol);
-	Con_Printf("protocol set to %i\n", net_protocol);
-}
-
-/*
-==================
 Host_FullInfo_f
 
 Allow clients to change userinfo
@@ -3771,52 +3735,88 @@ void Host_Interp_f( void )
 }
 
 /*
-================
-Mod_Print
-================
+==================
+SV_NextDownload_f
+==================
 */
-void Mod_Print( void )
+void SV_NextDownload_f( void )
 {
-	int		i;
-	model_t* mod;
+	int		r;
+	int		blocksize;
+	int		block;
+	int		size;
 
-	Con_Printf("Cached models:\n");
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-		Con_Printf("%8p : %s\n", mod->cache.data, mod->name);
+	if (cmd_source == src_command)
+	{
+		Cmd_ForwardToServer();
+		return;
+	}
+
+	if (!host_client->download)
+		return;
+
+	blocksize = 1024;
+	if (host_client->customdownload)
+		blocksize = host_client->downloadblocksize;
+
+	r = host_client->downloadsize - host_client->downloadcount;
+	if (r > blocksize)
+		r = blocksize;
+	block = host_client->downloadcount / blocksize;
+
+	CRC32_ProcessBuffer(&host_client->downloadCRC, host_client->download + host_client->downloadcount, r);
+
+	MSG_WriteByte(&host_client->netchan.message, svc_download);
+	MSG_WriteShort(&host_client->netchan.message, r);
+	MSG_WriteShort(&host_client->netchan.message, block);
+	MSG_WriteLong(&host_client->netchan.message, host_client->downloadCRC);
+
+	host_client->downloadcount += r;
+	size = host_client->downloadsize;
+	if (!size)
+		size = 1;
+	MSG_WriteByte(&host_client->netchan.message, host_client->downloadcount * 100 / size);
+	SZ_Write(&host_client->netchan.message, host_client->download + host_client->downloadcount - r, r);
+
+	if (host_client->downloadcount != host_client->downloadsize)
+		return;
+
+	COM_FreeFile(host_client->download);
+	host_client->download = NULL;
+	host_client->downloadblocksize = 1024;
+	host_client->customdownload = FALSE;
 }
 
 /*
-================
-Host_ModelReport_f
-================
+==================
+SV_SetupResume
+==================
 */
-void Host_ModelReport_f( void )
+int SV_SetupResume( int block, CRC32_t crc )
 {
-	void* file;
-	int		i;
+	CRC32_t	crcFile;
+	int		size;
 
-	file = FS_Open("Model Report.txt", "w");
-	if (!file)
-		return;
+	if (block < 0 || block > INT_MAX / 1024)
+		return FALSE;
 
-	FS_FPrintf(file, "Models Loaded: [%d]\r\n", mod_numknown);
-	FS_FPrintf(file, "       Global: [%d]\r\n", mod_numglobal);
-	FS_FPrintf(file, "         Game: [%d]\r\n", mod_numgame);
-	FS_FPrintf(file, "        Level: [%d]\r\n", mod_numlevel);
+	if (host_client->customdownload)
+		return FALSE;
 
-	FS_FPrintf(file, "\r\n\tGlobal Models\r\n");
-	for (i = 0; i < mod_numglobal; i++)
-		FS_FPrintf(file, "[%s]\r\n", mod_global[i].name);
+	size = block * 1024;
+	if (host_client->downloadsize < size)
+		return FALSE;
 
-	FS_FPrintf(file, "\r\n\tGame Models\r\n");
-	for (i = 0; i < mod_numgame; i++)
-		FS_FPrintf(file, "[%s]\r\n", mod_game[i].name);
+	CRC32_Init(&crcFile);
+	CRC32_ProcessBuffer(&crcFile, host_client->download, size);
+	crcFile = CRC32_Final(crcFile);
+	if (crcFile != crc)
+		return FALSE;
 
-	FS_FPrintf(file, "\r\n\tLevel Models\r\n");
-	for (i = 0; i < mod_numlevel; i++)
-		FS_FPrintf(file, "[%s]\r\n", mod_level[i].name);
-
-	FS_Close(file);
+	host_client->downloadCRC = crcFile;
+	host_client->downloadresume = TRUE;
+	host_client->downloadcount = size;
+	return TRUE;
 }
 
 //============================================================================
@@ -3926,76 +3926,6 @@ void Master_Heartbeat_f( void )
 }
 
 /*
-==================
-Host_GetServers_f
-
-==================
-*/
-void Host_GetServers_f( void )
-{
-	char	packet = A2M_GET_SERVERS;
-	master_t* master;
-
-	NET_Config(TRUE);		// allow remote
-
-	if (gfNoMasterServer)
-		return;
-
-	for (master = gMasterList; master; master = master->next)
-	{
-		Con_Printf("Requesting server list from %s\n", NET_AdrToString(master->adr));
-		NET_SendPacket(NS_CLIENT, sizeof(packet), &packet, master->adr, NS_SERVER);
-	}
-}
-
-/*
-======================
-Host_GetServersBatch_f
-======================
-*/
-void Host_GetServersBatch_f( void )
-{
-	char	packet[5];
-	master_t* master;
-
-	NET_Config(TRUE);		// allow remote
-
-	if (gfNoMasterServer)
-		return;
-
-	memset(packet, 0, sizeof(packet));
-	packet[0] = A2M_GET_SERVERS_BATCH;
-	for (master = gMasterList; master; master = master->next)
-	{
-		Con_Printf("Requesting batch server list from %s\n", NET_AdrToString(master->adr));
-		NET_SendPacket(NS_CLIENT, sizeof(packet), packet, master->adr, NS_SERVER);
-	}
-}
-
-/*
-========================
-Host_GetModStatusBatch_f
-========================
-*/
-void Host_GetModStatusBatch_f( void )
-{
-	char	szPacket[64];
-	master_t* master;
-
-	NET_Config(TRUE);		// allow remote
-
-	if (gfNoMasterServer)
-		return;
-
-	sprintf(szPacket, "%c\r\nstart-of-list\r\n", A2M_GETACTIVEMODS);
-	for (master = gMasterList; master; master = master->next)
-	{
-		Con_Printf("Requesting batch mod status from %s\n", NET_AdrToString(master->adr));
-		NET_SendPacket(NS_CLIENT, strlen(szPacket) + 1, szPacket, master->adr, NS_SERVER);
-	}
-}
-
-/*
 =========================
 Host_EnsureStatusToggle_f
 =========================
@@ -4033,20 +3963,6 @@ void Host_PingServer_f( void )
 }
 
 /*
-=====================
-Host_GetCertificate_f
-=====================
-*/
-void Host_GetCertificate_f( void )
-{
-	Con_Printf("Trying to authenticate with WON servers\n");
-	if (pfnLauncherAuthenticate && pfnLauncherAuthenticate())
-		Con_Printf("WON Authentication successful\n");
-	else
-		Con_Printf("Failed to authenticate\n");
-}
-
-/*
 =============
 Host_Notify_f
 =============
@@ -4054,20 +3970,6 @@ Host_Notify_f
 void Host_Notify_f( void )
 {
 	Con_Printf("UI disabled\n");
-}
-
-/*
-==================
-Host_Logos_f
-
-==================
-*/
-void Host_Logos_f( void )
-{
-	if (sv.active)
-	{
-		SV_Logos_f();
-	}
 }
 
 /*
@@ -4130,6 +4032,94 @@ void SV_AllowUpload_f( void )
 		Con_Printf("Server uploading enabled.\nMax. upload size is %i", (int)sv_upload_maxsize.value);
 	else
 		Con_Printf("Server uploading disabled.\n");
+}
+
+/*
+==================
+SV_DownloadBlockSize
+
+==================
+*/
+int SV_DownloadBlockSize( client_t* cl )
+{
+	if (!cl)
+		return 64;
+	if (!cl->active)
+		return 128;
+	if (cl->netchan.rate == 0.0f)
+		return 64;
+	if (cl->netchan.rate > 9900.0f)
+		return 256;
+	if (cl->netchan.rate > 4900.0f)
+		return 192;
+	if (cl->netchan.rate > 3400.0f)
+		return 128;
+	return 64;
+}
+
+void SV_FailDownload( int reason );
+
+/*
+==================
+SV_BeginDownload_f
+
+==================
+*/
+void SV_BeginDownload_f( void )
+{
+	const char* name;
+
+	if (cmd_source == src_command)
+		return;
+
+	if (Cmd_Argc() < 2)
+		return;
+
+	name = Cmd_Argv(1);
+	if (!name || !name[0])
+		return;
+
+	if (strstr(name, "..") || !sv_allowdownload.value)
+	{
+		SV_FailDownload(-1);
+		return;
+	}
+
+	if (host_client->download)
+	{
+		COM_FreeFile(host_client->download);
+		host_client->download = NULL;
+	}
+
+	if (strlen(name) == 36 && !strncasecmp(name, "!MD5", 4))
+	{
+		host_client->customdownload = TRUE;
+		host_client->downloadblocksize = SV_DownloadBlockSize(host_client);
+	}
+	else
+	{
+		host_client->downloadsize = COM_PackedFileSize(name);
+		if (host_client->downloadsize != -1)
+			host_client->download = COM_LoadFile(name, 5, NULL);
+		host_client->downloadblocksize = 1024;
+		host_client->customdownload = FALSE;
+	}
+
+	host_client->downloadcount = 0;
+	if (host_client->downloadsize == -1 || !host_client->download)
+	{
+		SV_FailDownload(-2);
+		return;
+	}
+
+	host_client->downloadresume = FALSE;
+	CRC32_Init(&host_client->downloadCRC);
+
+	if (Cmd_Argc() == 4)
+		SV_SetupResume(atoi(Cmd_Argv(2)), strtoul(Cmd_Argv(3), NULL, 10));
+
+	SV_NextDownload_f();
+	Con_DPrintf("Downloading %s to %s\n", name, host_client->name);
 }
 
 /*
@@ -4283,115 +4273,141 @@ void Host_CRC_f( void )
 	Con_Printf("CRC of %s = %i\n", szMap, crc);
 }
 
-//============================================================================
+/*
+==================
+Host_Logos_f
+
+==================
+*/
+void Host_Logos_f( void )
+{
+	if (sv.active)
+	{
+		SV_Logos_f();
+	}
+}
 
 /*
 ==================
-SV_NextDownload_f
+Host_Protocol_f
 ==================
 */
-void SV_NextDownload_f( void )
+void Host_Protocol_f( void )
 {
-	int		r;
-	int		blocksize;
-	int		block;
-	int		size;
+	int		version;
 
-	if (cmd_source == src_command)
+	if (Cmd_Argc() != 2)
 	{
-		Cmd_ForwardToServer();
+		Con_Printf("protocol is %i\n", net_protocol);
+		return;
+	}
+	if (sv.active)
+	{
+		Con_Printf("protocol cannot be changed while a server is running.\n");
+		return;
+	}
+	if (cls[0].state > ca_disconnected)
+	{
+		Con_Printf("protocol cannot be changed while in a game.\n");
 		return;
 	}
 
-	if (!host_client->download)
+	version = Q_atoi(Cmd_Argv(1));
+	if (version < 35 || version > PROTOCOL_VERSION)
+	{
+		Con_Printf("invalid protocol, valid protocols are 35 through %i\n", PROTOCOL_VERSION);
 		return;
-
-	blocksize = 1024;
-	if (host_client->customdownload)
-		blocksize = host_client->downloadblocksize;
-
-	r = host_client->downloadsize - host_client->downloadcount;
-	if (r > blocksize)
-		r = blocksize;
-	block = host_client->downloadcount / blocksize;
-
-	CRC32_ProcessBuffer(&host_client->downloadCRC, host_client->download + host_client->downloadcount, r);
-
-	MSG_WriteByte(&host_client->netchan.message, svc_download);
-	MSG_WriteShort(&host_client->netchan.message, r);
-	MSG_WriteShort(&host_client->netchan.message, block);
-	MSG_WriteLong(&host_client->netchan.message, host_client->downloadCRC);
-
-	host_client->downloadcount += r;
-	size = host_client->downloadsize;
-	if (!size)
-		size = 1;
-	MSG_WriteByte(&host_client->netchan.message, host_client->downloadcount * 100 / size);
-	SZ_Write(&host_client->netchan.message, host_client->download + host_client->downloadcount - r, r);
-
-	if (host_client->downloadcount != host_client->downloadsize)
-		return;
-
-	COM_FreeFile(host_client->download);
-	host_client->download = NULL;
-	host_client->downloadblocksize = 1024;
-	host_client->customdownload = FALSE;
+	}
+	net_protocol = version;
+	Protocol_InitBits(net_protocol);
+	Con_Printf("protocol set to %i\n", net_protocol);
 }
 
 /*
 ==================
-SV_SetupResume
+Host_GetServers_f
+
 ==================
 */
-int SV_SetupResume( int block, CRC32_t crc )
+void Host_GetServers_f( void )
 {
-	CRC32_t	crcFile;
-	int		size;
+	char	packet = A2M_GET_SERVERS;
+	master_t* master;
 
-	if (block < 0 || block > INT_MAX / 1024)
-		return FALSE;
+	NET_Config(TRUE);		// allow remote
 
-	if (host_client->customdownload)
-		return FALSE;
+	if (gfNoMasterServer)
+		return;
 
-	size = block * 1024;
-	if (host_client->downloadsize < size)
-		return FALSE;
-
-	CRC32_Init(&crcFile);
-	CRC32_ProcessBuffer(&crcFile, host_client->download, size);
-	crcFile = CRC32_Final(crcFile);
-	if (crcFile != crc)
-		return FALSE;
-
-	host_client->downloadCRC = crcFile;
-	host_client->downloadresume = TRUE;
-	host_client->downloadcount = size;
-	return TRUE;
+	for (master = gMasterList; master; master = master->next)
+	{
+		Con_Printf("Requesting server list from %s\n", NET_AdrToString(master->adr));
+		NET_SendPacket(NS_CLIENT, sizeof(packet), &packet, master->adr, NS_SERVER);
+	}
 }
 
 /*
-==================
-SV_DownloadBlockSize
-
-==================
+======================
+Host_GetServersBatch_f
+======================
 */
-int SV_DownloadBlockSize( client_t* cl )
+void Host_GetServersBatch_f( void )
 {
-	if (!cl)
-		return 64;
-	if (!cl->active)
-		return 128;
-	if (cl->netchan.rate == 0.0f)
-		return 64;
-	if (cl->netchan.rate > 9900.0f)
-		return 256;
-	if (cl->netchan.rate > 4900.0f)
-		return 192;
-	if (cl->netchan.rate > 3400.0f)
-		return 128;
-	return 64;
+	char	packet[5];
+	master_t* master;
+
+	NET_Config(TRUE);		// allow remote
+
+	if (gfNoMasterServer)
+		return;
+
+	memset(packet, 0, sizeof(packet));
+	packet[0] = A2M_GET_SERVERS_BATCH;
+	for (master = gMasterList; master; master = master->next)
+	{
+		Con_Printf("Requesting batch server list from %s\n", NET_AdrToString(master->adr));
+		NET_SendPacket(NS_CLIENT, sizeof(packet), packet, master->adr, NS_SERVER);
+	}
 }
+
+/*
+========================
+Host_GetModStatusBatch_f
+========================
+*/
+void Host_GetModStatusBatch_f( void )
+{
+	char	szPacket[64];
+	master_t* master;
+
+	NET_Config(TRUE);		// allow remote
+
+	if (gfNoMasterServer)
+		return;
+
+	sprintf(szPacket, "%c\r\nstart-of-list\r\n", A2M_GETACTIVEMODS);
+	for (master = gMasterList; master; master = master->next)
+	{
+		Con_Printf("Requesting batch mod status from %s\n", NET_AdrToString(master->adr));
+		NET_SendPacket(NS_CLIENT, strlen(szPacket) + 1, szPacket, master->adr, NS_SERVER);
+	}
+}
+
+/*
+=====================
+Host_GetCertificate_f
+=====================
+*/
+void Host_GetCertificate_f( void )
+{
+	Con_Printf("Trying to authenticate with WON servers\n");
+	if (pfnLauncherAuthenticate && pfnLauncherAuthenticate())
+		Con_Printf("WON Authentication successful\n");
+	else
+		Con_Printf("Failed to authenticate\n");
+}
+
+//============================================================================
 
 /*
 ==================
@@ -4408,68 +4424,8 @@ void SV_FailDownload( int reason )
 	MSG_WriteByte(&host_client->netchan.message, 0);
 }
 
-/*
-==================
-SV_BeginDownload_f
-
-==================
-*/
-void SV_BeginDownload_f( void )
-{
-	const char* name;
-
-	if (cmd_source == src_command)
-		return;
-
-	if (Cmd_Argc() < 2)
-		return;
-
-	name = Cmd_Argv(1);
-	if (!name || !name[0])
-		return;
-
-	if (strstr(name, "..") || !sv_allowdownload.value)
-	{
-		SV_FailDownload(-1);
-		return;
-	}
-
-	if (host_client->download)
-	{
-		COM_FreeFile(host_client->download);
-		host_client->download = NULL;
-	}
-
-	if (strlen(name) == 36 && !strncasecmp(name, "!MD5", 4))
-	{
-		host_client->customdownload = TRUE;
-		host_client->downloadblocksize = SV_DownloadBlockSize(host_client);
-	}
-	else
-	{
-		host_client->downloadsize = COM_PackedFileSize(name);
-		if (host_client->downloadsize != -1)
-			host_client->download = COM_LoadFile(name, 5, NULL);
-		host_client->downloadblocksize = 1024;
-		host_client->customdownload = FALSE;
-	}
-
-	host_client->downloadcount = 0;
-	if (host_client->downloadsize == -1 || !host_client->download)
-	{
-		SV_FailDownload(-2);
-		return;
-	}
-
-	host_client->downloadresume = FALSE;
-	CRC32_Init(&host_client->downloadCRC);
-
-	if (Cmd_Argc() == 4)
-		SV_SetupResume(atoi(Cmd_Argv(2)), strtoul(Cmd_Argv(3), NULL, 10));
-
-	SV_NextDownload_f();
-	Con_DPrintf("Downloading %s to %s\n", name, host_client->name);
-}
+void Host_ModelReport_f( void );
+void Mod_Print( void );
 
 /*
 ==================
@@ -4566,4 +4522,53 @@ void Host_InitCommands( void )
 	Cmd_AddCommand("keys", SV_Keys_f);
 
 	Host_ClearSaveDirectory();
+}
+
+/*
+================
+Host_ModelReport_f
+================
+*/
+void Host_ModelReport_f( void )
+{
+	void* file;
+	int		i;
+
+	file = FS_Open("Model Report.txt", "w");
+	if (!file)
+		return;
+
+	FS_FPrintf(file, "Models Loaded: [%d]\r\n", mod_numknown);
+	FS_FPrintf(file, "       Global: [%d]\r\n", mod_numglobal);
+	FS_FPrintf(file, "         Game: [%d]\r\n", mod_numgame);
+	FS_FPrintf(file, "        Level: [%d]\r\n", mod_numlevel);
+
+	FS_FPrintf(file, "\r\n\tGlobal Models\r\n");
+	for (i = 0; i < mod_numglobal; i++)
+		FS_FPrintf(file, "[%s]\r\n", mod_global[i].name);
+
+	FS_FPrintf(file, "\r\n\tGame Models\r\n");
+	for (i = 0; i < mod_numgame; i++)
+		FS_FPrintf(file, "[%s]\r\n", mod_game[i].name);
+
+	FS_FPrintf(file, "\r\n\tLevel Models\r\n");
+	for (i = 0; i < mod_numlevel; i++)
+		FS_FPrintf(file, "[%s]\r\n", mod_level[i].name);
+
+	FS_Close(file);
+}
+
+/*
+================
+Mod_Print
+================
+*/
+void Mod_Print( void )
+{
+	int		i;
+	model_t* mod;
+
+	Con_Printf("Cached models:\n");
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+		Con_Printf("%8p : %s\n", mod->cache.data, mod->name);
 }
