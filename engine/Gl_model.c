@@ -186,6 +186,16 @@ void Mod_ClearAll( void )
 		if (mod->type != mod_alias && mod->needload != (NL_NEEDS_LOADED | NL_UNREFERENCED))
 			mod->needload = NL_NEEDS_LOADED;
 	}
+
+#if HLGBX_FIXES
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		if (mod->type == mod_studio)
+			mod->texmodel = NULL;
+	}
+
+	R_ClearPlayerModels();
+#endif
 }
 
 /*
@@ -244,6 +254,46 @@ model_t* Mod_AllocModel( model_t* list, int* count, const char* name, int loadgr
 	return mod;
 }
 
+#if HLGBX_FIXES
+/*
+==================
+Mod_ReuseModel
+==================
+*/
+model_t* Mod_ReuseModel( const char* name )
+{
+	int		i;
+	model_t* mod;
+	model_t* avail;
+
+	if (Q_strlen(name) >= MAX_MODEL_NAME)
+		return NULL;
+
+	avail = NULL;
+
+	for (i = 0, mod = mod_level; i < mod_numlevel; i++, mod++)
+	{
+		if (mod->needload != NL_NEEDS_LOADED)
+			continue;
+
+		if (!avail || (avail->type == mod_studio && mod->type != mod_studio))
+			avail = mod;
+	}
+
+	if (!avail)
+		return NULL;
+
+	if (avail->type == mod_studio && Cache_Check(&avail->cache))
+		Cache_Free(&avail->cache);
+
+	memset(avail, 0, sizeof(model_t));
+	strcpy(avail->name, name);
+	avail->loadgroup = MOD_LEVEL;
+
+	return avail;
+}
+#endif
+
 /*
 ==================
 Mod_FindName
@@ -269,7 +319,13 @@ model_t* Mod_FindName( const char* name )
 
 	if (i == mod_numknown)
 	{
-		mod = Mod_AllocModel(mod_level, &mod_numlevel, name, MOD_LEVEL);
+		mod = NULL;
+#if HLGBX_FIXES
+		if (mod_numknown >= MAX_MODELS)
+			mod = Mod_ReuseModel(name);
+#endif
+		if (!mod)
+			mod = Mod_AllocModel(mod_level, &mod_numlevel, name, MOD_LEVEL);
 		if (mod)
 			mod->needload = NL_NEEDS_LOADED;
 	}
