@@ -138,7 +138,7 @@ enginefuncs_t g_engfuncsExportedToDlls =
 	PF_stuffcmd_I,
 	PF_particle_I,
 	PF_lightstyle_I,
-	Draw_DecalIndexFromName,
+	PF_DecalIndex,
 	PF_pointcontents_I,
 	PF_MessageBegin_I,
 	PF_MessageEnd_I,
