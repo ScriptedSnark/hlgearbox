@@ -20,6 +20,7 @@ typedef float vec3_t[3];
 #include "console.h"
 #include "decal.h"
 #include "gl_tex.h"
+#include "qgl.h"
 #include "host.h"
 #include "mathlib.h"
 #include "render.h"
@@ -83,6 +84,9 @@ short	r_visframecount[MAX_LOCAL_CLIENTS];
 
 extern colorVec gWaterColor;
 extern int currenttexture;
+
+int		mtexenabled = FALSE;
+
 extern int rtable[TEXTURE_RANDOM_SIZE][TEXTURE_RANDOM_SIZE];
 
 void DrawGLPolyScroll( msurface_t* psurface, cl_entity_t* pEntity );
@@ -406,6 +410,36 @@ texture_t* R_TextureAnimation( msurface_t* s )
 	}
 
 	return base;
+}
+
+/*
+================
+GL_DisableMultitexture
+================
+*/
+void GL_DisableMultitexture( void )
+{
+	if (mtexenabled)
+	{
+		glDisable(GL_TEXTURE_2D);
+		GL_SelectTexture(TEXTURE0_SGIS);
+		mtexenabled = FALSE;
+	}
+}
+
+/*
+================
+GL_EnableMultitexture
+================
+*/
+void GL_EnableMultitexture( void )
+{
+	if (gl_mtexable)
+	{
+		GL_SelectTexture(TEXTURE1_SGIS);
+		glEnable(GL_TEXTURE_2D);
+		mtexenabled = TRUE;
+	}
 }
 
 /*
@@ -3117,6 +3151,7 @@ void R_DrawVL( msurface_t* fa )
 	size = smax * ((fa->extents[1] >> 4) + 1) * 3;
 
 	GL_Bind(R_TextureAnimation(fa)->gl_texturenum);
+	GL_DisableMultitexture();
 	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 	glShadeModel(GL_SMOOTH);
 

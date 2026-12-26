@@ -761,7 +761,7 @@ void SV_ExecuteClientMessage( client_t* cl, int localClient )
 					(newcmd.buttons & IN_ATTACK) != 0, (newcmd.buttons & IN_ATTACK2) != 0, (newcmd.buttons & IN_DUCK) != 0, (int)newcmd.forwardmove);
 			}
 
-			if (sv_paused || (svs.maxclients <= 1 && key_dest != key_game) || (sv_player->v.flags & FL_FROZEN) != 0)
+			if (sv.paused || (svs.maxclients <= 1 && key_dest != key_game) || (sv_player->v.flags & FL_FROZEN) != 0)
 			{
 				newcmd.buttons = 0;
 				newcmd.msec = 0;

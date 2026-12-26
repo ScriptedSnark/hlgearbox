@@ -803,7 +803,7 @@ void SCR_UpdateScreen( void )
 	GL_BeginHud();
 	GL_SetHudViewport(0, 0, glwidth, glheight);
 
-	if (sv_paused)
+	if (sv.paused)
 		PauseMenu_Draw();
 
 	SCR_DrawConsole();

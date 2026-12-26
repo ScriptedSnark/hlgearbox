@@ -432,7 +432,7 @@ void S_MixChannelsToPaintbuffer( int end, int fPaintHiresSounds, int localClient
 			continue;
 		}
 
-		if (sv_paused || pause_sound.value == 1)
+		if (sv.paused || pause_sound.value == 1)
 		{
 			sc = S_LoadSound(ch->sfx, ch);
 			if (!sc)

@@ -232,7 +232,7 @@ void PauseMenu_CheckInput( void )
 	char command[32];
 	int localClient;
 
-	if (sv_paused || sv_canpause != 1)
+	if (sv.paused || sv_canpause != 1)
 		return;
 
 	for (localClient = 0; localClient < host_numclients && localClient < PAD_PORTS; localClient++)

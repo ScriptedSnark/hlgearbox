@@ -363,6 +363,8 @@ extern client_state_t cl[MAX_LOCAL_CLIENTS];
 extern client_static_t cls[MAX_LOCAL_CLIENTS];
 extern cvar_t cl_name[MAX_LOCAL_CLIENTS];
 extern cvar_t cl_model[MAX_LOCAL_CLIENTS];
+
+void LocalClients_InitCvars( void );
 extern unsigned char* cl_entities[MAX_LOCAL_CLIENTS];
 extern float scr_fov_value[MAX_LOCAL_CLIENTS];
 extern unsigned char* cl_entity_buffers[MAX_LOCAL_CLIENTS][2];

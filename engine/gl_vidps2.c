@@ -5,6 +5,7 @@
 #include "console.h"
 #include "cvar.h"
 #include "gl_tex.h"
+#include "qgl.h"
 #include "render.h"
 #include "vid.h"
 #include "../Gbx/GsVideo.h"
@@ -27,12 +28,25 @@
 
 viddef_t	vid;				// global video state
 
+int			window_center_x, window_center_y;
+wndrect_t	window_rect;
+
 int			g_iDisplayWidth, g_iDisplayHeight;
 
 const char* gl_vendor;
 const char* gl_renderer;
 const char* gl_version;
 const char* gl_extensions;
+
+int			gl_mtexable = FALSE;
+int			TEXTURE0_SGIS = 0x835E;
+int			TEXTURE1_SGIS = 0x835F;
+
+extern int	oldtarget;
+
+extern void	(*VID_Update)( struct vrect_s* rects );
+extern void	(*VID_GetVID)( struct viddef_s* pvid );
+extern char* (*VID_GetExtModeDescription)( int mode );
 
 cvar_t		vid_mode = { "vid_mode", "0" };
 cvar_t		vid_wait = { "vid_wait", "0" };
@@ -151,8 +165,25 @@ CheckTextureExtensions
 */
 void CheckTextureExtensions( void )
 {
+	int			texture_ext = FALSE;
+
 	if (strstr(gl_extensions, "GL_EXT_paletted_texture"))
+	{
+		qglColorTableEXT = qwglGetProcAddress("glColorTableEXT");
 		Con_Printf("Found paletted texture extension.\n");
+	}
+	else
+	{
+		qglColorTableEXT = NULL;
+	}
+
+	if (strstr(gl_extensions, "GL_EXT_texture_object "))
+		texture_ext = TRUE;
+
+	if (!texture_ext || COM_CheckParm("-gl11"))
+	{
+		return;
+	}
 }
 
 /*
@@ -163,9 +194,20 @@ CheckMultiTextureExtensions
 void CheckMultiTextureExtensions( void )
 {
 	if (strstr(gl_extensions, "GL_ARB_multitexture "))
+	{
 		Con_Printf("ARB Multitexture extensions found.\n");
+		qglMultiTexCoord2fARB = qwglGetProcAddress("glMultiTexCoord2fARB");
+		qglActiveTextureARB = qwglGetProcAddress("glActiveTextureARB");
+		TEXTURE0_SGIS = GL_TEXTURE0_ARB;
+		TEXTURE1_SGIS = GL_TEXTURE1_ARB;
+		oldtarget = TEXTURE0_SGIS;
+		gl_mtexable = TRUE;
+		GL_SelectTexture(TEXTURE0_SGIS);
+	}
 	else
+	{
 		Con_Printf("NO Multitexture extensions found.\n");
+	}
 }
 
 /*
@@ -331,6 +373,8 @@ void GL_EndRendering( void )
 	GL_EndFrame();
 #endif
 
+	VID_Update(NULL);
+
 	gl_rendering = 0;
 
 	if (vid_pending_mode >= 0)
@@ -340,16 +384,6 @@ void GL_EndRendering( void )
 		vid_pending_mode = -1;
 		GL_SetDisplayMode(pal);
 	}
-}
-
-/*
-=================
-VID_GetExtModeDescription
-=================
-*/
-const char* VID_GetExtModeDescription( int modenum )
-{
-	return "Sean Mode";
 }
 
 /*
@@ -376,15 +410,38 @@ int VID_Init( const unsigned short* palette )
 	if (!GL_InitVideo(0))
 		return 0;
 
-	GL_UpdateVidDef();
-
 	Cvar_RegisterVariable(&vid_mode);
 	Cvar_RegisterVariable(&vid_wait);
 	Cvar_RegisterVariable(&gl_ztrick);
 
 	Cmd_AddCommand("vid_describemode", VID_DescribeMode_f);
 
+	VID_GetVID(&vid);
+	GL_UpdateVidDef();
+
 	return 1;
+}
+
+/*
+===================
+VID_UpdateWindowVars
+===================
+*/
+void VID_UpdateWindowVars( wndrect_t* prc, int x, int y )
+{
+	window_rect = *prc;
+	window_center_x = x;
+	window_center_y = y;
+}
+
+/*
+===================
+VID_UpdateVID
+===================
+*/
+void VID_UpdateVID( viddef_t* pvid )
+{
+	vid = *pvid;
 }
 
 /*

@@ -50,7 +50,9 @@ typedef float vec3_t[3];
 
 #define PN_SPECTATOR		128		// extra playernum flag to determine if we joined as spectator
 
-void		(*pfnLauncherSetGameDir)( const char* gamedir );
+extern void	(*CDAudio_Pause)( void );
+extern void	(*CDAudio_Resume)( void );
+extern void	(*Launcher_ChangeGameDirectory)( const char* pszNewDirectory );
 
 void CL_RestoreDecals( const char* fileName );
 void R_NewMap( int localClient );
@@ -993,8 +995,8 @@ void CL_ChangeGameDirectory( const char* gamedir )
 		return;
 
 	COM_SetGameDirectory(gamedir);
-	if (pfnLauncherSetGameDir)
-		pfnLauncherSetGameDir(gamedir);
+	if (Launcher_ChangeGameDirectory)
+		Launcher_ChangeGameDirectory(gamedir);
 
 	Draw_InitDecals();
 	Draw_InitFonts();
@@ -1688,6 +1690,10 @@ void CL_ParseServerMessage( int localClient )
 
 		case svc_setpause:
 			client->paused = MSG_ReadByte();
+			if (client->paused)
+				CDAudio_Pause();
+			else
+				CDAudio_Resume();
 			break;
 
 		case svc_signonnum:

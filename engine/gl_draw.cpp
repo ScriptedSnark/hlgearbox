@@ -24,6 +24,7 @@ typedef struct rect_s
 #include "console.h"
 #include "gl_draw.h"
 #include "gl_tex.h"
+#include "qgl.h"
 #include "host.h"
 #include "render.h"
 #include "screen.h"
@@ -84,6 +85,9 @@ gltexture_t gltextures[MAX_GLTEXTURES];
 int			numgltextures;
 
 int			currenttexture = -1;		// to avoid unnecessary texture sets
+int			cnttextures[2] = { -1, -1 };     // cached
+
+int			oldtarget = 0x835E;
 
 int			texture_extension_number = 1;
 
@@ -138,6 +142,26 @@ void GL_Bind( int texnum )
 		return;
 	currenttexture = texnum;
 	glBindTexture(GL_TEXTURE_2D, texnum);
+}
+
+/*
+================
+GL_SelectTexture
+================
+*/
+void GL_SelectTexture( int target )
+{
+	if (!gl_mtexable)
+		return;
+
+	qglActiveTextureARB(target);
+
+	if (target == oldtarget)
+		return;
+
+	cnttextures[oldtarget - TEXTURE0_SGIS] = currenttexture;
+	currenttexture = cnttextures[target - TEXTURE0_SGIS];
+	oldtarget = target;
 }
 
 /*
@@ -263,6 +287,7 @@ int Draw_MessageCharacterAdd( int x, int y, int num, int rr, int gg, int bb )
 	glColor4f((unsigned char)rr * (1.0f / 255.0f), (unsigned char)gg * (1.0f / 255.0f),
 		(unsigned char)bb * (1.0f / 255.0f), 1);
 	glEnable(GL_TEXTURE_2D);
+	GL_DisableMultitexture();
 
 	GL_Bind(draw_credits_texture);
 
@@ -513,6 +538,7 @@ int Draw_Character( int x, int y, int num )
 	glBlendFunc(GL_ONE, GL_ONE);
 	glColor4f(1, 1, 1, 1);
 	glEnable(GL_TEXTURE_2D);
+	GL_DisableMultitexture();
 
 	GL_Bind(con_char_texture);
 

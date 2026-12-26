@@ -23,10 +23,10 @@ int Sys_HostFileEOF( sys_hostfile_t* file );
 int Sys_SeekHostFile( sys_hostfile_t* file, int offset, int origin );
 int Sys_TellHostFile( sys_hostfile_t* file );
 int Sys_HostFileLength( sys_hostfile_t* file );
+void Sys_InitMilliseconds( void );
 uint64_t Sys_ElapsedMilliseconds( uint64_t start, uint64_t end );
 void Sys_Delay( uint64_t milliseconds );
 
-void Sys_Printf( const char* fmt, ... );
 void* FS_Open( const char* path, const char* mode );
 void FS_Close( void* file );
 int FS_FPrintf( void* file, const char* fmt, ... );

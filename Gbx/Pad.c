@@ -120,24 +120,6 @@ typedef struct
 	int size;
 } actuator_info_t;
 
-cvar_t vibratePlayer[PAD_PORTS] =
-{
-	{ "vibratePlayer_0", "1", 0x200, 0, NULL },
-	{ "vibratePlayer_1", "1", 0x200, 0, NULL }
-};
-
-cvar_t smallAnalogZone[PAD_PORTS] =
-{
-	{ "smallAnalogZone_0", "0.85", 0x200, 0, NULL },
-	{ "smallAnalogZone_1", "0.85", 0x200, 0, NULL }
-};
-
-cvar_t m_pitch[PAD_PORTS] =
-{
-	{ "m_pitch_0", "0.022", 0x300 },
-	{ "m_pitch_1", "0.022", 0x10300 }
-};
-
 cvar_t joyyawthreshold = { "joyyawthreshold", "0" };
 cvar_t joypitchthreshold = { "joypitchthreshold", "0" };
 
@@ -1075,7 +1057,7 @@ void Pad_Move( int localClient )
 	float* angles;
 	pad_slot_t* slot;
 
-	if (sv_paused || (unsigned int)localClient >= PAD_PORTS)
+	if (sv.paused || (unsigned int)localClient >= PAD_PORTS)
 		return;
 
 	angles = cl[localClient].viewangles;

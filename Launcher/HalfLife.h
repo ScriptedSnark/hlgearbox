@@ -24,7 +24,6 @@ void HalfLife_SetFrontendPack( const char* pack );
 void HalfLife_SetFrontendDefinition( const char* definition );
 void HalfLife_SetFrontendScreen( const char* screen );
 int HalfLife_HasFrontendScreen( void );
-void HalfLife_GetVideoMode( viddef_t* mode );
 int HalfLife_RunFrontend( void );
 uint64_t HalfLife_LastInput( void );
 void HalfLife_SetInputMode( int mode );

@@ -56,31 +56,9 @@ cvar_t	cl_skyvec_x = { "cl_skyvec_x", "0" };
 cvar_t	cl_skyvec_y = { "cl_skyvec_y", "0" };
 cvar_t	cl_skyvec_z = { "cl_skyvec_z", "0" };
 
-cvar_t	sensitivity[MAX_LOCAL_CLIENTS] =
-{
-	{ "sensitivity_0", "10", FCVAR_CONFIG },
-	{ "sensitivity_1", "10", FCVAR_CONFIG | (1 << 16) }
-};
-
 cvar_t	cl_pred_link = { "cl_pred_link", "1" };
 cvar_t	cl_solid_players = { "cl_solid_players", "1" };
 cvar_t	cl_nodelta = { "cl_nodelta", "0" };
-
-cvar_t	m_yaw[MAX_LOCAL_CLIENTS] =
-{
-	{ "m_yaw_0", "0.022", FCVAR_CONFIG | FCVAR_LOCALCLIENT },
-	{ "m_yaw_1", "0.022", FCVAR_CONFIG | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-cvar_t	m_forward[MAX_LOCAL_CLIENTS] =
-{
-	{ "m_forward_0", "1", FCVAR_CONFIG | FCVAR_LOCALCLIENT },
-	{ "m_forward_1", "1", FCVAR_CONFIG | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-cvar_t	m_side[MAX_LOCAL_CLIENTS] =
-{
-	{ "m_side_0", "0.8", FCVAR_CONFIG | FCVAR_LOCALCLIENT },
-	{ "m_side_1", "0.8", FCVAR_CONFIG | FCVAR_LOCALCLIENT | (1 << 16) }
-};
 
 cvar_t	rcon_address = { "rcon_address", "" };
 cvar_t	rcon_port = { "rcon_port", "0" };
@@ -101,17 +79,6 @@ cvar_t	spectator = { "spectator", "", FCVAR_USERINFO };
 
 cvar_t	rate = { "rate", "2500", FCVAR_ARCHIVE | FCVAR_USERINFO };
 cvar_t	team = { "team", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
-cvar_t	cl_name[MAX_LOCAL_CLIENTS] =
-{
-	{ "name_0", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT },
-	{ "name_1", "unnamed", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_PRINTABLEONLY | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-cvar_t	cl_model[MAX_LOCAL_CLIENTS] =
-{
-	{ "model_0", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT },
-	{ "model_1", "", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_LOCALCLIENT | (1 << 16) }
-};
-
 cvar_t	skin = { "skin", "", FCVAR_ARCHIVE | FCVAR_USERINFO };
 cvar_t	topcolor = { "topcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
 cvar_t	bottomcolor = { "bottomcolor", "0", FCVAR_ARCHIVE | FCVAR_USERINFO };
@@ -772,7 +739,9 @@ void CL_Shutdown( int localClient )
 // HL1 CD Key
 #define GUID_LEN 13
 
-void	(*Launcher_GetCDKey)( char* key, int* length, int* dedicated );
+extern void	(*Launcher_GetCDKey)( char* pszCDKey, int* nLength, int* bDedicated );
+extern int	(*Launcher_GetConnectionAuthData)( void* pBuffer, int* nLength );
+extern int	(*Launcher_GetVersion)( void );
 
 char	szHashedKeyBuffer[256];
 
@@ -843,8 +812,10 @@ void CL_SendConnectPacket( int localClient )
 	char szServerName[MAX_SERVERNAME];
 	char	szCRC[32];
 	CRC32_t	crc;
-	char* pszHash;
-	int		nHashLength;
+	int		nAuthLength;
+	int		nVersion = -1;
+	char	szAuthData[2048];
+	char	szAuth[4096];
 
 	strcpy(szServerName, pcls->servername);
 
@@ -861,20 +832,26 @@ void CL_SendConnectPacket( int localClient )
 		return;
 	}
 
-	pcls->authprotocol = PROTOCOL_HASHEDCDKEY;
-
-	nHashLength = 0;
-	pszHash = CL_GetCDKeyHash();
-	if (pszHash)
-		nHashLength = strlen(pszHash);
-	if (nHashLength)
-		pszHash = CL_GetCDKeyHash();
-
-	if (!pszHash)
+	if (pcls->authprotocol == PROTOCOL_AUTHCERTIFICATE)
 	{
-		CL_DisconnectServer(localClient);
-		Con_Printf("Error retrieving connection auth data\n");
-		return;
+		if (!Launcher_GetConnectionAuthData(szAuthData, &nAuthLength))
+		{
+			CL_DisconnectServer(localClient);
+			Con_Printf("Error retrieving connection auth data\n");
+			return;
+		}
+
+		nVersion = Launcher_GetVersion();
+		strcpy(szAuth, COM_BinPrintf((unsigned char*)szAuthData, nAuthLength));
+		nAuthLength *= 2;
+	}
+	else
+	{
+		if (pcls->authprotocol != PROTOCOL_HASHEDCDKEY)
+			pcls->authprotocol = PROTOCOL_HASHEDCDKEY;
+
+		nAuthLength = strlen(CL_GetCDKeyHash());
+		strcpy(szAuth, CL_GetCDKeyHash());
 	}
 
 	CRC32_Init(&crc);
@@ -893,9 +870,9 @@ void CL_SendConnectPacket( int localClient )
 		net_protocol,
 		pcls->challenge,
 		pcls->authprotocol,
-		-1,
-		nHashLength,
-		pszHash,
+		nVersion,
+		nAuthLength,
+		szAuth,
 		pcls->userinfo);  // Send protocol and challenge value
 
 	NET_SendPacket(localClient, strlen(data), data, adr, NS_SERVER);

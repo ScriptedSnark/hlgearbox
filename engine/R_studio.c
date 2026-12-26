@@ -21,6 +21,7 @@ typedef float vec3_t[3];
 #include "host.h"
 #include "mathlib.h"
 #include "protocol.h"
+#include "qgl.h"
 #include "render.h"
 #include "server.h"
 #include "sound.h"
@@ -3219,6 +3220,7 @@ void R_StudioRenderFinal( void )
 	pauxverts = auxverts;
 	pvlightvalues = lightvalues;
 
+	GL_DisableMultitexture();
 	glPushMatrix();
 
 	if (gl_smoothmodels.value)

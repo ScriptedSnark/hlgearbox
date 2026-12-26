@@ -16,18 +16,22 @@
 #include "../engine/cmd.h"
 #include "../engine/common.h"
 #include "../engine/cl_input.h"
+#include "../engine/client.h"
 #include "../engine/cvar.h"
+#include "../engine/exefuncs.h"
 #include "../engine/host.h"
 #include "../engine/keys.h"
 #include "../engine/model.h"
 #include "../engine/sys.h"
 #include "../engine/vid.h"
 #include <malloc.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "../Gbx/Jade/Memory.h"
 
 #define ENGINE_HEAP_SIZE			18830848
+#define SURFCACHE_SIZE_AT_320X200	0x200000
 #define MEMORY_END					0x1ffeff0
 #define MEMORY_RESERVED				0x81000
 #define FRONTEND_INPUT_DEPTH		10
@@ -53,14 +57,59 @@ unsigned int g_iInputFrame;
 CGUI* g_pInputGUIs[FRONTEND_INPUT_DEPTH];
 int g_iInputGUIDepth;
 
-char g_szEngineBaseDirectory[] = "";
-char* g_pszEngineArgv[] = { g_szEngineBaseDirectory, NULL };
+int g_iWindowX = 0;
+int g_iWindowY = 0;
+int g_iWindowWidth = 512;
+int g_iWindowHeight = 448;
+
+int g_iWindowLeft;
+int g_iWindowTop;
+int g_iWindowSizeX;
+int g_iWindowSizeY;
+
+exefuncs_t g_ExeFuncs;
 
 #if HLGBX_DEBUG
-static int g_iDebugArgc = 1;
-static char** g_ppDebugArgv = g_pszEngineArgv;
+char g_szCommandLine[1024];
 static const char* g_pszDebugMap;
+#else
+char g_szCommandLine[1];
 #endif
+
+void HalfLife_ClearKeys( void );
+void HalfLife_InitExeFuncs( void );
+void ErrorMessage( int nLevel, const char* pszErrorMessage );
+void VID_Update( struct vrect_s* rects );
+void VID_Shutdown( void );
+void VID_LockBuffer( void );
+void VID_UnlockBuffer( void );
+int VID_ForceUnlockedAndReturnState( void );
+int VID_ForceLockState( int lk );
+void D_BeginDirectRect( int x, int y, unsigned char* pbitmap, int width, int height );
+void D_EndDirectRect( int x, int y, int width, int height );
+void VID_GetVID( struct viddef_s* pvid );
+void VID_SetDefaultMode( void );
+char* VID_GetExtModeDescription( int mode );
+int Launcher_ValidGame( void );
+char* Launcher_VerifyMessage( int nLength, unsigned char* pKey, int nMsgLength, char* pMsg, int nSignLength, unsigned char* pSign );
+void Launcher_GetCDKey( char* pszCDKey, int* nLength, int* bDedicated );
+int Launcher_GetCertificate( void* pBuffer, int* nLength );
+int Launcher_GetVersion( void );
+int Launcher_ValidateClientCertificate( void* pBuffer, int nLength );
+int Launcher_RequestNewClientCertificate( void );
+void Console_Printf( char* fmt, ... );
+void Launcher_InitCmds( void );
+void Launcher_ChangeGameDirectory( const char* pszNewDirectory );
+int Launcher_unused2( void );
+int Launcher_GetConnectionAuthData( void* pBuffer, int* nLength );
+int Launcher_unused1( void );
+void AppActivate( int fActive, int minimize );
+void CDAudio_Pause( void );
+void CDAudio_Resume( void );
+void CDAudio_Update( void );
+int D_SurfaceCacheForRes( int width, int height );
+int HalfLife_GameFrame( float* previousTime, int* stateInfo );
+float HalfLife_FloatTime( void );
 
 cvar_t GravityCheat = { "GravityCheat", "0.0", FCVAR_SYSTEM, 0, NULL };
 cvar_t GodCheat = { "GodCheat", "0.0", FCVAR_SYSTEM, 0, NULL };
@@ -108,12 +157,14 @@ int HalfLife_HasFrontendScreen( void )
 }
 
 /*
-==================
-HalfLife_InitVideo
-==================
+===================
+HalfLife_InitEngine
+===================
 */
-void HalfLife_InitVideo( void )
+int HalfLife_InitEngine( char* cmdline )
 {
+	wndrect_t rect;
+
 	memset(&g_LauncherVid, 0, sizeof(g_LauncherVid));
 	g_LauncherVid.width = 320;
 	g_LauncherVid.height = 240;
@@ -124,98 +175,453 @@ void HalfLife_InitVideo( void )
 	g_LauncherVid.conheight = 240;
 	g_LauncherVid.maxwarpwidth = 320;
 	g_LauncherVid.maxwarpheight = 200;
-}
+	VID_UpdateVID(&g_LauncherVid);
 
-/*
-=====================
-HalfLife_GetVideoMode
-=====================
-*/
-void HalfLife_GetVideoMode( viddef_t* mode )
-{
-	if (mode)
-		*mode = g_LauncherVid;
-}
+	GameSetState(DLL_ACTIVE);
 
-/*
-==================
-HalfLife_ValidGame
-==================
-*/
-int HalfLife_ValidGame( void )
-{
-	return 1;
-}
-
-/*
-=====================
-HalfLife_Authenticate
-=====================
-*/
-int HalfLife_Authenticate( void )
-{
-	return 1;
-}
-
-void HalfLife_GetCDKey( char* key, int* length, int* dedicated );
-
-/*
-===================
-HalfLife_InitEngine
-===================
-*/
-int HalfLife_InitEngine( void )
-{
-	quakeparms_t parms;
-	int i;
-
-	HalfLife_InitVideo();
-	vid = g_LauncherVid;
-	giActive = DLL_ACTIVE;
-	g_fInGameFrame = 0;
+	rect.left = g_iWindowX;
+	rect.top = g_iWindowY;
+	rect.right = g_iWindowX + g_iWindowWidth;
+	rect.bottom = g_iWindowY + g_iWindowHeight;
+	VID_UpdateWindowVars(&rect, g_iWindowWidth, g_iWindowHeight);
 
 	IN_ActivateMouse();
 	GL_Init();
-
-	for (i = 0; i < 256; i++)
-		Key_Event(i, 0);
-
-	Key_ClearStates();
-	IN_ClearStates();
+	HalfLife_ClearKeys();
+	GameSetBackground(0);
 
 	g_iEngineHeapSize = ENGINE_HEAP_SIZE;
 	g_pEngineHeap = memalign(64, g_iEngineHeapSize);
-	if (!g_pEngineHeap)
+	HalfLife_InitExeFuncs();
+
+	if (!GameInit(cmdline, (unsigned char*)g_pEngineHeap, g_iEngineHeapSize, &g_ExeFuncs, "Player", 0))
 		return 0;
 
-	Launcher_GetCDKey = HalfLife_GetCDKey;
-	pfnLauncherValidGame = HalfLife_ValidGame;
-	pfnLauncherAuthenticate = HalfLife_Authenticate;
-
-	parms.basedir = g_szEngineBaseDirectory;
-	parms.cachedir = NULL;
-#if HLGBX_DEBUG
-	parms.argc = g_iDebugArgc;
-	parms.argv = g_ppDebugArgv;
-#else
-	parms.argc = 1;
-	parms.argv = g_pszEngineArgv;
-#endif
-	COM_InitArgv(parms.argc, parms.argv);
-	parms.argc = com_argc;
-	parms.argv = com_argv;
-
-	parms.membase = g_pEngineHeap;
-	parms.memsize = g_iEngineHeapSize;
-
-	Sys_Printf("Host_Init\n");
-
-	if (!Host_Init(&parms) || !Sys_InitializeGameDLL())
-		return 0;
-
-	ExecuteProfileSettings("Player");
+	SetStartupMode(1);
+	ForceReloadProfile("Player");
 	IN_ActivateMouse();
 	return 1;
+}
+
+/*
+==================
+HalfLife_GameFrame
+==================
+*/
+int HalfLife_GameFrame( float* previousTime, int* stateInfo )
+{
+	float time, elapsed;
+	int state;
+
+	HalfLife_UpdateInput(g_iInputModes[g_iInputModeDepth]);
+	PauseMenu_CheckInput();
+	g_fInGameFrame = 1;
+	time = HalfLife_FloatTime();
+	elapsed = time - *previousTime;
+	*previousTime = time;
+	state = Host_Frame(elapsed, DLL_ACTIVE, stateInfo);
+	g_fInGameFrame = 0;
+	g_iLauncherFrame++;
+	CD_WaitDiscFailure();
+	return state;
+}
+
+/*
+================
+HalfLife_RunGame
+================
+*/
+void HalfLife_RunGame( void )
+{
+	float previousTime;
+	int state, stateInfo;
+
+	HalfLife_PushInputMode();
+	HalfLife_SetInputMode(GAME_INPUT_MODE);
+	GameSetState(DLL_ACTIVE);
+	previousTime = HalfLife_FloatTime();
+	CD_ResumeMusic();
+
+	do
+	{
+		state = HalfLife_GameFrame(&previousTime, &stateInfo);
+	} while (state != DLL_PAUSED && state != DLL_CLOSE);
+
+	Cvar_SetValue("pause_sound", 0);
+	Pad_ClearActuators();
+
+	if (state == DLL_PAUSED)
+		CD_PauseMusic();
+	else
+		CD_StopMusic();
+
+	HalfLife_PopInputMode();
+}
+
+/*
+==================
+HalfLife_FloatTime
+==================
+*/
+float HalfLife_FloatTime( void )
+{
+	return Sys_Milliseconds() * 0.001f;
+}
+
+/*
+=====================
+HalfLife_InitExeFuncs
+=====================
+*/
+void HalfLife_InitExeFuncs( void )
+{
+	memset(&g_ExeFuncs, 0, sizeof(g_ExeFuncs));
+
+	g_ExeFuncs.fMMX = 1;
+	g_ExeFuncs.iCPUMhz = 2249;
+
+	g_ExeFuncs.VID_LockBuffer = VID_LockBuffer;
+	g_ExeFuncs.VID_UnlockBuffer = VID_UnlockBuffer;
+	g_ExeFuncs.VID_Shutdown = VID_Shutdown;
+	g_ExeFuncs.VID_Update = VID_Update;
+	g_ExeFuncs.VID_ForceLockState = VID_ForceLockState;
+	g_ExeFuncs.VID_ForceUnlockedAndReturnState = VID_ForceUnlockedAndReturnState;
+	g_ExeFuncs.VID_SetDefaultMode = VID_SetDefaultMode;
+	g_ExeFuncs.VID_GetExtModeDescription = VID_GetExtModeDescription;
+	g_ExeFuncs.VID_GetVID = VID_GetVID;
+	g_ExeFuncs.D_BeginDirectRect = D_BeginDirectRect;
+	g_ExeFuncs.D_EndDirectRect = D_EndDirectRect;
+	g_ExeFuncs.AppActivate = AppActivate;
+	g_ExeFuncs.CDAudio_Pause = CDAudio_Pause;
+	g_ExeFuncs.CDAudio_Resume = CDAudio_Resume;
+	g_ExeFuncs.CDAudio_Update = CDAudio_Update;
+	g_ExeFuncs.Launcher_InitCmds = Launcher_InitCmds;
+	g_ExeFuncs.ErrorMessage = ErrorMessage;
+	g_ExeFuncs.D_SurfaceCacheForRes = D_SurfaceCacheForRes;
+	g_ExeFuncs.Console_Printf = Console_Printf;
+	g_ExeFuncs.Launcher_GetCDKey = Launcher_GetCDKey;
+	g_ExeFuncs.Launcher_VerifyMessage = Launcher_VerifyMessage;
+	g_ExeFuncs.Launcher_GetCertificate = Launcher_GetCertificate;
+	g_ExeFuncs.Launcher_RequestNewClientCertificate = Launcher_RequestNewClientCertificate;
+	g_ExeFuncs.Launcher_ValidateClientCertificate = Launcher_ValidateClientCertificate;
+	g_ExeFuncs.Launcher_GetConnectionAuthData = Launcher_GetConnectionAuthData;
+	g_ExeFuncs.Launcher_unused1 = Launcher_unused1;
+	g_ExeFuncs.Launcher_unused2 = Launcher_unused2;
+	g_ExeFuncs.Launcher_ValidGame = Launcher_ValidGame;
+	g_ExeFuncs.Launcher_ChangeGameDirectory = Launcher_ChangeGameDirectory;
+	g_ExeFuncs.Launcher_GetVersion = Launcher_GetVersion;
+}
+
+/*
+=========================
+HalfLife_UpdateWindowVars
+=========================
+*/
+void HalfLife_UpdateWindowVars( void )
+{
+	wndrect_t rect;
+
+	rect.left = g_iWindowLeft;
+	rect.top = g_iWindowTop;
+	rect.right = g_iWindowLeft + g_iWindowSizeX;
+	rect.bottom = g_iWindowTop + g_iWindowSizeY;
+
+	VID_UpdateWindowVars(&rect, g_iWindowLeft + g_iWindowSizeX / 2, g_iWindowTop + g_iWindowSizeY / 2);
+}
+
+/*
+============
+VID_Update
+============
+*/
+void VID_Update( struct vrect_s* rects )
+{
+}
+
+/*
+============
+VID_Shutdown
+============
+*/
+void VID_Shutdown( void )
+{
+}
+
+/*
+==============
+VID_LockBuffer
+==============
+*/
+void VID_LockBuffer( void )
+{
+}
+
+/*
+================
+VID_UnlockBuffer
+================
+*/
+void VID_UnlockBuffer( void )
+{
+}
+
+/*
+===============================
+VID_ForceUnlockedAndReturnState
+===============================
+*/
+int VID_ForceUnlockedAndReturnState( void )
+{
+	return 0;
+}
+
+/*
+==================
+VID_ForceLockState
+==================
+*/
+int VID_ForceLockState( int lk )
+{
+	return 0;
+}
+
+/*
+=================
+D_BeginDirectRect
+=================
+*/
+void D_BeginDirectRect( int x, int y, unsigned char* pbitmap, int width, int height )
+{
+}
+
+/*
+===============
+D_EndDirectRect
+===============
+*/
+void D_EndDirectRect( int x, int y, int width, int height )
+{
+}
+
+/*
+============
+VID_GetVID
+============
+*/
+void VID_GetVID( struct viddef_s* pvid )
+{
+	if (pvid)
+		*pvid = g_LauncherVid;
+}
+
+/*
+==================
+VID_SetDefaultMode
+==================
+*/
+void VID_SetDefaultMode( void )
+{
+	IN_DeactivateMouse();
+}
+
+/*
+=========================
+VID_GetExtModeDescription
+=========================
+*/
+char* VID_GetExtModeDescription( int mode )
+{
+	return "Sean Mode";
+}
+
+/*
+==================
+Launcher_ValidGame
+==================
+*/
+int Launcher_ValidGame( void )
+{
+	return 1;
+}
+
+/*
+======================
+Launcher_VerifyMessage
+======================
+*/
+char* Launcher_VerifyMessage( int nLength, unsigned char* pKey, int nMsgLength, char* pMsg, int nSignLength, unsigned char* pSign )
+{
+	return pMsg;
+}
+
+/*
+=================
+Launcher_GetCDKey
+=================
+*/
+void Launcher_GetCDKey( char* pszCDKey, int* nLength, int* bDedicated )
+{
+	*bDedicated = 0;
+	*nLength = 13;
+	memcpy(pszCDKey, "2712128302580", 13);
+}
+
+/*
+=======================
+Launcher_GetCertificate
+=======================
+*/
+int Launcher_GetCertificate( void* pBuffer, int* nLength )
+{
+	return 2;
+}
+
+/*
+===================
+Launcher_GetVersion
+===================
+*/
+int Launcher_GetVersion( void )
+{
+	return 2249;
+}
+
+/*
+==================================
+Launcher_ValidateClientCertificate
+==================================
+*/
+int Launcher_ValidateClientCertificate( void* pBuffer, int nLength )
+{
+	return 1;
+}
+
+/*
+====================================
+Launcher_RequestNewClientCertificate
+====================================
+*/
+int Launcher_RequestNewClientCertificate( void )
+{
+	return 1;
+}
+
+/*
+==============
+Console_Printf
+==============
+*/
+void Console_Printf( char* fmt, ... )
+{
+	va_list argptr;
+	char text[1024];
+
+	va_start(argptr, fmt);
+	vsprintf(text, fmt, argptr);
+	va_end(argptr);
+}
+
+/*
+=================
+Launcher_InitCmds
+=================
+*/
+void Launcher_InitCmds( void )
+{
+}
+
+/*
+============================
+Launcher_ChangeGameDirectory
+============================
+*/
+void Launcher_ChangeGameDirectory( const char* pszNewDirectory )
+{
+}
+
+/*
+================
+Launcher_unused2
+================
+*/
+int Launcher_unused2( void )
+{
+	return 2;
+}
+
+/*
+==============================
+Launcher_GetConnectionAuthData
+==============================
+*/
+int Launcher_GetConnectionAuthData( void* pBuffer, int* nLength )
+{
+	return 2;
+}
+
+/*
+================
+Launcher_unused1
+================
+*/
+int Launcher_unused1( void )
+{
+	return 2;
+}
+
+/*
+============
+AppActivate
+============
+*/
+void AppActivate( int fActive, int minimize )
+{
+	HalfLife_ClearKeys();
+}
+
+/*
+=============
+CDAudio_Pause
+=============
+*/
+void CDAudio_Pause( void )
+{
+}
+
+/*
+==============
+CDAudio_Resume
+==============
+*/
+void CDAudio_Resume( void )
+{
+}
+
+/*
+==============
+CDAudio_Update
+==============
+*/
+void CDAudio_Update( void )
+{
+}
+
+/*
+====================
+D_SurfaceCacheForRes
+====================
+*/
+int D_SurfaceCacheForRes( int width, int height )
+{
+	int size, pix;
+
+	size = SURFCACHE_SIZE_AT_320X200;
+
+	pix = width * height * 2;
+	if (pix > 64000)
+		size += (pix - 64000) * 3;
+
+	return size;
 }
 
 /*
@@ -261,7 +667,7 @@ int HalfLife_Init( const char* executable )
 	Jade_InitMemory((HalfLife_MemorySize() - Jade_GetMemoryTrackSize()) & ~15);
 	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 
-	Sys_InitFloatTime();
+	Sys_InitMilliseconds();
 	Jade_PushMemoryHint();
 	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	Sys_SetDiscMode(0);
@@ -287,9 +693,10 @@ int HalfLife_Init( const char* executable )
 		return 0;
 
 	HL1_InitDictionaries();
+	LocalClients_InitCvars();
 	Mod_Init();
 
-	if (!GlobalPak_Load() || !HalfLife_InitEngine())
+	if (!GlobalPak_Load() || !HalfLife_InitEngine(g_szCommandLine))
 		return 0;
 
 	HalfLife_RegisterCvars();
@@ -576,70 +983,12 @@ int HalfLife_RunFrontend( void )
 }
 
 /*
-==================
-HalfLife_GameFrame
-==================
+============
+ErrorMessage
+============
 */
-int HalfLife_GameFrame( float* previousTime, int* stateInfo )
+void ErrorMessage( int nLevel, const char* pszErrorMessage )
 {
-	float time, elapsed;
-	int state;
-
-	HalfLife_UpdateInput(g_iInputModes[g_iInputModeDepth]);
-	PauseMenu_CheckInput();
-	g_fInGameFrame = 1;
-	time = Sys_FloatTime();
-	elapsed = time - *previousTime;
-	*previousTime = time;
-	state = Host_Frame(elapsed, DLL_ACTIVE, stateInfo);
-	g_fInGameFrame = 0;
-	g_iLauncherFrame++;
-	CD_WaitDiscFailure();
-	return state;
-}
-
-/*
-================
-HalfLife_RunGame
-================
-*/
-void HalfLife_RunGame( void )
-{
-	float previousTime;
-	int state, stateInfo;
-
-	HalfLife_PushInputMode();
-	HalfLife_SetInputMode(GAME_INPUT_MODE);
-	giActive = DLL_ACTIVE;
-	previousTime = Sys_FloatTime();
-	CD_ResumeMusic();
-
-	do
-	{
-		state = HalfLife_GameFrame(&previousTime, &stateInfo);
-	} while (state != DLL_PAUSED && state != DLL_CLOSE);
-
-	Cvar_SetValue("pause_sound", 0);
-	Pad_ClearActuators();
-
-	if (state == DLL_PAUSED)
-		CD_PauseMusic();
-	else
-		CD_StopMusic();
-
-	HalfLife_PopInputMode();
-}
-
-/*
-=================
-HalfLife_GetCDKey
-=================
-*/
-void HalfLife_GetCDKey( char* key, int* length, int* dedicated )
-{
-	*dedicated = 0;
-	*length = 13;
-	memcpy(key, "2712128302580", 13);
 }
 
 /*
@@ -668,8 +1017,14 @@ int main( int argc, char** argv )
 			}
 		}
 
-		g_iDebugArgc = argc;
-		g_ppDebugArgv = argv;
+		for (int i = 1; i < argc; i++)
+		{
+			if (strlen(g_szCommandLine) + strlen(argv[i]) + 2 > sizeof(g_szCommandLine))
+				break;
+
+			strcat(g_szCommandLine, argv[i]);
+			strcat(g_szCommandLine, " ");
+		}
 	}
 #endif
 
@@ -737,4 +1092,20 @@ void HalfLife_SetFrontendPack( const char* pack )
 		if (*p == '/')
 			*p = '\\';
 	}
+}
+
+/*
+==================
+HalfLife_ClearKeys
+==================
+*/
+void HalfLife_ClearKeys( void )
+{
+	int i;
+
+	for (i = 0; i < 256; i++)
+		Key_Event(i, 0);
+
+	Key_ClearStates();
+	IN_ClearStates();
 }

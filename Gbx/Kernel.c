@@ -6,7 +6,6 @@
 #include <kernel.h>
 #include <libcdvd.h>
 #include <loadfile.h>
-#include <setjmp.h>
 #include <sifrpc.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,13 +24,11 @@ struct sys_hostfile_s
 };
 
 extern void MemFS_Shutdown( void );
-extern jmp_buf host_abortserver;
 
 uint32_t sys_lastCount;
 uint64_t sys_ticks;
 uint64_t sys_milliseconds;
 int sys_discMode;
-int sys_inerror;
 
 /*
 ===============
@@ -281,11 +278,11 @@ int Sys_HostFileLength( sys_hostfile_t* file )
 }
 
 /*
-=================
-Sys_InitFloatTime
-=================
+====================
+Sys_InitMilliseconds
+====================
 */
-void Sys_InitFloatTime( void )
+void Sys_InitMilliseconds( void )
 {
 	sys_lastCount = cpu_ticks();
 }
@@ -338,51 +335,6 @@ void Sys_Delay( uint64_t milliseconds )
 
 	while (Sys_ElapsedMilliseconds(start, Sys_Milliseconds()) < milliseconds)
 		;
-}
-
-/*
-============
-Sys_Error
-============
-*/
-void Sys_Error( const char* fmt, ... )
-{
-	char text[1024];
-	va_list args;
-
-	va_start(args, fmt);
-	vsprintf(text, fmt, args);
-	va_end(args);
-
-	if (sys_inerror)
-		longjmp(host_abortserver, 2);
-
-	sys_inerror = 1;
-}
-
-/*
-============
-Sys_Printf
-============
-*/
-void Sys_Printf( const char* fmt, ... )
-{
-	char text[1024];
-	va_list args;
-
-	va_start(args, fmt);
-	vsprintf(text, fmt, args);
-	va_end(args);
-}
-
-/*
-=============
-Sys_FloatTime
-=============
-*/
-float Sys_FloatTime( void )
-{
-	return Sys_Milliseconds() * 0.001f;
 }
 
 /*

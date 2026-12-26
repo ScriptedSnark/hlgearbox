@@ -16,6 +16,7 @@ typedef float vec3_t[3];
 #include "cvar.h"
 #include "gl_tex.h"
 #include "mathlib.h"
+#include "qgl.h"
 #include "render.h"
 #include "sys.h"
 
@@ -539,6 +540,7 @@ void R_DrawSkyBox( void )
 	int		i;
 	vec3_t	normal;
 
+	GL_DisableMultitexture();
 	glDepthMask(GL_FALSE);
 
 	for (i = 0; i < 6; i++)

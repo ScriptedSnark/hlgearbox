@@ -100,6 +100,15 @@
     <ClCompile Include="..\..\engine\HlFileIO.c">
       <Filter>Engine</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\qgl.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\LocalClients.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\sys_ps2.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\Host.c">
       <Filter>Engine</Filter>
     </ClCompile>

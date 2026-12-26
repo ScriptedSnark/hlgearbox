@@ -300,7 +300,7 @@ void USBMouse_GetMovement( signed char* x, signed char* y )
 		if (mouse.connected != 1)
 			continue;
 
-		if (!sv_paused)
+		if (!sv.paused)
 		{
 			*x += (int)mouse.x;
 			*y += (int)mouse.y;

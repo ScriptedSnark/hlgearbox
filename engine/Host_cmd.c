@@ -164,14 +164,39 @@ int		r_dointerp = 1;
 
 char	gpszVersionString[32];
 
-int		(*pfnLauncherValidGame)( void );
-int		(*pfnLauncherAuthenticate)( void );
+extern int	(*Launcher_ValidGame)( void );
+extern int	(*Launcher_RequestNewClientCertificate)( void );
 
 SAVERESTOREDATA* g_pSaveBuffer;
 int		g_iSaveBufferSize;
 int		g_fUsingSaveBuffer;
 
 cvar_t gHostMap = { "HostMap", "C1A0" };
+
+/*
+=====================
+Sys_InitializeGameDLL
+=====================
+*/
+int Sys_InitializeGameDLL( void )
+{
+	Cbuf_Execute();
+	if (g_bIsGameDllInitialized)
+	{
+		Con_DPrintf("Sys_InitializeGameDLL called twice, skipping second call\n");
+		return 1;
+	}
+
+	g_bIsGameDllInitialized = 1;
+	if (!LoadEntityDLLs(host_parms.basedir))
+	{
+		g_bIsGameDllInitialized = 0;
+		return 0;
+	}
+	gEntityInterface.pfnGameInit();
+	Cbuf_Execute();
+	return 1;
+}
 
 /*
 ====================
@@ -705,7 +730,7 @@ qboolean Host_ValidGame( void )
 		return FALSE;
 	}
 
-	if (pfnLauncherValidGame && !pfnLauncherValidGame())
+	if (Launcher_ValidGame && !Launcher_ValidGame())
 	{
 		Con_DPrintf("Unable to launch game\n");
 		return FALSE;
@@ -786,7 +811,7 @@ void Host_Map( const char* mapstring, const char* mapName, int loadGame )
 
 		sv.loadgame = TRUE;
 		sv_canpause = FALSE;
-		sv_paused = TRUE;		// pause until all clients connect
+		sv.paused = TRUE;		// pause until all clients connect
 		SV_ActivateServer(FALSE);
 	}
 	else
@@ -866,6 +891,9 @@ void Host_Map_f( void )
 		Con_Printf("' not found on server\n");
 		return;
 	}
+
+	if (svs.maxclients > 1 && !sv_lan.value)
+		Host_CheckAuthentication();
 
 	Cvar_Set("HostMap", name);
 	Host_Map(mapstring, name, FALSE);
@@ -2878,23 +2906,6 @@ void Host_ClearSaveDirectory( void )
 }
 
 /*
-==================
-EngineFprintf
-==================
-*/
-void EngineFprintf( FILE* pfile, char* szFmt, ... )
-{
-	static char	szOut[1024];
-	va_list		argptr;
-
-	va_start(argptr, szFmt);
-	vsnprintf(szOut, sizeof(szOut), szFmt, argptr);
-	va_end(argptr);
-
-	MemFS_Printf((MemFile*)pfile, "%s", szOut);
-}
-
-/*
 ======================
 Host_ClearGameState
 ======================
@@ -2931,7 +2942,7 @@ void Host_Changelevel2_f( void )
 		return;
 	}
 
-	if (!sv.active || sv_paused)
+	if (!sv.active || sv.paused)
 	{
 		Con_Printf("Only the server may changelevel\n");
 		return;
@@ -2983,7 +2994,7 @@ void Host_Changelevel2_f( void )
 
 	sv_canpause = FALSE;
 	sv.loadgame = TRUE;
-	sv_paused = TRUE;		// pause until all clients connect
+	sv.paused = TRUE;		// pause until all clients connect
 	gGlobalVariables.time = sv.time;
 
 	if (newUnit && sv_newunit.value)
@@ -3280,7 +3291,7 @@ void Host_Pause_f( void )
 
 	if (cmd_source == src_command)
 	{
-		if (sv_canpause == 1 && sv_paused)
+		if (sv_canpause == 1 && sv.paused)
 		{
 			key_dest = key_game;
 			if ((unsigned int)localClient < PAD_PORTS)
@@ -3307,8 +3318,8 @@ void Host_Pause_f( void )
 	if (sv_canpause != 1)
 		return;
 
-	sv_paused ^= 1;
-	if (sv_paused)
+	sv.paused ^= 1;
+	if (sv.paused)
 	{
 		PauseMenu_Open(localClient);
 		Pad_PauseActuators();
@@ -3321,7 +3332,7 @@ void Host_Pause_f( void )
 		Pad_ResumeActuators();
 	}
 	MSG_WriteByte(&sv.reliable_datagram, svc_setpause);
-	MSG_WriteByte(&sv.reliable_datagram, sv_paused);
+	MSG_WriteByte(&sv.reliable_datagram, sv.paused);
 }
 
 //============================================================================
@@ -3412,7 +3423,7 @@ void Host_Spawn_f( void )
 	if (sv.loadgame)
 	{	// loaded games are fully inited already
 		// if this is the last client to be connected, unpause
-		sv_paused = FALSE;
+		sv.paused = FALSE;
 		sv_canpause = TRUE;
 	}
 	else
@@ -4419,7 +4430,7 @@ Host_GetCertificate_f
 void Host_GetCertificate_f( void )
 {
 	Con_Printf("Trying to authenticate with WON servers\n");
-	if (pfnLauncherAuthenticate && pfnLauncherAuthenticate())
+	if (Launcher_RequestNewClientCertificate())
 		Con_Printf("WON Authentication successful\n");
 	else
 		Con_Printf("Failed to authenticate\n");

@@ -47,18 +47,6 @@ typedef struct
 	entity_state_t entities[MAX_PACKET_ENTITIES];
 } full_packet_entities_t;
 
-typedef struct modinfo_s
-{
-	int bIsMod;
-	char szInfo[256];
-	char szDL[256];
-	char szHLVersion[32];
-	int version;
-	int size;
-	int svonly;
-	int cldll;
-} modinfo_t;
-
 // This many players on a Lan with same key, is ok.
 #define MAX_IDENTICAL_CDKEYS	5
 
@@ -154,9 +142,7 @@ char	gNullString[1];
 globalvars_t gGlobalVariables;
 DLL_FUNCTIONS gEntityInterface;
 
-int		sv_paused;
 int		current_skill;
-int		sv_lan_auth = 0;
 
 modinfo_t	gmodinfo;
 
@@ -1305,7 +1291,7 @@ void SV_ConnectClient( void )
 		}
 	}
 
-	if ((sv_lan_auth || sv_lan.value) && !NET_IsLocalAddress(net_from) &&
+	if ((gfUseLANAuthentication || sv_lan.value) && !NET_IsLocalAddress(net_from) &&
 		!NET_CompareClassBAdr(net_from, net_local_adr) && !NET_IsReservedAdr(net_from))
 	{
 		SV_RejectConnection(&adr, "LAN servers are restricted to local clients (class C).\n");
@@ -1429,7 +1415,7 @@ void SV_ConnectClient( void )
 
 	if (nAuthProtocol == PROTOCOL_HASHEDCDKEY)
 	{
-		if (!sv_lan_auth)
+		if (!gfUseLANAuthentication)
 		{
 			SV_RejectConnection(&adr, "Invalid authentication message.\n");
 			return;
@@ -1617,9 +1603,21 @@ void SVC_GetChallenge( void )
 	challenge = BigLong(g_rg_sv_challenges[i].challenge);
 	memcpy(data + 21, &challenge, sizeof(challenge));
 
-	sv_lan_auth = 1;
-	Con_DPrintf("Server requiring authentication\n");
-	data[25] = PROTOCOL_HASHEDCDKEY;
+	if (sv.active && svs.maxclients > 1 && !sv_lan.value)
+		Host_CheckAuthentication();
+	else
+		gfUseLANAuthentication = TRUE;
+
+	if (gfUseLANAuthentication)
+	{
+		Con_DPrintf("Server requiring authentication\n");
+		data[25] = PROTOCOL_HASHEDCDKEY;
+	}
+	else
+	{
+		Con_DPrintf("Server requiring WON authentication\n");
+		data[25] = PROTOCOL_AUTHCERTIFICATE;
+	}
 
 	NET_SendPacket(NS_SERVER, sizeof(data), data, net_from, net_from.socket);
 }
@@ -4175,7 +4173,7 @@ int SV_SpawnServer( const char* server, const char* startspot )
 	gGlobalVariables.maxClients = svs.maxclients;
 
 	sv.state = ss_loading;
-	sv_paused = FALSE;
+	sv.paused = FALSE;
 	sv_canpause = TRUE;
 
 	// Set initial time values.

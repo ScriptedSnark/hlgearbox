@@ -2,6 +2,7 @@
 #include "GUIRuntime.h"
 #include "GUIScreen.h"
 #include "../engine/gl_tex.h"
+#include "../engine/qgl.h"
 #include <GL/gl.h>
 #include <ctype.h>
 #include <malloc.h>
@@ -393,6 +394,7 @@ void CGUIElementCaption::DrawText( const char* pText, int x, int y, const float*
 	glEnable(GL_ALPHA_TEST);
 	glDisable(GL_DEPTH_TEST);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	GL_DisableMultitexture();
 
 	int left = x;
 	int lineHeight = 5 + (int)(g_pGUICaptionFont->rowHeight * m_flScaleY);

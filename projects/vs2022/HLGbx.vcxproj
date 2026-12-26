@@ -101,6 +101,9 @@
     <ClCompile Include="..\..\engine\Gl_model.c" />
     <ClCompile Include="..\..\engine\HlCdFileIO.c" />
     <ClCompile Include="..\..\engine\HlFileIO.c" />
+    <ClCompile Include="..\..\engine\qgl.c" />
+    <ClCompile Include="..\..\engine\LocalClients.c" />
+    <ClCompile Include="..\..\engine\sys_ps2.c" />
     <ClCompile Include="..\..\engine\Host.c" />
     <ClCompile Include="..\..\engine\Host_cmd.c" />
     <ClCompile Include="..\..\engine\Pr_edict.c" />

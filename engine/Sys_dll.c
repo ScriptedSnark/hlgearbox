@@ -3,7 +3,9 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 typedef float vec3_t[3];
 #include "const.h"
@@ -20,18 +22,23 @@ typedef float vec3_t[3];
 #include "mathlib.h"
 #include "pmove.h"
 #include "pr_cmds.h"
+#include "pr_dlls.h"
 #include "pr_edict.h"
 #include "r_studio.h"
 #include "server.h"
 #include "sv_log.h"
 #include "sv_move.h"
 #include "sys.h"
+#include "../Gbx/Kernel.h"
 
 void AlertMessage( ALERT_TYPE atype, char* szFmt, ... );
 
 extern cvar_t developer;
 
 int g_bIsGameDllInitialized;
+
+extensiondll_t g_rgextdll[MAX_EXT_DLLS];
+int g_iextdllMac;
 
 
 /*
@@ -66,6 +73,55 @@ byte* PF_LoadFileForMe( char* filename, int* length )
 
 /*
 ================
+GetDispatch
+
+Gets a dllexported function from the first DLL that exports it
+Returns functions to dispatch events to entities
+================
+*/
+void* GetDispatch( char* pname )
+{
+	return NULL;
+}
+
+/*
+================
+FindAddressInTable
+================
+*/
+char* FindAddressInTable( extensiondll_t* pDll, unsigned int function )
+{
+	int	i;
+
+	for (i = 0; i < pDll->functionCount; i++)
+	{
+		if (pDll->functionTable[i].pFunction == function)
+			return pDll->functionTable[i].pFunctionName;
+	}
+
+	return NULL;
+}
+
+/*
+================
+FindNameInTable
+================
+*/
+unsigned int FindNameInTable( extensiondll_t* pDll, const char* pName )
+{
+	int	i;
+
+	for (i = 0; i < pDll->functionCount; i++)
+	{
+		if (!strcmp(pName, pDll->functionTable[i].pFunctionName))
+			return pDll->functionTable[i].pFunction;
+	}
+
+	return 0;
+}
+
+/*
+================
 FunctionFromName
 
 Gets the index of an exported function
@@ -73,6 +129,16 @@ Gets the index of an exported function
 */
 unsigned long FunctionFromName( const char* pName )
 {
+	int	i;
+	unsigned int function;
+
+	for (i = 0; i < g_iextdllMac; i++)
+	{
+		function = FindNameInTable(&g_rgextdll[i], pName);
+		if (function)
+			return function;
+	}
+
 	Con_Printf("Can't find proc: %s\n", pName);
 	return 0;
 }
@@ -86,8 +152,30 @@ Gets the name of an exported function
 */
 const char* NameForFunction( unsigned long function )
 {
+	int i;
+	char* pName;
+
+	for (i = 0; i < g_iextdllMac; i++)
+	{
+		pName = FindAddressInTable(&g_rgextdll[i], function);
+		if (pName)
+			return pName;
+	}
+
 	Con_Printf("Can't find address: %08lx\n", function);
 	return NULL;
+}
+
+/*
+===============
+GetIOFunction
+
+Gets a dllexported function from the first DLL that exports it
+===============
+*/
+void* GetIOFunction( char* pName )
+{
+	return GetDispatch(pName);
 }
 
 enginefuncs_t g_engfuncsExportedToDlls =
@@ -217,14 +305,65 @@ enginefuncs_t g_engfuncsExportedToDlls =
 
 /*
 ==============
+DLL_SetModKey
+==============
+*/
+void DLL_SetModKey( modinfo_t* pinfo, char* pkey, char* pvalue )
+{
+	if (!strcasecmp(pkey, "url_info"))
+	{
+		pinfo->bIsMod = TRUE;
+		strcpy(pinfo->szInfo, pvalue);
+	}
+	else if (!strcasecmp(pkey, "url_dl"))
+	{
+		pinfo->bIsMod = TRUE;
+		strcpy(pinfo->szDL, pvalue);
+	}
+	else if (!strcasecmp(pkey, "version"))
+	{
+		pinfo->bIsMod = TRUE;
+		pinfo->version = atoi(pvalue);
+	}
+	else if (!strcasecmp(pkey, "size"))
+	{
+		pinfo->bIsMod = TRUE;
+		pinfo->size = atoi(pvalue);
+	}
+	else if (!strcasecmp(pkey, "svonly"))
+	{
+		pinfo->bIsMod = TRUE;
+		pinfo->svonly = atoi(pvalue) ? TRUE : FALSE;
+	}
+	else if (!strcasecmp(pkey, "cldll"))
+	{
+		pinfo->bIsMod = TRUE;
+		pinfo->cldll = atoi(pvalue) ? TRUE : FALSE;
+	}
+	else if (!strcasecmp(pkey, "hlversion"))
+	{
+		strcpy(pinfo->szHLVersion, pvalue);
+	}
+
+	Con_Printf("DLL:  %s - %s\n", pkey, pvalue);
+}
+
+/*
+==============
 LoadEntityDLLs
 ==============
 */
-int LoadEntityDLLs( void )
+int LoadEntityDLLs( const char* szBaseDir )
 {
 	const char* description;
 
-	GiveFnptrsToDll(&g_engfuncsExportedToDlls, &gGlobalVariables);
+	SV_ResetModInfo();
+
+	g_iextdllMac = 0;
+	memset(g_rgextdll, 0, sizeof(g_rgextdll));
+
+	LoadThisDll(NULL);
+
 	if (!GetEntityAPI(&gEntityInterface, INTERFACE_VERSION))
 	{
 		Sys_Error("Invalid DLL version!");
@@ -234,9 +373,76 @@ int LoadEntityDLLs( void )
 	Con_Printf("----------------------\n");
 	description = gEntityInterface.pfnGetGameDescription();
 	Con_Printf("Dlls loaded for game:\n%s\n", description);
-	Con_Printf(" -- unmodified game.\n");
+
+	if (gmodinfo.bIsMod)
+	{
+		Con_Printf("Modification info:\n");
+		Con_Printf("Site:  %s\n", gmodinfo.szInfo);
+		Con_Printf("D/L :  %s\n", gmodinfo.szDL);
+		Con_Printf("Ver.:  %i\n", gmodinfo.version);
+		Con_Printf("Size:  %.2f MB\n", gmodinfo.size / (1024.0f * 1024.0f));
+
+		if (gmodinfo.svonly)
+			Con_Printf("Server side\n");
+		if (gmodinfo.cldll)
+			Con_Printf("New client.dll\n");
+	}
+	else
+	{
+		Con_Printf(" -- unmodified game.\n");
+	}
+
 	Con_Printf("----------------------\n");
 	return 1;
+}
+
+/*
+==============
+LoadThisDll
+
+Try to load a single DLL.  If it conforms to spec, keep it loaded, and add relevant
+info to the DLL directory.  If not, ignore it entirely.
+==============
+*/
+void LoadThisDll( const char* szDllFilename )
+{
+	extensiondll_t* pextdll;
+
+	GiveFnptrsToDll(&g_engfuncsExportedToDlls, &gGlobalVariables);
+
+	pextdll = &g_rgextdll[g_iextdllMac++];
+
+	memset(pextdll, 0, sizeof(*pextdll));
+	pextdll->lDLLHandle = (void*)1;
+}
+
+/*
+==============
+ReleaseEntityDlls
+
+Release all entity dlls
+==============
+*/
+void ReleaseEntityDlls( void )
+{
+	g_bIsGameDllInitialized = FALSE;
+}
+
+/*
+==============
+EngineFprintf
+==============
+*/
+void EngineFprintf( FILE* pfile, char* szFmt, ... )
+{
+	va_list		argptr;
+	static char szOut[1024];
+
+	va_start(argptr, szFmt);
+	vsprintf(szOut, szFmt, argptr);
+	va_end(argptr);
+
+	FS_FPrintf(pfile, "%s", szOut);
 }
 
 /*
@@ -285,29 +491,4 @@ void AlertMessage( ALERT_TYPE atype, char* szFmt, ... )
 	}
 
 	va_end(argptr);
-}
-
-/*
-=====================
-Sys_InitializeGameDLL
-=====================
-*/
-int Sys_InitializeGameDLL( void )
-{
-	Cbuf_Execute();
-	if (g_bIsGameDllInitialized)
-	{
-		Con_DPrintf("Sys_InitializeGameDLL called twice, skipping second call\n");
-		return 1;
-	}
-
-	g_bIsGameDllInitialized = 1;
-	if (!LoadEntityDLLs())
-	{
-		g_bIsGameDllInitialized = 0;
-		return 0;
-	}
-	gEntityInterface.pfnGameInit();
-	Cbuf_Execute();
-	return 1;
 }

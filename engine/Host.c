@@ -63,28 +63,22 @@ float		oldrealtime;		// last frame run
 
 int			host_framecount;
 int			host_hunklevel;
-int			host_numclients = 1;
-
-int			isDedicated;
 
 jmp_buf 	host_abortserver;
 
 unsigned short* host_basepal;
 
-int			giActive;
-int			giSubState;
-int			giStateInfo;
-int			scr_skipupdate;
-
-extern int	g_bIsGameDllInitialized;
 extern int	scr_disabled_for_loading;
+extern int	g_bForceReloadOnCA_Active;
+extern char	g_szProfileName[64];
 
-int			g_bForceReloadOnCA_Active;
-char		g_szProfileName[64];
+extern void	(*VID_Shutdown)( void );
+extern void	(*CDAudio_Update)( void );
+extern void	(*Launcher_InitCmds)( void );
+extern int	(*Launcher_GetCertificate)( void* pBuffer, int* nLength );
+extern int	(*Launcher_RequestNewClientCertificate)( void );
 
 extern char	gpszVersionString[32];
-
-void		(*Launcher_Frame)( void );
 
 // Master server
 int			gfNoMasterServer = FALSE;
@@ -114,6 +108,43 @@ void ClientDLL_Init( void );
 void ClientDLL_Shutdown( void );
 void ClientDLL_UpdateClientData( int localClient );
 void Host_ClearClients( qboolean bFramesOnly );
+
+/*
+================
+Host_CheckAuthentication
+================
+*/
+void Host_CheckAuthentication( void )
+{
+	char	szCertificate[2048];
+	int		nLength;
+	float	fTime;
+
+	if (!Launcher_GetCertificate || !Launcher_RequestNewClientCertificate || noip)
+	{
+		gfUseLANAuthentication = TRUE;
+		return;
+	}
+
+	fTime = Sys_FloatTime();
+
+	if (Launcher_GetCertificate(szCertificate, &nLength) != 2)
+	{
+		Con_Printf("Trying to authenticate with WON servers\n");
+
+		if (!Launcher_RequestNewClientCertificate() ||
+			Launcher_GetCertificate(szCertificate, &nLength) != 2)
+		{
+			gfUseLANAuthentication = TRUE;
+			return;
+		}
+
+		Con_Printf("WON Authentication successful\n");
+	}
+
+	gfUseLANAuthentication = FALSE;
+	cls[0].connect_time += Sys_FloatTime() - fTime;
+}
 
 /*
 ================
@@ -621,7 +652,6 @@ void Host_ShutdownServer( int crash )
 	SV_ClearEntities();
 
 	memset(&sv, 0, sizeof(server_t));
-	sv_paused = FALSE;
 
 	//
 	// clear structures
@@ -750,7 +780,7 @@ void Host_ServerFrame( void )
 
 // move things around and think
 // always pause in single player if in console or menus
-	if (!sv_paused && (svs.maxclients > 1 || (key_dest == key_game && (cls[0].state == ca_active || cls[0].state == ca_dedicated))))
+	if (!sv.paused && (svs.maxclients > 1 || (key_dest == key_game && (cls[0].state == ca_active || cls[0].state == ca_dedicated))))
 		SV_Physics();
 
 	// Send the results of movement and physics to the clients
@@ -775,7 +805,7 @@ void Master_RequestHeartbeat( master_t* p )
 	int			active;          // Number of active client connections
 	char		szGameDir[MAX_OSPATH];
 
-	if (noip || !p)
+	if (gfUseLANAuthentication || !p)
 		return;
 
 	// Still waiting on challenge response?
@@ -826,7 +856,7 @@ void Master_Heartbeat( void )
 	master_t*	p;
 
 	if (gfNoMasterServer ||      // We are ignoring heartbeats
-		noip ||
+		gfUseLANAuthentication ||
 		sv_lan.value ||
 		(svs.maxclients <= 1) ||  // not a multiplayer server.
 		!sv.active)
@@ -871,7 +901,7 @@ void Master_Shutdown( qboolean bUnload )
 	master_t*	next;
 
 	if (gfNoMasterServer ||      // We are ignoring heartbeats
-		noip ||
+		gfUseLANAuthentication ||
 		sv_lan.value ||
 		(svs.maxclients <= 1))   // not a multiplayer server.
 		return;
@@ -994,7 +1024,7 @@ void Master_Init( void )
 	int			count = 0;
 	qboolean	bIgnore;
 
-	if (gfNoMasterServer || noip || sv_lan.value)
+	if (gfNoMasterServer || gfUseLANAuthentication || sv_lan.value)
 		return;
 
 	if (svs.maxclients <= 1 || initialized)
@@ -1297,8 +1327,8 @@ void _Host_Frame( float time )
 		}
 	}
 
-	if (Launcher_Frame)
-		Launcher_Frame();
+	if (CDAudio_Update)
+		CDAudio_Update();
 
 	time1 = time4;
 	time4 = Sys_FloatTime();
@@ -1310,19 +1340,6 @@ void _Host_Frame( float time )
 	}
 
 	host_framecount++;
-}
-
-/*
-==============================
-ExecuteProfileSettings
-
-==============================
-*/
-void ExecuteProfileSettings( const char* pszProfileName )
-{
-	Cbuf_AddText("exec config.cfg\n");
-	Cbuf_Execute();
-	Key_SetBinding(K_ESCAPE, "cancelselect");
 }
 
 /*
@@ -1487,6 +1504,8 @@ int Host_Init( quakeparms_t* parms )
 		for (i = 0; i < MAX_LOCAL_CLIENTS; i++)
 			CL_RegisterInputCvars(i);
 		IN_InitMouse();
+
+		Launcher_InitCmds();
 	}
 
 	// Execute valve.rc
@@ -1557,7 +1576,10 @@ void Host_Shutdown( void )
 
 	Con_Shutdown();
 
-	g_bIsGameDllInitialized = FALSE;
+	if (cls[0].state != ca_dedicated)
+		VID_Shutdown();
+
+	ReleaseEntityDlls();
 
 	CL_Shutdown(0);
 

@@ -37,6 +37,17 @@ extern const char* gl_renderer;
 extern const char* gl_version;
 extern const char* gl_extensions;
 
+typedef struct wndrect_s
+{
+	int left;
+	int top;
+	int right;
+	int bottom;
+} wndrect_t;
+
+void VID_UpdateWindowVars( wndrect_t* prc, int x, int y );
+void VID_UpdateVID( viddef_t* pvid );
+
 int VID_Init( const unsigned short* palette );
 int GL_InitVideo( int pal );
 void GL_Init( void );

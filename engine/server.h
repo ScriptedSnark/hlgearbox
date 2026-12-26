@@ -109,9 +109,22 @@ typedef enum
 	ss_active
 } server_state_t;
 
+typedef struct modinfo_s
+{
+	int bIsMod;
+	char szInfo[256];
+	char szDL[256];
+	char szHLVersion[32];
+	int version;
+	int size;
+	int svonly;
+	int cldll;
+} modinfo_t;
+
 typedef struct server_s
 {
 	int active;			// false if only a net client
+	int paused;
 	int loadgame;			// handle connections specially
 	float time;
 	char name[64];			// map name
@@ -160,7 +173,7 @@ extern	client_t* host_client;
 
 extern	struct edict_s* sv_player;
 
-extern	int		sv_paused, sv_canpause;
+extern	int		sv_canpause;
 extern	int		sv_playermodel;
 extern	int		current_skill;
 
@@ -182,6 +195,8 @@ extern	cvar_t	sv_idealpitchscale, sv_showcmd;
 //
 void SV_Init( void );
 void SV_CountPlayers( int* clients, int* spectators );
+extern	modinfo_t	gmodinfo;
+
 void SV_ResetModInfo( void );
 void SV_Logos_f( void );
 

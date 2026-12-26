@@ -118,7 +118,7 @@ vec3_t cam_ofs;
 int cam_thirdperson;
 int cam_mousemove; //true if we are moving the cam with the mouse, False if not
 int cam_distancemove;
-int window_center_x, window_center_y;
+extern int window_center_x, window_center_y;
 int cam_old_mouse_x, cam_old_mouse_y; //holds the last ticks mouse movement
 struct
 {
@@ -1507,17 +1507,6 @@ cvar_t	joy_forwardsensitivity = { "joyforwardsensitivity", "-1.0" };
 cvar_t	joy_sidesensitivity = { "joysidesensitivity", "-1.0" };
 cvar_t	joy_wwhack1 = { "joywwhack1", "0.0" };
 cvar_t	joy_wwhack2 = { "joywwhack2", "0.0" };
-cvar_t	joypitchsensitivity[MAX_LOCAL_CLIENTS] =
-{
-	{ "joypitchsensitivity_0", "1.0", FCVAR_CONFIG },
-	{ "joypitchsensitivity_1", "1.0", FCVAR_CONFIG }
-};
-cvar_t	joyyawsensitivity[MAX_LOCAL_CLIENTS] =
-{
-	{ "joyyawsensitivity_0", "-1.0", FCVAR_CONFIG },
-	{ "joyyawsensitivity_1", "-1.0", FCVAR_CONFIG }
-};
-
 extern float	mouse_sensitivity;
 
 /*

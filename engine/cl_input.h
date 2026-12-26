@@ -35,6 +35,7 @@ extern cvar_t cl_yawspeed, cl_pitchspeed, cl_pitchup, cl_pitchdown, lookspring;
 extern cvar_t cl_forwardspeed;
 extern cvar_t cl_nodelta;
 extern cvar_t sensitivity[MAX_LOCAL_CLIENTS];
+extern cvar_t joyyawsensitivity[MAX_LOCAL_CLIENTS], joypitchsensitivity[MAX_LOCAL_CLIENTS];
 extern cvar_t lookstrafe, m_filter;
 extern cvar_t m_yaw[MAX_LOCAL_CLIENTS], m_forward[MAX_LOCAL_CLIENTS], m_side[MAX_LOCAL_CLIENTS];
 extern int iMouseInUse;

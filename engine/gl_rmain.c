@@ -18,6 +18,7 @@ typedef float vec3_t[3];
 #include "gl_tex.h"
 #include "host.h"
 #include "mathlib.h"
+#include "qgl.h"
 #include "render.h"
 #include "r_part.h"
 #include "r_studio.h"
@@ -417,6 +418,8 @@ void R_DrawSpriteModel( cl_entity_t* e, int localClient )
 		height = (frame->frame->height >> 1) * scale;
 	}
 
+	GL_DisableMultitexture();
+
 	GL_Bind(frame->texture);
 
 	glEnable(GL_ALPHA_TEST);
@@ -704,6 +707,7 @@ void R_PolyBlend( int localClient )
 
 	sf = &cl_screenfade[localClient];
 
+	GL_DisableMultitexture();
 	glDisable(GL_ALPHA_TEST);
 	glEnable(GL_BLEND);
 	glDisable(GL_DEPTH_TEST);
@@ -1121,6 +1125,8 @@ void R_RenderScene( int localClient )
 	R_DrawTStudioOnList(localClient);
 
 	S_ExtraUpdate(localClient);	// don't let sound get messed up if going slow
+
+	GL_DisableMultitexture();
 
 	R_DrawParticles(localClient);
 }

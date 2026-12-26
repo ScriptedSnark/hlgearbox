@@ -5,6 +5,10 @@
 #include <kernel.h>
 #include <math.h>
 #include <string.h>
+#include <timer.h>
+
+#define CPU_CLOCK		294912000.0f
+#define FPS_FRAMES		6
 
 #define VIF1_FBRST	(*(volatile unsigned int*)0x10003c10)
 #define VIF1_ERR	(*(volatile unsigned int*)0x10003c20)
@@ -184,6 +188,7 @@ void GL_Flip( void );
 void GL_InitVUMemory( void );
 int GL_VBlank( int cause );
 uint64_t* GL_ClearBuffer( void );
+void GL_Printf( int x, int y, const char* fmt, ... );
 uint64_t* GL_PacketBuffer( void );
 uint64_t* GL_BuildMatrices( uint64_t* packet );
 void GL_BuildDraw( uint64_t* packet, int format );
@@ -425,7 +430,35 @@ GL_EndFrame
 */
 void GL_EndFrame( void )
 {
+	static unsigned int	times[FPS_FRAMES];
+	static uint64_t		total;
+	static int			frame;
+	static unsigned int	last;
+	unsigned int		current, delta;
+
 	g_iFrameCount++;
+
+	current = cpu_ticks();
+
+	if (last < current)
+		delta = current - last;
+	else
+		delta = current - 1 - last;
+
+	last = current;
+
+	if (CPU_CLOCK / delta > 3.0f)
+	{
+		total -= times[frame];
+		times[frame] = delta;
+		total += delta;
+
+		frame++;
+		if (frame >= FPS_FRAMES)
+			frame = 0;
+	}
+
+	GL_Printf(0, 0, "FPS %.0f", CPU_CLOCK / (float)(total / FPS_FRAMES));
 
 	GL_StopDrawing();
 	GL_Flip();
@@ -1339,6 +1372,15 @@ uint64_t* GL_ClearBuffer( void )
 
 	g_iClearBuffer = 1;
 	return (uint64_t*)SCRATCHPAD;
+}
+
+/*
+===============
+GL_Printf
+===============
+*/
+void GL_Printf( int x, int y, const char* fmt, ... )
+{
 }
 
 /*
