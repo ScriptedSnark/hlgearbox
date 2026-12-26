@@ -54,84 +54,7 @@ void SystemSave_WriteVariables( MemFile* pFile, int flags )
 	}
 }
 
-/*
-========================
-SystemSave_WriteBindings
-========================
-*/
-void SystemSave_WriteBindings( MemFile* pFile )
-{
-	for (int i = 0; i < MAX_KEYS; i++)
-	{
-		if (keybindings[i] && keybindings[i][0])
-			MemFS_Printf(pFile, "bind \"%s\" \"%s\"\r\n", Key_KeynumToString(i), keybindings[i]);
-	}
-}
-
-/*
-======================
-SystemSave_WriteConfig
-======================
-*/
-void SystemSave_WriteConfig( MemFile* pFile )
-{
-	MemFS_Printf(pFile, "unbindall\n");
-	SystemSave_WriteBindings(pFile);
-	SystemSave_WriteVariables(pFile, FCVAR_CONFIG);
-
-	for (int i = 0; i < MAX_LOCAL_CLIENTS; i++)
-	{
-		if (in_mlook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+mlook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-mlook %d\r\n", i);
-
-		if (in_jlook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+jlook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-jlook %d\r\n", i);
-
-		if (in_leftStickXLook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+leftStickXLook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-leftStickXLook %d\r\n", i);
-
-		if (in_leftStickYLook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+leftStickYLook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-leftStickYLook %d\r\n", i);
-
-		if (in_rightStickXLook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+rightStickXLook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-rightStickXLook %d\r\n", i);
-
-		if (in_rightStickYLook[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+rightStickYLook %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-rightStickYLook %d\r\n", i);
-
-		if (in_leftStickForwardMove[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+leftStickForwardMove %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-leftStickForwardMove %d\r\n", i);
-
-		if (in_leftStickSideMove[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+leftStickSideMove %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-leftStickSideMove %d\r\n", i);
-
-		if (in_rightStickForwardMove[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+rightStickForwardMove %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-rightStickForwardMove %d\r\n", i);
-
-		if (in_rightStickSideMove[i].state & KB_DOWN)
-			MemFS_Printf(pFile, "+rightStickSideMove %d\r\n", i);
-		else
-			MemFS_Printf(pFile, "-rightStickSideMove %d\r\n", i);
-	}
-}
+void SystemSave_WriteConfig( MemFile* pFile );
 
 /*
 ========================
@@ -653,4 +576,85 @@ SystemSave_VerifyCard
 int SystemSave_VerifyCard( int iSlot )
 {
 	return MemoryCard_CardChanged(iSlot - 1) != 1;
+}
+
+void SystemSave_WriteBindings( MemFile* pFile );
+
+/*
+======================
+SystemSave_WriteConfig
+======================
+*/
+void SystemSave_WriteConfig( MemFile* pFile )
+{
+	MemFS_Printf(pFile, "unbindall\n");
+	SystemSave_WriteBindings(pFile);
+	SystemSave_WriteVariables(pFile, FCVAR_CONFIG);
+
+	for (int i = 0; i < MAX_LOCAL_CLIENTS; i++)
+	{
+		if (in_mlook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+mlook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-mlook %d\r\n", i);
+
+		if (in_jlook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+jlook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-jlook %d\r\n", i);
+
+		if (in_leftStickXLook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+leftStickXLook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-leftStickXLook %d\r\n", i);
+
+		if (in_leftStickYLook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+leftStickYLook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-leftStickYLook %d\r\n", i);
+
+		if (in_rightStickXLook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+rightStickXLook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-rightStickXLook %d\r\n", i);
+
+		if (in_rightStickYLook[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+rightStickYLook %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-rightStickYLook %d\r\n", i);
+
+		if (in_leftStickForwardMove[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+leftStickForwardMove %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-leftStickForwardMove %d\r\n", i);
+
+		if (in_leftStickSideMove[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+leftStickSideMove %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-leftStickSideMove %d\r\n", i);
+
+		if (in_rightStickForwardMove[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+rightStickForwardMove %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-rightStickForwardMove %d\r\n", i);
+
+		if (in_rightStickSideMove[i].state & KB_DOWN)
+			MemFS_Printf(pFile, "+rightStickSideMove %d\r\n", i);
+		else
+			MemFS_Printf(pFile, "-rightStickSideMove %d\r\n", i);
+	}
+}
+
+/*
+========================
+SystemSave_WriteBindings
+========================
+*/
+void SystemSave_WriteBindings( MemFile* pFile )
+{
+	for (int i = 0; i < MAX_KEYS; i++)
+	{
+		if (keybindings[i] && keybindings[i][0])
+			MemFS_Printf(pFile, "bind \"%s\" \"%s\"\r\n", Key_KeynumToString(i), keybindings[i]);
+	}
 }

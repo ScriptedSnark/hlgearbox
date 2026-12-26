@@ -334,16 +334,6 @@ void Sys_Delay( uint64_t milliseconds )
 }
 
 /*
-=============
-Sys_FloatTime
-=============
-*/
-float Sys_FloatTime( void )
-{
-	return Sys_Milliseconds() * 0.001f;
-}
-
-/*
 ============
 Sys_Error
 ============
@@ -376,6 +366,16 @@ void Sys_Printf( const char* fmt, ... )
 	va_start(args, fmt);
 	vsprintf(text, fmt, args);
 	va_end(args);
+}
+
+/*
+=============
+Sys_FloatTime
+=============
+*/
+float Sys_FloatTime( void )
+{
+	return Sys_Milliseconds() * 0.001f;
 }
 
 /*
