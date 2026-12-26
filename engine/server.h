@@ -168,6 +168,7 @@ extern	char	localinfo[MAX_LOCALINFO_STRING];
 extern	char	localmodels[MAX_MODELS][5];
 
 extern	cvar_t	sv_lan, sv_minrate, sv_maxrate, sv_timeout;
+extern	cvar_t	fakelag;
 extern	cvar_t	sv_gravity, sv_friction, edgefriction, sv_stopspeed;
 extern	cvar_t	sv_maxspeed, sv_accelerate, sv_stepsize, sv_bounce;
 extern	cvar_t	sv_airaccelerate, sv_wateraccelerate, sv_waterfriction, sv_spectatormaxspeed;

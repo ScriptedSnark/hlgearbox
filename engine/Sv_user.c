@@ -41,6 +41,8 @@ cvar_t	sv_idealpitchscale = { "sv_idealpitchscale", "0.8" };
 cvar_t	edgefriction = { "edgefriction", "2", FCVAR_SERVER };
 cvar_t	sv_maxspeed = { "sv_maxspeed", "320", FCVAR_SERVER };
 cvar_t	sv_accelerate = { "sv_accelerate", "10", FCVAR_SERVER };
+cvar_t	sv_rollspeed = { "sv_rollspeed", "200", FCVAR_SERVER };
+cvar_t	sv_rollangle = { "sv_rollangle", "2.0", FCVAR_SERVER };
 
 #define MAX_FORWARD	6
 
@@ -322,7 +324,6 @@ void SV_RunCmd( usercmd_t* ucmd, int localClient )
 	float		oldmsec;
 	float		frametime;
 	float		length;
-	cvar_t* rollangle, * rollspeed;
 
 	sv_cmd = *ucmd;
 
@@ -438,10 +439,8 @@ void SV_RunCmd( usercmd_t* ucmd, int localClient )
 	VectorAdd(sv_player->v.v_angle, sv_player->v.punchangle, sv_player->v.v_angle);
 	if (sv_player->v.health > 0)
 	{
-		rollangle = Cvar_FindVar("sv_rollangle");
-		rollspeed = Cvar_FindVar("sv_rollspeed");
 		sv_player->v.angles[ROLL] = V_CalcRoll(sv_player->v.angles, sv_player->v.velocity,
-			rollangle ? rollangle->value : 2.0f, rollspeed ? rollspeed->value : 200.0f) * 4;
+			sv_rollangle.value, sv_rollspeed.value) * 4;
 		if (sv_player->v.fixangle == 0)
 		{
 			if (host_numclients == 1)

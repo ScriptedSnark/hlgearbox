@@ -13,6 +13,9 @@ typedef float vec3_t[3];
 #include <string.h>
 
 cvar_t host_name = { "hostname", "Half-Life" };
+cvar_t fakelag = { "fakelag", "0.0" };
+cvar_t fakeloss = { "fakeloss", "0.0" };
+cvar_t net_scale = { "net_scale", "5" };
 
 int noip = 1;    // Disable IP Support
 int noipx;    // Disable IPX Support

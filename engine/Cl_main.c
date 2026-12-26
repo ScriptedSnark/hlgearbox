@@ -1401,7 +1401,7 @@ float CL_LerpPoint( int localClient )
 
 	f = pcl->mtime[0] - pcl->mtime[1];
 
-	if (!f || cl_nolerp.value || (sv.active && !Cvar_VariableValue("fakelag")))
+	if (!f || cl_nolerp.value || (sv.active && !fakelag.value))
 	{
 		pcl->time = pcl->mtime[0];
 		return 1;
