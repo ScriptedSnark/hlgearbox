@@ -27,6 +27,7 @@ typedef float vec3_t[3];
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 // Only send this many requests before timing out.
 #define CL_CONNECTION_RETRIES		4
@@ -1675,7 +1676,10 @@ void CL_Init( int localClient )
 	if (localClient < 0 || localClient >= MAX_LOCAL_CLIENTS || cl_entity_buffers[localClient][0])
 		return;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	entities = calloc(2 * CL_ENTITY_BACKUP, CL_ENTITY_SIZE);
+	Jade_PopMemoryHint();
 	if (!entities)
 	{
 		Sys_Error("Unable to allocate client entities");

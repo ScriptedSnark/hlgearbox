@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 // Forward declarations
 void Cmd_CmdList_f( void );

@@ -4,6 +4,7 @@
 #include "../Gbx/PauseMenu.h"
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/String.h"
 
 class CGUISetFrontEndAction : public CGUIAction
 {
@@ -26,7 +27,7 @@ CGUISetFrontEndAction::Parse
 */
 void CGUISetFrontEndAction::Parse( CGUIParser* pParser )
 {
-	m_pszName = strdup("GUI_ACTION_SET_FRONT_END");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_FRONT_END");
 	m_fInitialized = 1;
 }
 
@@ -55,7 +56,7 @@ CGUISetPauseMenuAction::Parse
 */
 void CGUISetPauseMenuAction::Parse( CGUIParser* pParser )
 {
-	m_pszName = strdup("GUI_ACTION_SET_PAUSE_MENU");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_PAUSE_MENU");
 	m_fInitialized = 1;
 }
 

@@ -275,7 +275,5 @@ private:
 	char** m_ppCommands;
 };
 
-const char* GUI_InternString( const char* pText );
-void GUI_ClearStrings( void );
 
 #endif

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "Jade/Memory.h"
 
 #define EPC_MAX_SEQUENCE_GROUP 30
 

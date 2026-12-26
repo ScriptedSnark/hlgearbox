@@ -4,6 +4,7 @@
 #include "../engine/sys.h"
 #include <sifrpc.h>
 #include <stddef.h>
+#include "Jade/Memory.h"
 
 #define KEYBOARD_RPC_ID 0x80000211
 #define KEYBOARD_REPORT_SIZE 32
@@ -180,6 +181,8 @@ int USBKeyboard_Init( void )
 	if (!g_KeyboardClient.server)
 		return 0;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	g_pKeyboardKeys = new CKeyStateManager;
 
 	if (!g_pKeyboardKeys->Initialize(KEYBOARD_KEY_COUNT))
@@ -187,9 +190,11 @@ int USBKeyboard_Init( void )
 		delete g_pKeyboardKeys;
 
 		g_pKeyboardKeys = NULL;
+		Jade_PopMemoryHint();
 		return 0;
 	}
 
+	Jade_PopMemoryHint();
 	USBKeyboard_InitKeys();
 	return 1;
 }

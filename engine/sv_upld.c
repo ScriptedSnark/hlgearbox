@@ -15,6 +15,7 @@ typedef float vec3_t[3];
 #include "host.h"
 #include "server.h"
 #include "sys.h"
+#include "../Gbx/Jade/Memory.h"
 
 cvar_t sv_uploadinterval = { "sv_uploadinterval", "1.0" };
 

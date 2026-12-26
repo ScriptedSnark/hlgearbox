@@ -23,6 +23,7 @@ typedef struct rect_s
 #include "../engine/const.h"
 #include "../engine/Progs.h"
 #include "../engine/cdll_int.h"
+#include "Jade/Memory.h"
 
 extern "C" client_textmessage_t* TextMessageGet( const char* pszName );
 

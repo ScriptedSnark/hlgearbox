@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_CAPTION_LENGTH	200
 #define GUI_FONT_WIDTH		256
@@ -103,7 +105,7 @@ int GUI_LoadCaptionFont( void )
 	if (!g_iGUICaptionFontTexture)
 	{
 		if (pFont != pData)
-			free(pFont);
+			Jade_AlignedFree(pFont);
 
 		return 0;
 	}
@@ -199,7 +201,7 @@ int CGUIElementCaption::Initialize( void )
 		if (!strcmp(pToken, "TEXT"))
 		{
 			free(m_pszText);
-			m_pszText = strdup(pParser->GetToken());
+			m_pszText = Jade_CloneString(pParser->GetToken());
 			m_fText = 1;
 		}
 		else if (!strcmp(pToken, "PARAMS"))
@@ -233,7 +235,7 @@ CGUIElementCaption::AddParameter
 void CGUIElementCaption::AddParameter( const char* pName )
 {
 	m_ppParams = (char**)realloc(m_ppParams, (m_iParamCount + 1) * sizeof(char*));
-	m_ppParams[m_iParamCount++] = strdup(pName);
+	m_ppParams[m_iParamCount++] = Jade_CloneString(pName);
 }
 
 /*

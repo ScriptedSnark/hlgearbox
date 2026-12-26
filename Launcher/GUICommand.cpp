@@ -4,85 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_COMMAND_ARGUMENT_GROWTH 4
-
-struct GUIStringNode
-{
-	char* pText;
-	int index;
-	GUIStringNode* pParent;
-	GUIStringNode* pGreater;
-	GUIStringNode* pLesser;
-};
-
-GUIStringNode* g_pGUIStringRoot;
-int g_iGUIStringIndex;
-
-/*
-================
-GUI_InternString
-================
-*/
-const char* GUI_InternString( const char* pText )
-{
-	GUIStringNode* pParent = 0;
-
-	GUIStringNode** ppNode = &g_pGUIStringRoot;
-
-	while (*ppNode)
-	{
-		pParent = *ppNode;
-		int order = strcmp(pParent->pText, pText);
-
-		if (!order)
-			return pParent->pText;
-
-		if (order < 0)
-			ppNode = &pParent->pGreater;
-		else
-			ppNode = &pParent->pLesser;
-	}
-
-	GUIStringNode* pEntry = (GUIStringNode*)malloc(sizeof(GUIStringNode));
-	pEntry->pText = strdup(pText);
-	pEntry->index = g_iGUIStringIndex++;
-	pEntry->pParent = pParent;
-	pEntry->pGreater = 0;
-	pEntry->pLesser = 0;
-	*ppNode = pEntry;
-
-	return pEntry->pText;
-}
-
-/*
-====================
-GUI_FreeStringBranch
-====================
-*/
-void GUI_FreeStringBranch( GUIStringNode* pNode )
-{
-	if (!pNode)
-		return;
-
-	GUI_FreeStringBranch(pNode->pGreater);
-	pNode->pGreater = 0;
-	GUI_FreeStringBranch(pNode->pLesser);
-	pNode->pLesser = 0;
-	free(pNode->pText);
-	free(pNode);
-}
-
-/*
-================
-GUI_ClearStrings
-================
-*/
-void GUI_ClearStrings( void )
-{
-	GUI_FreeStringBranch(g_pGUIStringRoot);
-	g_pGUIStringRoot = 0;
-}
 
 /*
 ========================
@@ -159,11 +84,11 @@ void CGUICommand::Parse( CGUIParser* pParser )
 
 		if (fComparison)
 		{
-			m_pszLeft = GUI_InternString(pParser->GetToken());
-			m_pszRight = GUI_InternString(pParser->GetToken());
+			m_pszLeft = Jade_InternString(pParser->GetToken());
+			m_pszRight = Jade_InternString(pParser->GetToken());
 		}
 		else if (!m_pszAction)
-			m_pszAction = GUI_InternString(pToken);
+			m_pszAction = Jade_InternString(pToken);
 		else
 		{
 			if (m_iArgumentCount == m_iArgumentCapacity)
@@ -172,7 +97,7 @@ void CGUICommand::Parse( CGUIParser* pParser )
 				m_ppArguments = (const char**)realloc(m_ppArguments, m_iArgumentCapacity * sizeof(const char*));
 			}
 
-			m_ppArguments[m_iArgumentCount++] = GUI_InternString(pToken);
+			m_ppArguments[m_iArgumentCount++] = Jade_InternString(pToken);
 		}
 	}
 }
@@ -185,16 +110,16 @@ CGUICommand::CGUICommand
 CGUICommand::CGUICommand( const CGUICommand& command )
 {
 	m_fInitialized = command.m_fInitialized;
-	m_pszAction = command.m_pszAction ? GUI_InternString(command.m_pszAction) : 0;
-	m_pszLeft = command.m_pszLeft ? GUI_InternString(command.m_pszLeft) : 0;
-	m_pszRight = command.m_pszRight ? GUI_InternString(command.m_pszRight) : 0;
+	m_pszAction = command.m_pszAction ? Jade_InternString(command.m_pszAction) : 0;
+	m_pszLeft = command.m_pszLeft ? Jade_InternString(command.m_pszLeft) : 0;
+	m_pszRight = command.m_pszRight ? Jade_InternString(command.m_pszRight) : 0;
 
 	m_ppArguments = (const char**)malloc(command.m_iArgumentCount * sizeof(const char*));
 	m_iArgumentCount = command.m_iArgumentCount;
 	m_iArgumentCapacity = command.m_iArgumentCount;
 
 	for (int i = 0; i < m_iArgumentCount; i++)
-		m_ppArguments[i] = GUI_InternString(command.m_ppArguments[i]);
+		m_ppArguments[i] = Jade_InternString(command.m_ppArguments[i]);
 
 	m_iFlags = command.m_iFlags;
 }

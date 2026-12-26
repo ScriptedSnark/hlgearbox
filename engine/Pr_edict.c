@@ -19,6 +19,7 @@ typedef float vec3_t[3];
 #include "world.h"
 #include "zone.h"
 #include "../Gbx/MethodPointerTable.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define SF_NOTINDEATHMATCH	0x0800	// Do not spawn when deathmatch and loading entities from a file
 
@@ -503,7 +504,11 @@ void* PvAllocEntPrivateData( edict_t* pEdict, long cb )
 	if (cb <= 0)
 		return NULL;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	pEdict->pvPrivateData = calloc(1, cb);
+	Jade_PopMemoryHint();
+
 	return pEdict->pvPrivateData;
 }
 
@@ -546,7 +551,7 @@ void ED_AllocLeafs( edict_t* ent, int count )
 	if (ent->leafnums && ent->max_leafs >= count)
 		return;
 
-	leafs = (short*)calloc(count, sizeof(short));
+	leafs = (short*)Jade_MiscCalloc(count, sizeof(short));
 	if (!leafs)
 	{
 		ED_FreeLeafs(ent);
@@ -556,7 +561,7 @@ void ED_AllocLeafs( edict_t* ent, int count )
 	if (ent->leafnums)
 	{
 		memcpy(leafs, ent->leafnums, ent->num_leafs * sizeof(short));
-		free(ent->leafnums);
+		Jade_MiscFree(ent->leafnums);
 	}
 	else
 	{
@@ -577,7 +582,7 @@ ED_FreeLeafs
 void ED_FreeLeafs( edict_t* ent )
 {
 	if (ent->leafnums)
-		free(ent->leafnums);
+		Jade_MiscFree(ent->leafnums);
 
 	ent->leafnums = NULL;
 	ent->num_leafs = ent->max_leafs = ent->firstleaf = 0;

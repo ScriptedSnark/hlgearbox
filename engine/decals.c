@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 typedef struct
 {

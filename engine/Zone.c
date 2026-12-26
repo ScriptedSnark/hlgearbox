@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define	DYNAMIC_SIZE	0x20000
 
@@ -1357,6 +1358,8 @@ void Memory_Report_f( void )
 {
 	void* file;
 
+	Jade_ReportMemory("Membank Report.txt");
+	Jade_ReportMiscMemory("Misc Membank Report.txt");
 	Memory_Summary();
 
 	file = FS_Open(mem_dbgfile.string, "w");

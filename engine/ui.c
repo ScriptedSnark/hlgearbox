@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "console.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define UI_EVENT_KEY		(1 << 0)
 #define UI_EVENT_MOUSE		(1 << 1)

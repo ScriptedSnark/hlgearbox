@@ -5,6 +5,7 @@
 #include "../engine/keys.h"
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define GUI_INPUT_KEY_NAMES		50
 #define GUI_INPUT_KEY_LENGTH	20
@@ -135,7 +136,10 @@ int CGUIElementInput::Initialize( void )
 	if (g_fFirstGUIInput == 1)
 	{
 		g_fFirstGUIInput = 0;
+		Jade_PushMemoryHint();
+		Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 		GUI_InitializeInputKeys();
+		Jade_PopMemoryHint();
 	}
 
 	if (m_fInitialized)

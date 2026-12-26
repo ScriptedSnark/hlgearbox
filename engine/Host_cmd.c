@@ -42,6 +42,7 @@ typedef float vec3_t[3];
 #include "../Gbx/MethodPointerTable.h"
 #include "../Gbx/Pad.h"
 #include "../Gbx/PauseMenu.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define SAVEFILE_HEADER		(('V'<<24)+('L'<<16)+('A'<<8)+'V')		// little-endian "VALV"
 #define SAVEGAME_HEADER		(('V'<<24)+('A'<<16)+('S'<<8)+'J')		// little-endian "JSAV"
@@ -160,7 +161,6 @@ int CL_Save( const char* name );
 int		sv_canpause = 1;
 int		allow_cheats;
 int		r_dointerp = 1;
-int		g_fEnsureStatus = 1;
 
 char	gpszVersionString[32];
 
@@ -1992,9 +1992,15 @@ int CL_Save( const char* name )
 	if (decalCount < 0 || decalCount > MAX_DECALS)
 		return FALSE;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+
 	pFile = MemFS_Open(name, "wb");
 	if (!pFile)
+	{
+		Jade_PopMemoryHint();
 		return FALSE;
+	}
 
 	tag = SAVEFILE_HEADER;
 	version = SAVEGAME_VERSION;
@@ -2013,6 +2019,7 @@ int CL_Save( const char* name )
 	}
 
 	MemFS_Close(pFile);
+	Jade_PopMemoryHint();
 
 	if (written)
 		MemFS_MoveFileToLongTerm(name);
@@ -2282,9 +2289,15 @@ int EntityPatchWrite( SAVERESTOREDATA* pSaveData, const char* level )
 	sprintf(name, "%s%s.HL3", Host_SaveGameDirectory(), level);
 	COM_FixSlashes(name);
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+
 	pFile = MemFS_Open(name, "wb");
 	if (!pFile)
+	{
+		Jade_PopMemoryHint();
 		return FALSE;
+	}
 
 	size = 0;
 	for (i = 0; i < pSaveData->tableCount; i++)
@@ -2300,6 +2313,7 @@ int EntityPatchWrite( SAVERESTOREDATA* pSaveData, const char* level )
 			written = MemFS_Write(&i, sizeof(int), 1, pFile) == sizeof(int);
 	}
 	MemFS_Close(pFile);
+	Jade_PopMemoryHint();
 
 	if (written)
 		MemFS_MoveFileToLongTerm(name);
@@ -2775,6 +2789,9 @@ void DirectoryExtract( MemFile* pFile, int fileCount )
 		strcpy(szName, fileName);
 		COM_FixSlashes(szName);
 
+		Jade_PushMemoryHint();
+		Jade_SetMemoryHint(MEMORY_LONG_LIVED);
+
 		MemFS_Create(szName, fileSize);
 		pCopy = MemFS_Open(szName, "wb");
 		if (pCopy)
@@ -2782,10 +2799,11 @@ void DirectoryExtract( MemFile* pFile, int fileCount )
 			MemFS_Copy(pFile, pCopy, fileSize);
 			MemFS_Close(pCopy);
 		}
-		else
-		{
+
+		Jade_PopMemoryHint();
+
+		if (!pCopy)
 			MemFS_Seek(pFile, fileSize, SEEK_CUR);
-		}
 	}
 }
 
@@ -3932,7 +3950,7 @@ Host_EnsureStatusToggle_f
 */
 void Host_EnsureStatusToggle_f( void )
 {
-	g_fEnsureStatus = !g_fEnsureStatus;
+	Jade_ToggleMemoryCheck();
 }
 
 /*

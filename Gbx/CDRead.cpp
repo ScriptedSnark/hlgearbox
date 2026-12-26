@@ -13,6 +13,7 @@
 #include "cmd.h"
 #include "common.h"
 #include "sys.h"
+#include "Jade/Memory.h"
 
 #define CD_VOLUME_SECTOR 16
 #define CD_MAX_DIRECTORY_DEPTH 8
@@ -563,19 +564,19 @@ int CD_BuildDirectory( cddirectory_t* dir, int depth )
 	if (depth > CD_MAX_DIRECTORY_DEPTH || !CD_ScanDirectory(dir, 0))
 		return 0;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+
 	if (dir->numfiles)
-	{
 		dir->files = (cdfile_t*)calloc(dir->numfiles, sizeof(*dir->files));
-		if (!dir->files)
-			return 0;
-	}
 
 	if (dir->numdirs)
-	{
 		dir->dirs = (cddirectory_t*)calloc(dir->numdirs, sizeof(*dir->dirs));
-		if (!dir->dirs)
-			return 0;
-	}
+
+	Jade_PopMemoryHint();
+
+	if ((dir->numfiles && !dir->files) || (dir->numdirs && !dir->dirs))
+		return 0;
 
 	if (!CD_ScanDirectory(dir, 1))
 		return 0;

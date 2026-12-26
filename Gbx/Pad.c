@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "Jade/Memory.h"
 
 #define PAD_BUFFER_SIZE 256
 #define PAD_ANALOG_ID 7

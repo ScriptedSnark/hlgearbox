@@ -6,6 +6,7 @@
 #include "GUI.h"
 #include "GUIRuntime.h"
 #include "GUIScreen.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_ACTION_TEXT_LENGTH 200
 
@@ -81,7 +82,7 @@ CGUIActionSetFocus::Parse
 void CGUIActionSetFocus::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_SET_FOCUS");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_FOCUS");
 }
 
 /*
@@ -119,7 +120,7 @@ CGUIActionAppString::Parse
 void CGUIActionAppString::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_APP_STRING");
+	m_pszName = Jade_CloneString("GUI_ACTION_APP_STRING");
 }
 
 /*
@@ -164,7 +165,7 @@ CGUIActionExit::Parse
 void CGUIActionExit::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_EXIT");
+	m_pszName = Jade_CloneString("GUI_ACTION_EXIT");
 }
 
 /*
@@ -185,7 +186,7 @@ CGUIActionRefresh::Parse
 void CGUIActionRefresh::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_REFRESH");
+	m_pszName = Jade_CloneString("GUI_ACTION_REFRESH");
 }
 
 /*
@@ -207,7 +208,7 @@ CGUIActionModifyViewport::Parse
 void CGUIActionModifyViewport::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_MODIFY_VIEWPORT");
+	m_pszName = Jade_CloneString("GUI_ACTION_MODIFY_VIEWPORT");
 }
 
 /*
@@ -291,7 +292,7 @@ CGUIActionPrintf::Parse
 void CGUIActionPrintf::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_PRINTF");
+	m_pszName = Jade_CloneString("GUI_ACTION_PRINTF");
 }
 
 /*
@@ -317,7 +318,7 @@ CGUIActionCopyAttribute::Parse
 void CGUIActionCopyAttribute::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_COPY_ATTRIBUTE");
+	m_pszName = Jade_CloneString("GUI_ACTION_COPY_ATTRIBUTE");
 }
 
 /*

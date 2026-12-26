@@ -14,6 +14,7 @@
 #include <GL/gl.h>
 #include <stdio.h>
 #include <string.h>
+#include "Jade/Memory.h"
 
 extern int g_iGUIViewportX, g_iGUIViewportY;
 extern int g_iGUIViewportWidth, g_iGUIViewportHeight;
@@ -142,12 +143,15 @@ void PauseMenu_Open( int localClient )
 		return;
 	}
 
+	Jade_SetMemoryCheck(0);
 	g_pPauseMenu = new CGUI;
 	g_pPauseMenu->Initialize(&g_PauseMenuPak, g_szPauseMenuDefinition, 0);
 
 	if (g_szPauseMenuScreen[0])
 		g_pPauseMenu->SetScreen(g_szPauseMenuScreen);
 
+	Jade_SetMemoryCheck(1);
+	Jade_CheckMemory();
 	HalfLife_PushInputGUI();
 	HalfLife_SetInputGUI(g_pPauseMenu);
 }
@@ -163,8 +167,11 @@ void PauseMenu_Close( void )
 	{
 		HalfLife_PopInputGUI();
 		HalfLife_PopInputMode();
+		Jade_SetMemoryCheck(0);
 		delete g_pPauseMenu;
 		g_pPauseMenu = NULL;
+		Jade_SetMemoryCheck(1);
+		Jade_CheckMemory();
 	}
 
 	Cvar_Set("WhichPlayerPaused", "0");

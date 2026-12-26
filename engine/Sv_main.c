@@ -33,6 +33,7 @@ typedef float vec3_t[3];
 #include "world.h"
 #include "zone.h"
 #include "../Gbx/ExtraPrecache.h"
+#include "../Gbx/Jade/Memory.h"
 
 typedef struct
 {

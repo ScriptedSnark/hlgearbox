@@ -13,6 +13,7 @@
 #include "console.h"
 #include "host.h"
 #include "model.h"
+#include "Jade/Memory.h"
 
 #define GLOBAL_PAK_PATH "PAKS\\GLOBAL.PAK;1"
 
@@ -74,7 +75,10 @@ int GlobalPak_Init( void )
 
 	HLPak_Init(&globalpak);
 	globalpak.mode = HLPAK_FIXED;
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	globalpak.data = (unsigned char*)memalign(64, expanded);
+	Jade_PopMemoryHint();
 	if (!globalpak.data)
 		return 0;
 

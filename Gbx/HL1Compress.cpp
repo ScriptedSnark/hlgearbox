@@ -3,6 +3,7 @@
 #include <string.h>
 #include "HL1Compress.h"
 #include "MemFileSystem.h"
+#include "Jade/Memory.h"
 
 /*
 ===================

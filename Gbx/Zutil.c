@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "Zutil.h"
+#include "Jade/Memory.h"
 
 /*
 ============

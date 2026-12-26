@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define GUI_VARIABLES_PER_GROWTH 10
 

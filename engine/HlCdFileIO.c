@@ -8,6 +8,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 int     com_filesize;
 
@@ -244,7 +245,11 @@ pack_t* COM_LoadPackFile( const char* packfile )
 	newfiles = NULL;
 	if (dirsectors)
 	{
+		Jade_PushMemoryHint();
+		Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 		newfiles = (dpackfile_t*)malloc(dirsectors * CD_SECTOR_SIZE);
+		Jade_PopMemoryHint();
+
 		if (!newfiles)
 			return NULL;
 
@@ -274,7 +279,11 @@ pack_t* COM_LoadPackFile( const char* packfile )
 		newfiles[i].filelen = filelen;
 	}
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	pack = (pack_t*)malloc(sizeof(pack_t));
+	Jade_PopMemoryHint();
+
 	if (!pack)
 	{
 		free(newfiles);

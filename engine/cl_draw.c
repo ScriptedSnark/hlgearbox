@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 typedef struct spritelist_s
 {
@@ -99,7 +100,10 @@ int SPR_Load( const char* pTextureName )
 	{
 		if (!gSpriteList[i].pSprite)
 		{
+			Jade_PushMemoryHint();
+			Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 			gSpriteList[i].pName = (char*)malloc(strlen(pTextureName) + 1);
+			Jade_PopMemoryHint();
 			strcpy(gSpriteList[i].pName, pTextureName);
 		}
 
@@ -203,7 +207,10 @@ void SPR_Init( int localClient )
 	gSpriteCount = SPR_MAX_SPRITES;
 
 	listSize = SPR_MAX_SPRITES * sizeof(SPRITELIST);
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	gSpriteList = (SPRITELIST*)malloc(listSize);
+	Jade_PopMemoryHint();
 	memset(gSpriteList, 0, listSize);
 
 	gpSprite = NULL;

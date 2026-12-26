@@ -10,6 +10,7 @@
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "Jade/Memory.h"
 
 #define SYSTEMSAVE_ICON_BYTES 964
 #define SYSTEMSAVE_FREE_BYTES (50 * 1024)
@@ -502,7 +503,10 @@ int SystemSave_LoadSettings( int iSlot )
 	if (MemoryCard_Open(iSlot, szPath, 0, MEMORYCARD_READ, &iFile))
 		return 0;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	char* pszSettings = (char*)memalign(64, iLength + 1);
+	Jade_PopMemoryHint();
 	int fLoaded = 0;
 	int iRead;
 
@@ -514,7 +518,7 @@ int SystemSave_LoadSettings( int iSlot )
 		fLoaded = 1;
 	}
 
-	free(pszSettings);
+	Jade_AlignedFree(pszSettings);
 	MemoryCard_Close(iFile);
 	return fLoaded;
 }

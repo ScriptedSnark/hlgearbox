@@ -24,6 +24,7 @@
 #include	"animation.h"
 #include	"doors.h"
 #include	"MethodPointerTable.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define	NODE_HEIGHT	8	// how high to lift nodes off the ground after we drop them all (make stair/ramp mapping easier)
 

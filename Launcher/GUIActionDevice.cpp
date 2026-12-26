@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/String.h"
 
 extern "C" {
 extern int g_fKeyboardConnected;
@@ -33,7 +34,7 @@ CGUIIsDeviceConnectedAction::Parse
 void CGUIIsDeviceConnectedAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_IS_DEVICE_CONNECTED");
+	m_pszName = Jade_CloneString("GUI_ACTION_IS_DEVICE_CONNECTED");
 }
 
 /*
@@ -96,7 +97,7 @@ CGUIVibrateAction::Parse
 */
 void CGUIVibrateAction::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_VIBRATE");
+	m_pszName = Jade_CloneString("GUI_ACTION_VIBRATE");
 	m_fInitialized = 1;
 }
 

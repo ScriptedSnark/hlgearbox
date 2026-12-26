@@ -2,6 +2,8 @@
 #include <string.h>
 #include <zlib.h>
 #include "GUI.h"
+#include "../Gbx/Zutil.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define GUI_TOKEN_SIZE			10240
 #define GUI_SUBSTITUTION_DEPTH	10
@@ -103,8 +105,8 @@ void CGUIParser::Open( const char* pData, int size )
 	z_stream &stream = m_pCompressed->stream;
 	stream.avail_in = size - (sizeof("COMPRESSED") - 1);
 	stream.next_in = (Bytef*)(pData + sizeof("COMPRESSED") - 1);
-	stream.zalloc = 0;
-	stream.zfree = 0;
+	stream.zalloc = GbxZAlloc;
+	stream.zfree = GbxZFree;
 	stream.opaque = 0;
 	stream.avail_out = GUI_DECOMPRESS_SIZE;
 	stream.next_out = m_pCompressed->text;

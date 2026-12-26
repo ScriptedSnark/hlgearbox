@@ -13,6 +13,7 @@ typedef unsigned char byte;
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define MSGFILE_NAME		0
 #define MSGFILE_TEXT		1

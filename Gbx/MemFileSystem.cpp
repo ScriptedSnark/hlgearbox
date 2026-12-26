@@ -9,6 +9,8 @@
 #include "Jade/Buffer.h"
 #include "MemFileSystem.h"
 #include "MemoryCard.h"
+#include "Zutil.h"
+#include "Jade/Memory.h"
 
 #define MEMFS_MAX_FILES 50
 #define MEMFS_MAX_FINDS 10
@@ -285,10 +287,13 @@ void MemFS_Compress( const char* name, int level )
 
 	unsigned char* compressed = NULL;
 	int capacity = 0;
+
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	z_stream* stream = (z_stream*)malloc(sizeof(z_stream));
 
-	stream->zalloc = NULL;
-	stream->zfree = NULL;
+	stream->zalloc = GbxZAlloc;
+	stream->zfree = GbxZFree;
 
 	if (deflateInit(stream, level) == Z_OK)
 	{
@@ -324,6 +329,8 @@ void MemFS_Compress( const char* name, int level )
 			{
 				int length = source->length;
 
+				Jade_PushMemoryHint();
+				Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 				MemFS_Create(name, stream->total_out + sizeof(length));
 				MemFile* dest = MemFS_Open(name, "wb");
 
@@ -332,6 +339,12 @@ void MemFS_Compress( const char* name, int level )
 					MemFS_Write(&length, sizeof(length), 1, dest);
 					MemFS_Write(compressed, 1, stream->total_out, dest);
 					MemFS_Close(dest);
+				}
+
+				Jade_PopMemoryHint();
+
+				if (dest)
+				{
 					MemFS_Close(input);
 					MemFS_Remove("MemFSCompress.tmp");
 				}
@@ -343,6 +356,7 @@ void MemFS_Compress( const char* name, int level )
 
 	deflateEnd(stream);
 	free(stream);
+	Jade_PopMemoryHint();
 }
 
 /*
@@ -359,8 +373,8 @@ void MemFS_Decompress( const char* source, const char* dest )
 		return;
 
 	z_stream* stream = (z_stream*)malloc(sizeof(z_stream));
-	stream->zalloc = NULL;
-	stream->zfree = NULL;
+	stream->zalloc = GbxZAlloc;
+	stream->zfree = GbxZFree;
 
 	if (inflateInit(stream) == Z_OK)
 	{
@@ -531,11 +545,20 @@ void MemFS_MoveMatchesToLongTerm( const char* pattern )
 		if (file->closed == 1)
 		{
 			int length = file->length;
+
+			Jade_PushMemoryHint();
+			Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 			void* buffer = Jade_CloneBuffer(file->data, length);
+			Jade_PopMemoryHint();
 
 			free(file->data);
 			file->data = NULL;
+
+			Jade_PushMemoryHint();
+			Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 			file->data = (unsigned char*)malloc(length);
+			Jade_PopMemoryHint();
+
 			file->capacity = length;
 			Jade_CopyBuffer(file->data, buffer, length);
 			free(buffer);
@@ -555,7 +578,12 @@ void MemFS_MoveFileToLongTerm( const char* name )
 	MemFile* source = MemFS_FindFile(name);
 
 	MemFS_Rename(name, "ShortToLong.tmp");
+
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	MemFS_Create(name, source->length);
+	Jade_PopMemoryHint();
+
 	MemFile* dest = MemFS_FindFile(name);
 	Jade_CopyBuffer(dest->data, source->data, source->length);
 	dest->length = source->length;

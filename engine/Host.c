@@ -39,6 +39,7 @@ typedef float vec3_t[3];
 #include "../Gbx/HLPak.h"
 #include "../Gbx/Kernel.h"
 #include "../Gbx/MemFileSystem.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define DEFAULT_SERVER_CLIENTS	6
 

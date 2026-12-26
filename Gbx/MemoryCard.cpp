@@ -5,6 +5,7 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include "Jade/Memory.h"
 
 #define MEMORYCARD_SLOTS 2
 #define MEMORYCARD_SEARCHES 5

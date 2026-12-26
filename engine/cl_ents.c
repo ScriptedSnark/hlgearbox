@@ -19,6 +19,7 @@ typedef float vec3_t[3];
 #include "r_part.h"
 #include "sys.h"
 #include "view.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define ENTITY_NORMAL	0
 #define ENTITY_BEAM		1

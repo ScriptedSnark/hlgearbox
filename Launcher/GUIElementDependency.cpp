@@ -5,6 +5,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 class CGUIElementState
 {
@@ -106,7 +108,7 @@ void CGUIElementDependency::Initialize( void )
 	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
 	{
 		if (!strcmp(pToken, "NAME"))
-			m_pszName = strdup(pParser->GetToken());
+			m_pszName = Jade_CloneString(pParser->GetToken());
 		else if (!strcmp(pToken, "STATE_SELECTION_LINEAR"))
 			m_fLinear = !strcmp(pParser->GetToken(), "TRUE");
 		else if (!strcmp(pToken, "GUI_ELEMENT_STATE"))

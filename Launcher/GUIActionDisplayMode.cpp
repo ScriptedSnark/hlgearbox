@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../engine/vid.h"
+#include "../Gbx/Jade/String.h"
 
 class CGUIActionDisplayMode : public CGUIAction
 {
@@ -18,7 +19,7 @@ CGUIActionDisplayMode::Parse
 */
 void CGUIActionDisplayMode::Parse( CGUIParser* pParser )
 {
-	m_pszName = strdup("GUI_ACTION_DISPLAY_MODE");
+	m_pszName = Jade_CloneString("GUI_ACTION_DISPLAY_MODE");
 	m_fInitialized = 1;
 }
 

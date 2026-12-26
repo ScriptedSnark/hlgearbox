@@ -35,6 +35,7 @@
 #include "teamplay_gamerules.h"
 #include "host.h"
 #include "MethodPointerTable.h"
+#include "../Gbx/Jade/Memory.h"
 
 extern CGraph WorldGraph;
 extern CSoundEnt *pSoundEnt;

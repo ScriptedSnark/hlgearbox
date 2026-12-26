@@ -20,6 +20,7 @@ typedef float vec3_t[3];
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/Memory.h"
 
 int RandomLong( long low, long high );
 

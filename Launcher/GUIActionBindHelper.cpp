@@ -7,6 +7,8 @@ extern "C" {
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_BIND_PRESETS		4
 #define GUI_BIND_ACTIONS		33
@@ -82,7 +84,7 @@ void GUI_AddBindKey( int key, const char* pGraphic, int iDevice )
 	GUIBindKey entry;
 
 	entry.iKey = key;
-	entry.pszGraphic = strdup(pGraphic);
+	entry.pszGraphic = Jade_CloneString(pGraphic);
 	entry.iDevice = iDevice;
 
 	if (g_iGUIBindKeyCount == g_iGUIBindKeyCapacity)
@@ -118,7 +120,7 @@ void GUI_SetBindKeyGraphic( int key, const char* pGraphic, int iDevice )
 	if (pKey)
 	{
 		free(pKey->pszGraphic);
-		pKey->pszGraphic = strdup(szGraphic);
+		pKey->pszGraphic = Jade_CloneString(szGraphic);
 	}
 	else
 		GUI_AddBindKey(key, szGraphic, iDevice);
@@ -170,7 +172,7 @@ void CGUIBindHelperAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
 	m_iDevice = 0;
-	m_pszName = strdup("GUI_ACTION_BIND_HELPER");
+	m_pszName = Jade_CloneString("GUI_ACTION_BIND_HELPER");
 
 	if (g_fFirstGUIBindHelper == 1)
 	{

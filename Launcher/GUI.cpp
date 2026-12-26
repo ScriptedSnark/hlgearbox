@@ -9,6 +9,8 @@
 #include "GUI.h"
 #include "GUIRuntime.h"
 #include "GUIScreen.h"
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_MAX_TEXTURES		50
 #define GUI_TEXTURE_NAME_LENGTH	100
@@ -152,7 +154,7 @@ CGUI::~CGUI()
 	m_ppScreens = NULL;
 
 	uint64_t iElapsed = Sys_ElapsedMilliseconds(iStart, Sys_Milliseconds());
-	GUI_ClearStrings();
+	Jade_ClearStrings();
 }
 
 /*

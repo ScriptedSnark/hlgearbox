@@ -25,12 +25,17 @@
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define ENGINE_HEAP_SIZE			18830848
+#define MEMORY_END					0x1ffeff0
+#define MEMORY_RESERVED				0x81000
 #define FRONTEND_INPUT_DEPTH		10
 #define FRONTEND_PAD2_FIRST			310
 #define FRONTEND_PAD2_END			336
 #define INPUT_REFRESH_FRAMES		10
+
+extern "C" char _end[];
 
 CGUI* g_pGUI;
 char g_szFrontendPack[56];
@@ -237,18 +242,34 @@ void HalfLife_RegisterCvars( void )
 }
 
 /*
+===================
+HalfLife_MemorySize
+===================
+*/
+int HalfLife_MemorySize( void )
+{
+	return MEMORY_END - ((int)_end + MEMORY_RESERVED);
+}
+
+/*
 =============
 HalfLife_Init
 =============
 */
 int HalfLife_Init( const char* executable )
 {
+	Jade_InitMemory((HalfLife_MemorySize() - Jade_GetMemoryTrackSize()) & ~15);
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+
 	Sys_InitFloatTime();
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	Sys_SetDiscMode(0);
 
 	if (!Sys_InitIOP())
 		return 0;
 
+	Jade_OpenOutOfMemoryReport("Out Of Memory Report.txt");
 	FrontendSound_Init();
 
 	if (!CD_InitRPC() || !GlobalPak_Init())
@@ -256,6 +277,7 @@ int HalfLife_Init( const char* executable )
 
 	MemFS_Init();
 	SPUMemory_Init();
+	Jade_InitMiscMemory(MISC_MEMORY_SIZE);
 	Pad_Init();
 	USBKeyboard_Init();
 	FrontendSound_Load();
@@ -273,6 +295,7 @@ int HalfLife_Init( const char* executable )
 	HalfLife_RegisterCvars();
 	MemoryCard_Init(executable);
 	GamePak_Init();
+	Jade_PopMemoryHint();
 	return 1;
 }
 
@@ -524,6 +547,7 @@ int HalfLife_RunFrontend( void )
 
 	HalfLife_PushInputMode();
 	HalfLife_SetInputMode(FRONTEND_INPUT_MODE);
+	Jade_SetMemoryCheck(0);
 	g_pGUI = NULL;
 
 	if (giActive == DLL_PAUSED)
@@ -533,6 +557,8 @@ int HalfLife_RunFrontend( void )
 
 	delete g_pGUI;
 	g_pGUI = NULL;
+	Jade_SetMemoryCheck(1);
+	Jade_CheckMemory();
 	HalfLife_PopInputMode();
 
 	for (port = 0; port < PAD_PORTS; port++)

@@ -13,6 +13,7 @@
 
 typedef float vec3_t[3];
 #include "const.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define WAVSTREAM_DATA_OFFSET		64
 #define WAVSTREAM_ALLOC_OVERHEAD	88
@@ -311,7 +312,7 @@ sfxcache_t* S_LoadStreamSound( sfx_t* s, channel_t* ch )
 	request = CD_ReadAudioStream(wavstreams[i].sector, sectors, sc->data, wavstreams[i].buffer);
 	if (request < 0)
 	{
-		free(wavstreams[i].buffer);
+		Jade_AlignedFree(wavstreams[i].buffer);
 		wavstreams[i].buffer = NULL;
 		return NULL;
 	}

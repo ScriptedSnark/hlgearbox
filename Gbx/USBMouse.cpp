@@ -6,6 +6,7 @@
 #include "../engine/sys.h"
 #include <sifrpc.h>
 #include <stddef.h>
+#include "Jade/Memory.h"
 
 #define MOUSE_RPC_ID 0x80000210
 #define MOUSE_REPORT_SIZE 32
@@ -138,6 +139,8 @@ int USBMouse_InitKeys( USBMouse& mouse )
 {
 	int button;
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	mouse.keys = new CKeyStateManager;
 
 	if (!mouse.keys->Initialize(MOUSE_KEY_STATES))
@@ -145,12 +148,14 @@ int USBMouse_InitKeys( USBMouse& mouse )
 		delete mouse.keys;
 
 		mouse.keys = NULL;
+		Jade_PopMemoryHint();
 		return 0;
 	}
 
 	for (button = 0; button < MOUSE_BUTTONS; button++)
 		mouse.keys->SetKey(1 << button, MOUSE_KEY_BUTTON1 + button);
 
+	Jade_PopMemoryHint();
 	return 1;
 }
 

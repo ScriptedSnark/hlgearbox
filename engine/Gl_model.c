@@ -23,6 +23,7 @@ typedef float vec3_t[3];
 #include "StreamZip.h"
 #include "sys.h"
 #include "zone.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define IDSPZHEADER			(('Z'<<24)+('A'<<16)+('P'<<8)+'S') // "SPAZ"
 

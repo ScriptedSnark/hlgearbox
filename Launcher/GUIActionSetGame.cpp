@@ -2,6 +2,7 @@
 #include "GUIRuntime.h"
 #include "../Gbx/HLPak.h"
 #include <string.h>
+#include "../Gbx/Jade/String.h"
 
 class CGUISetGameAction : public CGUIAction
 {
@@ -38,7 +39,7 @@ CGUISetGameAction::Parse
 */
 void CGUISetGameAction::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_SET_GAME");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_GAME");
 	m_fInitialized = 1;
 }
 

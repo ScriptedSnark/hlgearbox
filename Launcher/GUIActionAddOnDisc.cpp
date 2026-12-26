@@ -8,6 +8,8 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 void HalfLife_SetFrontendScreen( const char* screen );
 extern "C" void Draw_ReloadDecals( void );
@@ -70,7 +72,7 @@ CGUIActionAddOnDisc::~CGUIActionAddOnDisc
 */
 CGUIActionAddOnDisc::~CGUIActionAddOnDisc()
 {
-	free(m_pszManifest);
+	Jade_AlignedFree(m_pszManifest);
 }
 
 /*
@@ -88,7 +90,7 @@ void CGUIActionAddOnDisc::Parse( CGUIParser* pParser )
 	}
 
 	m_iState = ADDON_SWAP_IDLE;
-	m_pszName = strdup("GUI_ACTION_ADD_ON_STATE");
+	m_pszName = Jade_CloneString("GUI_ACTION_ADD_ON_STATE");
 	m_fInitialized = 1;
 }
 
@@ -242,11 +244,11 @@ int CGUIActionAddOnDisc::LoadManifest( void )
 
 	if (!CD_TryReadSectors(sector, sectors, pManifest))
 	{
-		free(pManifest);
+		Jade_AlignedFree(pManifest);
 		return 0;
 	}
 
-	free(m_pszManifest);
+	Jade_AlignedFree(m_pszManifest);
 	m_pszManifest = pManifest;
 	m_iManifestLength = length;
 	return ApplyManifest();

@@ -64,7 +64,7 @@ GBX_OBJS += Gbx/MethodPointerTable.o Gbx/Pad.o Gbx/SPUMemory.o Gbx/StreamZip.o G
 GBX_OBJS += Gbx/GameSave.o Gbx/SystemSaveInitialize.o Gbx/HL1Compress.o Gbx/HL1Decompress.o
 GBX_OBJS += Gbx/HL1Read.o Gbx/ExtraPrecache.o Gbx/Texture.o Gbx/GsVideo.o
 GBX_OBJS += Gbx/PauseMenu.o Gbx/FrontendSound.o Gbx/USBKeyboard.o Gbx/USBMouse.o
-GBX_OBJS += Gbx/CDSound.o
+GBX_OBJS += Gbx/CDSound.o Gbx/Jade/String.o
 LAUNCHER_OBJS := Launcher/HalfLife.o Launcher/DiscFailure.o Launcher/GUI.o Launcher/GUIScreen.o
 LAUNCHER_OBJS += Launcher/GUIParser.o Launcher/GUICommand.o Launcher/GUIVariableManager.o
 LAUNCHER_OBJS += Launcher/GUIActionTable.o Launcher/GUIActionUserDefined.o Launcher/GUIActionBuiltins.o
@@ -100,6 +100,7 @@ else
   EE_CFLAGS := -IGbx/include $(EE_CFLAGS)
   EE_CXXFLAGS := -IGbx/include $(EE_CXXFLAGS)
   HLGBX_GL_LIBS :=
+  EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/Jade/,Memory.o MiscMemory.o SystemMemory.o)
   EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/,OpenGL.o vu1/draw.o vu1/world.o vu1/batch.o vu1/fog.o vu1/culled.o)
 endif
 

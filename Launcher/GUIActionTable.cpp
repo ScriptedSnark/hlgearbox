@@ -1,6 +1,7 @@
 #include "GUI.h"
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define GUI_ACTION_TABLE_GROWTH 10
 

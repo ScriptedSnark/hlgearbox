@@ -8,6 +8,7 @@
 #include "CDRead.h"
 #include "StreamZip.h"
 #include "Zutil.h"
+#include "Jade/Memory.h"
 
 #define STREAMZIP_BLOCK_SIZE 0x8000
 #define STREAMZIP_HEADER_SIZE 4
@@ -109,7 +110,7 @@ void* StreamZip_LoadSectors( int sector, int sectors, int mode, int compressedLe
 	result = inflateInit(&stream);
 	if (result != Z_OK)
 	{
-		free(input);
+		Jade_AlignedFree(input);
 		return NULL;
 	}
 
@@ -242,7 +243,7 @@ void* StreamZip_LoadSectors( int sector, int sectors, int mode, int compressedLe
 	else
 	{
 		if (mode == STREAMZIP_HEAP)
-			free(data);
+			Jade_AlignedFree(data);
 		else if (mode == STREAMZIP_HUNK && data)
 			Hunk_FreeToLowMark(mark);
 
@@ -250,7 +251,7 @@ void* StreamZip_LoadSectors( int sector, int sectors, int mode, int compressedLe
 	}
 
 	inflateEnd(&stream);
-	free(input);
+	Jade_AlignedFree(input);
 
 	if (rpc)
 	{

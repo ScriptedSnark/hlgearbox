@@ -1,5 +1,6 @@
 #include "SPUMemory.h"
 #include <stdlib.h>
+#include "Jade/Memory.h"
 
 #define SPU_MEMORY_START	0x15040
 #define SPU_MEMORY_SIZE		0x100000

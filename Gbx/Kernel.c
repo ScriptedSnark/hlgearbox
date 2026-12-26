@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <timer.h>
+#include "Jade/Memory.h"
 
 #define EE_TICKS_PER_MILLISECOND 294912
 
@@ -178,14 +179,20 @@ sys_hostfile_t* Sys_OpenHostFile( const char* path, const char* mode )
 	if (!append)
 		fioLseek(handle, 0, SEEK_SET);
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+
 	file = (sys_hostfile_t*)malloc(sizeof(*file));
 	if (!file)
 	{
+		Jade_PopMemoryHint();
 		fioClose(handle);
 		return NULL;
 	}
 
 	file->name = (char*)malloc(strlen(path) + 1);
+	Jade_PopMemoryHint();
+
 	if (!file->name)
 	{
 		free(file);

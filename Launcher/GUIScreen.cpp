@@ -5,6 +5,8 @@
 #include <GL/gl.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_SCREEN_ELEMENT_GROWTH	5
 #define GUI_SCREEN_Z_PLANES			100
@@ -193,7 +195,7 @@ int CGUIElementGeneric::Initialize( void )
 		if (!strcmp(pToken, "NAME"))
 		{
 			pToken = pParser->GetToken();
-			m_pszName = strdup(pToken);
+			m_pszName = Jade_CloneString(pToken);
 		}
 
 		if (!strcmp(pToken, "Z_PLANE"))
@@ -591,7 +593,7 @@ int CGUIScreen::Initialize( void )
 		if (!strcmp(pToken, "NAME"))
 		{
 			pToken = pParser->GetToken();
-			m_pszName = strdup(pToken);
+			m_pszName = Jade_CloneString(pToken);
 		}
 
 		if (!strcmp(pToken, "FADE_IN_TIME"))

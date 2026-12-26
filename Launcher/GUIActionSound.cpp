@@ -4,6 +4,7 @@
 #include "GUI.h"
 #include "GUIRuntime.h"
 #include "../Gbx/FrontendSound.h"
+#include "../Gbx/Jade/String.h"
 
 class CGUIActionPlaySound : public CGUIAction
 {
@@ -27,7 +28,7 @@ CGUIActionPlaySound::Parse
 void CGUIActionPlaySound::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_PLAY_SOUND");
+	m_pszName = Jade_CloneString("GUI_ACTION_PLAY_SOUND");
 }
 
 /*
@@ -55,7 +56,7 @@ CGUIActionSetVolume::Parse
 */
 void CGUIActionSetVolume::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_SET_VOLUME");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_VOLUME");
 	m_fInitialized = 1;
 }
 

@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 int Draw_Character( int x, int y, int num );
 int Draw_String( int x, int y, char* str );

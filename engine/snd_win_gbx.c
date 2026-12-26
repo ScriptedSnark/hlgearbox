@@ -12,6 +12,7 @@
 
 typedef float vec3_t[3];
 #include "const.h"
+#include "../Gbx/Jade/Memory.h"
 
 // 64K is > 1 second at 16-bit, 22050 Hz
 #define	WAV_BUFFERS				64
@@ -138,7 +139,7 @@ void FreeSound( void )
 	if (wav_init)
 	{
 		free(lpWaveHdr);
-		free(lpData);
+		Jade_AlignedFree(lpData);
 	}
 
 	lpData = NULL;
@@ -254,7 +255,7 @@ int SNDDMA_InitRing( void )
 	if (i < DMA_BATCHES || !CD_RegisterAudioRing(dma_iop_data, size))
 	{
 		while (i > 0)
-			free(dma_batches[--i].data);
+			Jade_AlignedFree(dma_batches[--i].data);
 
 		free(dma_iop_blocks);
 		SifFreeIopHeap(dma_iop_data);
@@ -675,7 +676,7 @@ qboolean SNDDMA_InitWav( void )
 
 	if (!lpData || !lpWaveHdr || !SNDDMA_InitRing())
 	{
-		free(lpData);
+		Jade_AlignedFree(lpData);
 		free(lpWaveHdr);
 		lpData = NULL;
 		lpWaveHdr = NULL;

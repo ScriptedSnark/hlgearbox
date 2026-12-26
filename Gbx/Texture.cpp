@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include "Jade/Memory.h"
 
 #define MAX_TEXTURE_PAGES 232
 #define TEXTURE_BLOCKS_PER_PAGE 32
@@ -200,7 +201,7 @@ void Texture_DeleteTextures( int count, const unsigned int* names )
 		for (int j = 0; j < 3; j++)
 		{
 			if (texture->rgb[j])
-				free(texture->rgb[j]);
+				Jade_AlignedFree(texture->rgb[j]);
 
 			texture->rgb[j] = NULL;
 		}

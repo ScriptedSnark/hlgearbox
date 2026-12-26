@@ -30,6 +30,7 @@ typedef unsigned char byte;
 
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 client_sprite_t* SPR_GetList( char* psz, int* piCount );
 

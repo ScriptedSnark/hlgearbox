@@ -7,6 +7,7 @@
 #include "FrontendSound.h"
 #include "HLPak.h"
 #include "SPUMemory.h"
+#include "Jade/Memory.h"
 
 #define SDRDRV_RPC_ID		0x80000701
 #define SDRDRV_BIND_ATTEMPTS	32
@@ -293,7 +294,12 @@ void FrontendSound_Load( void )
 	HLPak_Init(&pak);
 	pak.mode = HLPAK_HEAP;
 
-	if (HLPak_Load(&pak, "GUIDATA\\GUISOUND.PAK;1"))
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
+	int loaded = HLPak_Load(&pak, "GUIDATA\\GUISOUND.PAK;1");
+	Jade_PopMemoryHint();
+
+	if (loaded)
 	{
 		for (int i = 0; i < pak.numfiles; i++)
 		{

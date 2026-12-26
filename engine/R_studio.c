@@ -31,6 +31,7 @@ typedef float vec3_t[3];
 #include "r_studio.h"
 #include "r_trans.h"
 #include "r_triangle.h"
+#include "../Gbx/Jade/Memory.h"
 
 typedef vec_t vec4_t[4];
 

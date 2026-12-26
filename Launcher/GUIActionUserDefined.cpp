@@ -3,6 +3,8 @@
 #include "../engine/sys.h"
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
+#include "../Gbx/Jade/String.h"
 
 #define GUI_USER_COMMAND_GROWTH	3
 #define GUI_USER_COMMAND_LENGTH	200
@@ -49,7 +51,7 @@ void CGUIUserDefinedAction::Parse( CGUIParser* pParser )
 	m_fInitialized = 1;
 
 	pParser->GetToken();
-	m_pszName = strdup(pParser->GetToken());
+	m_pszName = Jade_CloneString(pParser->GetToken());
 
 	char* pToken;
 
@@ -120,5 +122,5 @@ void CGUIUserDefinedAction::AddCommand( const char* pCommand )
 		m_ppCommands = (char**)realloc(m_ppCommands, m_iCapacity * sizeof(char*));
 	}
 
-	m_ppCommands[m_iCount++] = strdup(pCommand);
+	m_ppCommands[m_iCount++] = Jade_CloneString(pCommand);
 }

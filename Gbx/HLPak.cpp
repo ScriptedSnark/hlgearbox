@@ -6,6 +6,7 @@
 #include "HLPak.h"
 #include "StreamZip.h"
 #include "common.h"
+#include "Jade/Memory.h"
 
 /*
 ============
@@ -148,7 +149,7 @@ int HLPak_LoadIndex( hlpak_t* pak, const char* name )
 
 	if (!CD_TryReadSectors(pak->sector + sector, sectors, files))
 	{
-		free(files);
+		Jade_AlignedFree(files);
 		return 0;
 	}
 
@@ -156,7 +157,7 @@ int HLPak_LoadIndex( hlpak_t* pak, const char* name )
 	{
 		if (!memchr(files[i].name, 0, sizeof(files[i].name)))
 		{
-			free(files);
+			Jade_AlignedFree(files);
 			return 0;
 		}
 	}
@@ -175,7 +176,7 @@ void HLPak_Close( hlpak_t* pak )
 {
 	if (pak->mode == HLPAK_HEAP)
 	{
-		free(pak->data);
+		Jade_AlignedFree(pak->data);
 		pak->data = NULL;
 	}
 }
@@ -187,7 +188,7 @@ HLPak_FreeIndex
 */
 void HLPak_FreeIndex( hlpak_t* pak )
 {
-	free(pak->files);
+	Jade_AlignedFree(pak->files);
 	pak->files = NULL;
 }
 

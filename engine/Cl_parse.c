@@ -33,6 +33,7 @@ typedef float vec3_t[3];
 #include "view.h"
 #include "zone.h"
 #include "../Gbx/CDRead.h"
+#include "../Gbx/Jade/Memory.h"
 
 #define MAX_CLIENT_USER_MSGS	72
 #define MAX_USER_MSG_DATA	192
@@ -942,7 +943,10 @@ void CL_ReallocateDynamicData( int nMaxClients, int localClient )
 	if (cl_entities[localClient])
 		Con_Printf("CL_Reallocate cl_entities\n");
 
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	cl_entities[localClient] = (byte*)malloc(sizeof(cl_entity_t) * cl[localClient].max_edicts);
+	Jade_PopMemoryHint();
 	if (!cl_entities[localClient])
 	{
 		Sys_Error("CL_ReallocateDynamicData failed to allocate %i entities", cl[localClient].max_edicts);

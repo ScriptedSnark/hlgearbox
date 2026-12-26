@@ -10,6 +10,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 #define	DECAL_TEXTURE_HEADER	64
 #define	DECAL_IMAGE_HEADER		32

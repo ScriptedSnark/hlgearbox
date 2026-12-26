@@ -7,6 +7,7 @@
 #include "CDSound.h"
 #include "Kernel.h"
 #include "common.h"
+#include "Jade/Memory.h"
 
 #define GBXCD_AUDIO_SERVICE	9422
 #define GBXCD_AUDIO_DONE	0
@@ -74,7 +75,7 @@ void CD_CompleteAudioStream( int id )
 		g_CDAudioPending--;
 
 		if (read->freeBuffer)
-			free(read->allocation);
+			Jade_AlignedFree(read->allocation);
 
 		read->state = CD_AUDIO_FREE;
 		read->busy = 0;
@@ -327,7 +328,7 @@ void CD_CancelAudioStream( int id, int freeBuffer )
 	else if (read->state == CD_AUDIO_READY)
 	{
 		if (freeBuffer == 1)
-			free(read->allocation);
+			Jade_AlignedFree(read->allocation);
 
 		read->buffer = NULL;
 		read->state = CD_AUDIO_FREE;

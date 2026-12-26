@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "Jade/Memory.h"
 
 char* keybindings[MAX_KEYS];
 

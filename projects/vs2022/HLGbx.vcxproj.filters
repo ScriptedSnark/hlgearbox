@@ -199,6 +199,18 @@
     <ClCompile Include="..\..\Gbx\Jade\Buffer.cpp">
       <Filter>Gbx\Jade</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\Memory.cpp">
+      <Filter>Gbx\Jade</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\MiscMemory.cpp">
+      <Filter>Gbx\Jade</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\String.cpp">
+      <Filter>Gbx\Jade</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\SystemMemory.cpp">
+      <Filter>Gbx\Jade</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\cl_dll\cl_hud.cpp">
       <Filter>Client</Filter>
     </ClCompile>

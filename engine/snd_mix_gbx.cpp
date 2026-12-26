@@ -16,6 +16,7 @@ typedef float vec3_t[3];
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../Gbx/Jade/Memory.h"
 
 #ifndef min
 #define min(a, b)	(((a) < (b)) ? (a) : (b))
@@ -215,7 +216,7 @@ void S_FreeChannel( channel_t* ch, int localClient )
 	}
 	else if (ch->entchannel == CHAN_STREAM)
 	{
-		free(wavstreams[i].buffer);
+		Jade_AlignedFree(wavstreams[i].buffer);
 	}
 
 	if (ch->entchannel == CHAN_STREAM)
@@ -371,7 +372,7 @@ static int S_FinishChannelRead( channel_t* ch, int localClient )
 	}
 
 	sc = S_LoadSoundFromMemory(ch->sfx, ch, ch->stream_data, ch->stream_length);
-	free(ch->stream_data);
+	Jade_AlignedFree(ch->stream_data);
 
 	if (!sc)
 	{
@@ -994,7 +995,10 @@ qboolean SXDLY_Init( int idelay, float delay ) {
 	pdly->cdelaysamplesmax += 1;
 
 	cbsamples = pdly->cdelaysamplesmax * sizeof(sample_t);
+	Jade_PushMemoryHint();
+	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	hData = malloc(cbsamples);
+	Jade_PopMemoryHint();
 	if (!hData)
 	{
 		Con_Printf("Sound FX: Out of memory.\n");
@@ -2635,7 +2639,7 @@ int VOX_BeginAsyncWord( channel_t* ch )
 	request = CD_ReadAudioStream(sector, sectors, data, data);
 	if (request < 0)
 	{
-		free(data);
+		Jade_AlignedFree(data);
 		return FALSE;
 	}
 

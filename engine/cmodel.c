@@ -9,6 +9,7 @@ typedef float vec3_t[3];
 #include "console.h"
 #include "server.h"
 #include "sys.h"
+#include "../Gbx/Jade/Memory.h"
 
 byte* gPAS;
 byte* gPVS;

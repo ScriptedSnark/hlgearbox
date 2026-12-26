@@ -4,6 +4,7 @@
 #include "../engine/sys.h"
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/String.h"
 
 extern const char* g_pszGUINumericType;
 extern const char* g_pszGUIStringType;
@@ -44,7 +45,7 @@ CGUISetVariableAction::Parse
 void CGUISetVariableAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_SET_VARIABLE");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_VARIABLE");
 }
 
 /*
@@ -89,7 +90,7 @@ CGUISetVariableVariableAction::Parse
 void CGUISetVariableVariableAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_SET_VARIABLE_VARIABLE");
+	m_pszName = Jade_CloneString("GUI_ACTION_SET_VARIABLE_VARIABLE");
 }
 
 /*
@@ -142,7 +143,7 @@ CGUIAddVariableAction::Parse
 void CGUIAddVariableAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_ADD_VARIABLE");
+	m_pszName = Jade_CloneString("GUI_ACTION_ADD_VARIABLE");
 }
 
 /*
@@ -192,7 +193,7 @@ CGUIVCRVariableAction::Parse
 void CGUIVCRVariableAction::Parse( CGUIParser* )
 {
 	m_fInitialized = 1;
-	m_pszName = strdup("GUI_ACTION_VCR_VARIABLE");
+	m_pszName = Jade_CloneString("GUI_ACTION_VCR_VARIABLE");
 }
 
 /*

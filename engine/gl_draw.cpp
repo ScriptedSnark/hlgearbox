@@ -29,6 +29,7 @@ typedef struct rect_s
 #include "screen.h"
 #include "sys.h"
 #include "vid.h"
+#include "../Gbx/Jade/Memory.h"
 
 extern int GUI_LoadCaptionFont( void );
 
@@ -393,7 +394,7 @@ void Draw_InitLoading( void )
 	if (!pPic->texnum)
 	{
 		if (pPic != pFile)
-			free(pPic);
+			Jade_AlignedFree(pPic);
 		return;
 	}
 
@@ -452,7 +453,7 @@ void Draw_InitFonts( void )
 	if (!texnum)
 	{
 		if (pFont != pFile)
-			free(pFont);
+			Jade_AlignedFree(pFont);
 		return;
 	}
 

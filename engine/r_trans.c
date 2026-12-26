@@ -21,6 +21,7 @@ typedef float vec3_t[3];
 #include "r_trans.h"
 #include "server.h"
 #include "sys.h"
+#include "../Gbx/Jade/Memory.h"
 
 
 typedef struct

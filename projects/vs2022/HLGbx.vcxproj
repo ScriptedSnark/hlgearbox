@@ -124,6 +124,10 @@
     <ClCompile Include="..\..\Gbx\HL1Read.cpp" />
     <ClCompile Include="..\..\Gbx\HLPak.cpp" />
     <ClCompile Include="..\..\Gbx\Jade\Buffer.cpp" />
+    <ClCompile Include="..\..\Gbx\Jade\Memory.cpp" />
+    <ClCompile Include="..\..\Gbx\Jade\MiscMemory.cpp" />
+    <ClCompile Include="..\..\Gbx\Jade\String.cpp" />
+    <ClCompile Include="..\..\Gbx\Jade\SystemMemory.cpp" />
     <ClCompile Include="..\..\Gbx\Kernel.c" />
     <ClCompile Include="..\..\Gbx\KeyStateManager.cpp" />
     <ClCompile Include="..\..\Gbx\MemFileSystem.cpp" />

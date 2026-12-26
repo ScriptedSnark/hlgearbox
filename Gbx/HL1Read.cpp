@@ -4,6 +4,7 @@
 #include "HL1Read.h"
 #include "MemFileSystem.h"
 #include "common.h"
+#include "Jade/Memory.h"
 
 #define HL1READ_IDENT ('V' | ('A' << 8) | ('L' << 16) | ('V' << 24))
 

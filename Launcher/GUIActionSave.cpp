@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "../Gbx/Jade/String.h"
 
 /*
 =================
@@ -52,7 +53,7 @@ CGUIActionGameSave::Parse
 */
 void CGUIActionGameSave::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_GAME_SAVE");
+	m_pszName = Jade_CloneString("GUI_ACTION_GAME_SAVE");
 	m_fInitialized = 1;
 }
 
@@ -213,7 +214,7 @@ CGUIActionSystemIdentifyState::Parse
 void CGUIActionSystemIdentifyState::Parse( CGUIParser* )
 {
 	m_iState = 0;
-	m_pszName = strdup("GUI_ACTION_SYSTEM_IDENTIFY_STATE");
+	m_pszName = Jade_CloneString("GUI_ACTION_SYSTEM_IDENTIFY_STATE");
 	m_fInitialized = 1;
 }
 
@@ -268,7 +269,7 @@ CGUIActionSystemSaveManualUse::Parse
 */
 void CGUIActionSystemSaveManualUse::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_SYSTEM_SAVE_MANUAL_USE");
+	m_pszName = Jade_CloneString("GUI_ACTION_SYSTEM_SAVE_MANUAL_USE");
 	m_fInitialized = 1;
 }
 
@@ -383,7 +384,7 @@ CGUIActionMemorySave::Parse
 */
 void CGUIActionMemorySave::Parse( CGUIParser* )
 {
-	m_pszName = strdup("GUI_ACTION_MEMORY_SAVE");
+	m_pszName = Jade_CloneString("GUI_ACTION_MEMORY_SAVE");
 	m_fInitialized = 1;
 }
 

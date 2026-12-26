@@ -7,6 +7,7 @@
 #include "HLPak.h"
 #include "MemFileSystem.h"
 #include "common.h"
+#include "Jade/Memory.h"
 
 hlpak_t g_HL1DictionaryPak;
 
@@ -84,7 +85,7 @@ unsigned char* HL1_LoadDictionary( const char* name )
 
 	if (!CD_TryReadSectors(g_HL1DictionaryPak.sector + sector, sectors, data))
 	{
-		free(data);
+		Jade_AlignedFree(data);
 		return NULL;
 	}
 
@@ -92,7 +93,7 @@ unsigned char* HL1_LoadDictionary( const char* name )
 
 	if (!MemFS_Exists(name))
 	{
-		free(data);
+		Jade_AlignedFree(data);
 		return NULL;
 	}
 
@@ -107,7 +108,7 @@ HL1_FreeDictionary
 void HL1_FreeDictionary( const char* name, unsigned char* data )
 {
 	MemFS_Remove(name);
-	free(data);
+	Jade_AlignedFree(data);
 }
 
 /*
