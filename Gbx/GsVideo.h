@@ -41,6 +41,9 @@ extern int g_iGsVideoWidth, g_iGsVideoHeight;
 extern int g_iGsViewCenterX, g_iGsViewCenterY;
 extern gsViewport_t g_GsViewports[8];
 extern gsVideoEnvironment_t g_GsVideoEnvironment;
+extern gsVideoEnvironment_t* g_pGsVideoEnvironment;
+extern int g_fGsVideoInitialized;
+extern short g_iGsFrameBases[2];
 
 void GS_SetCrtMode( int pal );
 void GS_SelectVideoMode( int pal );

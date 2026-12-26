@@ -44,6 +44,15 @@ extern ps2texture_t* g_pTextures;
 extern int g_fTexturePAL;
 extern int g_iGsContext;
 
+extern short g_iGsFrameBase, g_iGsFrameFormat, g_iGsFrameWidth;
+extern short g_iGsDepthBase, g_iGsDepthFormat;
+extern int g_iGsAlphaTest, g_iGsAlphaFunc, g_iGsAlphaRef;
+extern int g_iGsDepthMask, g_iGsDepthFunc;
+extern int g_iGsBlendA, g_iGsBlendB, g_iGsBlendC, g_iGsBlendD, g_iGsBlendFix;
+extern unsigned int g_iGsFogColor, g_iGsFrameMask;
+extern int g_iGsWrapS, g_iGsWrapT;
+extern int g_iTextureEnv;
+
 void Texture_Init( void );
 uint64_t* Texture_EmitState( ps2texture_t* texture, uint64_t* packet );
 uint64_t* Texture_EmitChannel( ps2texture_t* texture, uint64_t* packet, int channel );

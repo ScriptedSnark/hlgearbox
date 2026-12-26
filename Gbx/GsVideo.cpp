@@ -9,12 +9,16 @@
 #define GS_DISPFB2 (*(volatile uint64_t*)0x12000090)
 #define GS_DISPLAY2 (*(volatile uint64_t*)0x120000a0)
 #define GS_BGCOLOR (*(volatile uint64_t*)0x120000e0)
+#define GS_CSR (*(volatile uint64_t*)0x12001000)
 
 #define GIF_DMA_CHCR (*(volatile unsigned int*)0x1000a000)
 #define GIF_DMA_MADR (*(volatile unsigned int*)0x1000a010)
 #define GIF_DMA_QWC (*(volatile unsigned int*)0x1000a020)
 #define GIF_DMA_TADR (*(volatile unsigned int*)0x1000a030)
 #define DMA_STAT (*(volatile unsigned int*)0x1000e010)
+
+#define INTC_VBLANK_START 2
+#define GS_CSR_RESET 0x200
 
 #define GS_CRT_NTSC 2
 #define GS_CRT_PAL 3
@@ -27,9 +31,6 @@ gsVideoEnvironment_t g_GsVideoEnvironment;
 gsVideoEnvironment_t* g_pGsVideoEnvironment;
 int g_fGsVideoInitialized;
 short g_iGsFrameBases[2];
-
-extern short g_iGsFrameBase, g_iGsFrameWidth, g_iGsFrameFormat;
-extern short g_iGsDepthBase, g_iGsDepthFormat;
 
 /*
 =============
@@ -274,9 +275,11 @@ GS_SetVideoMode
 void GS_SetVideoMode( int pal )
 {
 	if (g_fGsVideoInitialized)
-		DisableDmac(2);
+		DisableIntc(INTC_VBLANK_START);
 
 	GS_SelectVideoMode(pal);
+	GS_CSR = GS_CSR_RESET;
+	GsPutIMR(0xff00);
 	GS_SetCrtMode(pal);
 	g_pGsVideoEnvironment = &g_GsVideoEnvironment;
 	GS_BuildVideoEnvironment(g_pGsVideoEnvironment, g_iGsVideoWidth, g_iGsVideoHeight, 0, 2, 58, 1, pal);
@@ -298,5 +301,5 @@ void GS_SetVideoMode( int pal )
 	Texture_Init();
 
 	if (g_fGsVideoInitialized)
-		EnableDmac(2);
+		EnableIntc(INTC_VBLANK_START);
 }
