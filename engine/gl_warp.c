@@ -1,6 +1,6 @@
 // gl_warp.c -- sky and water polygons
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #include <GL/ps2gl.h>
 #else
 #include <GL/gl.h>
@@ -477,7 +477,7 @@ void MakeSkyVec( float s, float t, int axis )
 	glVertex3fv(v);
 }
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #define SKY_GRID		0.25f
 
 /*
@@ -577,7 +577,7 @@ void R_DrawSkyBox( void )
 		c_misc_starts++;
 		c_misc_verts += 4;
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 		R_DrawSkyFace(i);
 #else
 		glBegin(GL_QUADS);

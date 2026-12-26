@@ -2,7 +2,7 @@
 // vid buffer
 
 #include <GL/gl.h>
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #include <GL/ps2gl.h>
 #else
 #include "../Gbx/Texture.h"
@@ -32,7 +32,7 @@ typedef struct rect_s
 
 extern int GUI_LoadCaptionFont( void );
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #define GL_TEXTURE_NAME_LIMIT	PGL_MAX_TEXTURE_NAMES
 #else
 #define GL_TEXTURE_NAME_LIMIT	MAX_PS2_TEXTURES
@@ -54,7 +54,7 @@ int		con_char_texture;
 
 glpic_t* draw_loading;
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #define GL_NEAREST_MIPMAP_NEAREST_FILTER	GL_NEAREST
 #define GL_LINEAR_MIPMAP_NEAREST_FILTER		GL_LINEAR
 #define GL_NEAREST_MIPMAP_LINEAR_FILTER		GL_NEAREST

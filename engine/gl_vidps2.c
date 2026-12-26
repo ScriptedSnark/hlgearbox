@@ -9,15 +9,21 @@
 #include "vid.h"
 #include "../Gbx/GsVideo.h"
 
+#if HLGBX_PS2GL
 #include <GL/ps2gl.h>
 #if HLGBX_PS2SDK_OSS
 #include <ee_regs.h>
 #endif
 #include <graph.h>
 #include <gs_psm.h>
+#else
+#include "../Gbx/OpenGL.h"
+#endif
 #include <string.h>
 
+#if HLGBX_PS2GL
 #define PS2GL_VERTEX_BUFFER_SIZE	8192
+#endif
 
 viddef_t	vid;				// global video state
 
@@ -36,12 +42,16 @@ cvar_t		gl_vsync = { "gl_vsync", "1", FCVAR_ARCHIVE, 1 };
 int			vid_initialized;
 int			gl_rendering;
 
-int			vid_drawbuffer;
-int			vid_frame_pages;
 int			vid_pending_mode = -1;
 
-pgl_area_handle_t	vid_front, vid_back, vid_depth;
+#if HLGBX_PS2GL
+int			vid_drawbuffer;
+int			vid_frame_pages;
 
+pgl_area_handle_t	vid_front, vid_back, vid_depth;
+#endif
+
+#if HLGBX_PS2GL
 /*
 =================
 GL_AllocBuffer
@@ -79,6 +89,7 @@ void GL_InitTextureSlots( int page )
 	if (page < limit)
 		pglAddGsMemSlot(page, limit - page, GS_PSM_32);
 }
+#endif
 
 /*
 =================
@@ -100,6 +111,7 @@ GL_ConfigureVideoBuffers
 */
 void GL_ConfigureVideoBuffers( int pal )
 {
+#if HLGBX_PS2GL
 	int width, height, depthPages;
 
 	graph_disable_output();
@@ -121,10 +133,14 @@ void GL_ConfigureVideoBuffers( int pal )
 	pglSetDrawBuffers(PGL_NONINTERLACED, vid_front, vid_back, vid_depth);
 	pglSetDisplayBuffers(PGL_NONINTERLACED, vid_front, 0);
 	graph_disable_output();
-
-	g_iDisplayWidth = glwidth = width;
-	g_iDisplayHeight = glheight = height;
 	vid_drawbuffer = 0;
+#else
+	if (vid_initialized || pal)
+		GS_SetVideoMode(pal);
+#endif
+
+	g_iDisplayWidth = glwidth = g_iGsVideoWidth;
+	g_iDisplayHeight = glheight = g_iGsVideoHeight;
 	GL_UpdateVidDef();
 }
 
@@ -181,7 +197,7 @@ void GL_Init( void )
 
 	glShadeModel(GL_FLAT);
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	glCullFace(GL_FRONT);
 #endif
 
@@ -205,6 +221,7 @@ int GL_InitVideo( int pal )
 	if (vid_initialized)
 		return 1;
 
+#if HLGBX_PS2GL
 	if (pglHasLibraryBeenInitted() && pglHasGsMemBeenInitted())
 		return 0;
 
@@ -216,9 +233,12 @@ int GL_InitVideo( int pal )
 		if (!pglInit(PS2GL_VERTEX_BUFFER_SIZE, 1000))
 			return 0;
 	}
+#else
+	GL_InitDriver();
+#endif
 
 	GL_ConfigureVideoBuffers(pal);
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	pglSetHalfRangeTextureRGB(1);
 #endif
 
@@ -245,6 +265,7 @@ void GL_SetDisplayMode( int pal )
 		return;
 	}
 
+#if HLGBX_PS2GL
 	pglUnbindGsMemArea(vid_front);
 	pglUnbindGsMemArea(vid_back);
 	pglUnbindGsMemArea(vid_depth);
@@ -254,6 +275,7 @@ void GL_SetDisplayMode( int pal )
 	pglDestroyGsMemArea(vid_depth);
 
 	pglRemoveAllGsMemSlots();
+#endif
 	GL_ConfigureVideoBuffers(pal);
 	GL_Bind(0);
 }
@@ -275,8 +297,12 @@ int GL_BeginRendering( int* x, int* y, int* width, int* height )
 
 	gl_rendering = 1;
 
+#if HLGBX_PS2GL
 	pglBeginGeometry();
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#else
+	GL_BeginFrame();
+#endif
 	return 1;
 }
 
@@ -291,6 +317,7 @@ void GL_EndRendering( void )
 	if (!gl_rendering)
 		return;
 
+#if HLGBX_PS2GL
 	pglEndGeometry();
 	pglSwapBuffers();
 	pglRenderGeometry();
@@ -300,6 +327,9 @@ void GL_EndRendering( void )
 		pglWaitForVSync();
 	GS_ApplyDisplayEnvironment(&g_GsVideoEnvironment, vid_drawbuffer, 1);
 	vid_drawbuffer ^= 1;
+#else
+	GL_EndFrame();
+#endif
 
 	gl_rendering = 0;
 

@@ -373,7 +373,11 @@ GL_SetHudViewport
 */
 void GL_SetHudViewport( int x, int y, int width, int height )
 {
+#if HLGBX_PS2GL
 	glViewport(x, glheight - (y + height), width, height);
+#else
+	glViewport(x, y, width, height);
+#endif
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();

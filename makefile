@@ -87,8 +87,20 @@ EE_CXXFLAGS := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFL
 EE_CFLAGS   += -fsingle-precision-constant
 EE_CXXFLAGS += -fsingle-precision-constant
 EE_LDFLAGS  += -L$(PS2SDK)/ports/lib
-# GL library
-HLGBX_GL_LIBS ?= -lps2gl -lps2stuff
+
+# Use PS2GL
+HLGBX_PS2GL ?= 0
+ifeq ($(HLGBX_PS2GL),1)
+  EE_CFLAGS += -DHLGBX_PS2GL=1
+  EE_CXXFLAGS += -DHLGBX_PS2GL=1
+  HLGBX_GL_LIBS := -lps2gl -lps2stuff
+else
+  EE_CFLAGS := -IGbx/include $(EE_CFLAGS)
+  EE_CXXFLAGS := -IGbx/include $(EE_CXXFLAGS)
+  HLGBX_GL_LIBS :=
+  EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/,OpenGL.o vu1/draw.o vu1/world.o vu1/batch.o vu1/fog.o vu1/culled.o)
+endif
+
 EE_LIBS      = -Wl,--whole-archive libhl_game.a -Wl,--no-whole-archive -Wl,--start-group $(SDK_LIBS) $(HLGBX_GL_LIBS) -lpad -lcdvd -lmc -lgraph -ldma -lstdc++ -lm -lz -Wl,--end-group
 
 HLGBX_PS2SDK_OSS ?= 1
@@ -103,12 +115,6 @@ ifeq ($(HLGBX_PS2SDK_OSS),1)
   else
     $(error Run setup script to build ee_float.so)
   endif
-endif
-
-ifneq ($(HLGBX_PS2SDK_OSS),1)
-ifneq ($(findstring -lps2gl,$(HLGBX_GL_LIBS)),)
-  EE_OBJS += $(OBJ_DIR)/engine/gl_stubs.o
-endif
 endif
 
 HLGBX_DEBUG ?= 1
@@ -149,6 +155,10 @@ $(OBJ_DIR)/%.o: %.c
 $(OBJ_DIR)/%.o: %.cpp
 	$(DIR_GUARD)
 	$(EE_CXX_COMPILE) -MMD -MP -c $< -o $@
+
+$(OBJ_DIR)/%.o: %.vsm
+	$(DIR_GUARD)
+	dvp-as $< -o $@
 
 libhl_client.a: $(SDK_CLIENT_OBJS)
 	rm -f $@

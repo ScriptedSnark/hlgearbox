@@ -1,10 +1,10 @@
 // r_surf.c: surface-related refresh code
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #include <kernel.h>
 #include <GL/ps2gl.h>
 #else
-#include <GL/gl.h>
+#include "../Gbx/OpenGL.h"
 #endif
 #include <math.h>
 #include <stddef.h>
@@ -54,6 +54,10 @@ colorVec blocklights[MAX_BLOCK_LIGHTS];
 glpoly_t* lightmap_polys[MAX_LIGHTMAPS];
 int			lightmap_modified[MAX_LIGHTMAPS];
 
+#if !HLGBX_PS2GL
+glbatch_t	r_decalverts;
+#endif
+
 int			allocated[MAX_LIGHTMAPS][BLOCK_WIDTH];
 
 msurface_t* gDecalSurfs[MAX_DECALSURFS];
@@ -66,7 +70,7 @@ byte*		lightmaps;
 byte*		r_surfacedisplaylist;
 size_t		r_surfacedisplaybytes;
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #define LIGHTMAP_CLUT_SIZE		256
 #define LIGHTMAP_CLUT_FORMAT	0x8801
 
@@ -120,7 +124,7 @@ GL_PolyVertex
 */
 int GL_PolyVertex( int numverts, int vertex )
 {
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	if (vertex == 0)
 		return 0;
 	if (vertex <= numverts / 2)
@@ -131,7 +135,7 @@ int GL_PolyVertex( int numverts, int vertex )
 #endif
 }
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 /*
 ==============
 GL_StripVertex
@@ -412,7 +416,7 @@ texture_t* R_TextureAnimation( msurface_t* s )
 =============================================================
 */
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #define MAX_POLYCLIP_VERTS	64
 #define POLYCLIP_PLANES		5
 #define POLYCLIP_NEAR		4.125f
@@ -495,7 +499,7 @@ R_DrawPoly
 void R_DrawPoly( glpoly_t* p, const float* st, float sOffset )
 {
 	int		i;
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	static float	verts[2][MAX_POLYCLIP_VERTS][5];
 	int		j, k, count, clipped, current;
 	const float*	v;
@@ -570,6 +574,62 @@ void R_DrawPoly( glpoly_t* p, const float* st, float sOffset )
 	glEnd();
 #endif
 }
+
+#if !HLGBX_PS2GL
+/*
+================
+R_SetPolyArrays
+================
+*/
+void R_SetPolyArrays( glpoly_t* p, const float* st )
+{
+	gl_vertexpointer = p->verts;
+	gl_texcoordpointer = st;
+	gl_numverts = p->numverts;
+	gl_primitive = GS_PRIM_TRIANGLE_FAN;
+}
+
+/*
+================
+DrawGLPolyArrays
+================
+*/
+void DrawGLPolyArrays( glpoly_t* p )
+{
+	static float	colors[MAX_GL_VERTS][4] __attribute__((aligned(64)));
+	float*	color;
+	int		i;
+
+	GL_UploadCurrentTexture();
+
+	c_glpoly_starts++;
+	c_glpoly_verts += p->numverts;
+
+	R_SetPolyArrays(p, p->verts + GL_SurfaceVectorSize(p->numverts, 3));
+	gl_clientarrays = 1;
+
+	if (r_blend <= 0.99f)
+	{
+		color = (float*)GL_UNCACHED(colors);
+		for (i = 0; i < p->numverts; i++, color += 4)
+		{
+			color[0] = gl_color[0];
+			color[1] = gl_color[1];
+			color[2] = gl_color[2];
+			color[3] = gl_color[3];
+		}
+
+		gl_colorpointer = colors;
+		GL_DrawArrays(GL_ARRAYS_PACKED_COLOR);
+	}
+	else
+	{
+		GL_DrawArrays(GL_ARRAYS_PACKED);
+	}
+
+	gl_clientarrays = 0;
+}
+#endif
 
 /*
 ================
@@ -802,14 +862,28 @@ void GL_DrawLightmapChain( glpoly_t* p )
 {
 	const float* st;
 
+#if !HLGBX_PS2GL
+	GL_UploadCurrentTexture();
+	gl_clientarrays = 1;
+#endif
+
 	for (; p; p = p->chain)
 	{
 		st = p->verts + GL_SurfaceVectorSize(p->numverts, 3) + GL_SurfaceVectorSize(p->numverts, 2);
+#if HLGBX_PS2GL
 		R_DrawPoly(p, st, 0);
+#else
+		R_SetPolyArrays(p, st);
+		GL_DrawArrays(GL_ARRAYS_PACKED);
+#endif
 	}
+
+#if !HLGBX_PS2GL
+	gl_clientarrays = 0;
+#endif
 }
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 /*
 ===================
 GL_BuildLightmapClut
@@ -952,7 +1026,7 @@ void R_BlendLightmaps( void )
 	glDepthMask(0);		// don't bother writing Z
 
 	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	if (gl_overbright.value)
 	{
 		glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);
@@ -999,6 +1073,10 @@ void R_RenderBrushPoly( msurface_t* fa, int localClient )
 	t = R_TextureAnimation(fa);
 	GL_Bind(t->gl_texturenum);
 
+#if !HLGBX_PS2GL
+	gl_texturescale = fa->mipadjust;
+#endif
+
 	if (currententity->rendermode == kRenderTransColor)
 	{
 		glDisable(GL_TEXTURE_2D);
@@ -1011,8 +1089,16 @@ void R_RenderBrushPoly( msurface_t* fa, int localClient )
 	}
 	else
 	{
+#if HLGBX_PS2GL
 		DrawGLPoly(fa->drawpolys);
+#else
+		DrawGLPolyArrays(fa->drawpolys);
+#endif
 	}
+
+#if !HLGBX_PS2GL
+	gl_texturescale = 0;
+#endif
 
 	if (fa->pdecals)
 		R_AddDecalSurface(fa);
@@ -1054,6 +1140,14 @@ void DrawTextureChain( msurface_t* s, int localClient )
 {
 	msurface_t*	next;
 	msurface_t*	second;
+#if !HLGBX_PS2GL
+	texture_t*	t;
+	texture_t*	lasttexture;
+	float		lastmipadjust;
+
+	lasttexture = NULL;
+	lastmipadjust = 0;
+#endif
 
 	second = NULL;
 
@@ -1071,8 +1165,30 @@ void DrawTextureChain( msurface_t* s, int localClient )
 		}
 		else if (s->drawpolys)
 		{
+#if HLGBX_PS2GL
 			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
 			DrawGLPoly(s->drawpolys);
+#else
+			t = R_TextureAnimation(s);
+			if (t != lasttexture || s->mipadjust != lastmipadjust)
+			{
+				GL_FlushBatch();
+				lasttexture = t;
+				lastmipadjust = s->mipadjust;
+				GL_Bind(t->gl_texturenum);
+				GL_UploadCurrentTexture();
+			}
+
+			c_glpoly_starts++;
+			c_glpoly_verts += s->drawpolys->numverts;
+
+			gl_texturescale = s->mipadjust;
+			gl_clientarrays = 1;
+			R_SetPolyArrays(s->drawpolys, s->drawpolys->verts + GL_SurfaceVectorSize(s->drawpolys->numverts, 3));
+			GL_BatchArrays(GL_ARRAYS_PACKED);
+			gl_clientarrays = 0;
+			gl_texturescale = 0;
+#endif
 		}
 
 		if ((s->flags & SURF_VERTEXLIT) || !s->drawpolys)
@@ -1085,6 +1201,10 @@ void DrawTextureChain( msurface_t* s, int localClient )
 			R_AddDecalSurface(s);
 	}
 
+#if !HLGBX_PS2GL
+	GL_FlushBatch();
+#endif
+
 	for (s = second; s; s = SURF_TEXTURECHAIN(s))
 	{
 		if (s->flags & SURF_VERTEXLIT)
@@ -1094,7 +1214,13 @@ void DrawTextureChain( msurface_t* s, int localClient )
 		else
 		{
 			GL_Bind(R_TextureAnimation(s)->gl_texturenum);
+#if !HLGBX_PS2GL
+			gl_texturescale = s->mipadjust;
+#endif
 			DrawGLPolyScroll(s, currententity);
+#if !HLGBX_PS2GL
+			gl_texturescale = 0;
+#endif
 		}
 	}
 }
@@ -1122,14 +1248,20 @@ void DrawTextureChains( int localClient )
 			continue;
 		if (i == skytexturenum)
 		{
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 			if (r_fogging)
+			{
 				glDisable(GL_FOG);
+				GL_SetProgram(VU1_DRAWWORLD);
+			}
 #endif
 			R_DrawSkyChain(s);
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 			if (r_fogging)
+			{
 				glEnable(GL_FOG);
+				GL_SetProgram(VU1_DRAWFOG);
+			}
 #endif
 		}
 		else
@@ -1275,7 +1407,7 @@ void R_DrawBrushModel( cl_entity_t* e, int localClient )
 	glPushMatrix();
 
 	R_RotateForEntity(e);
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	R_SetPolyClip();
 #endif
 	R_SetRenderMode(e);
@@ -1333,7 +1465,7 @@ void R_DrawBrushModel( cl_entity_t* e, int localClient )
 	}
 
 	glPopMatrix();
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	R_SetPolyClip();
 #endif
 
@@ -1487,7 +1619,7 @@ void R_DrawWorld( int localClient )
 	glColor3f(1, 1, 1);
 	memset(lightmap_polys, 0, sizeof(lightmap_polys));
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	R_SetPolyClip();
 #endif
 
@@ -1793,7 +1925,7 @@ void GL_AllocLightmaps( void )
 	}
 
 	lightmaps = Hunk_AllocName(count * BLOCK_WIDTH * BLOCK_HEIGHT * lightmap_bytes, "Lightmaps");
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	lightmap_planes = Hunk_AllocName(count * 3 * BLOCK_WIDTH * BLOCK_HEIGHT, "LightmapPlanes");
 #endif
 }
@@ -1819,7 +1951,7 @@ Upload all lightmaps that were filled
 void GL_UploadLightmaps( int count )
 {
 	int		i;
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	int		j;
 
 	for (i = 0; i < count; i++)
@@ -1850,7 +1982,7 @@ void GL_UploadLightmaps( int count )
 		GL_Bind(lightmap_textures[i]);
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+		glTexParameterf(GL_TEXTURE_2D, GL_PS2_SEPARATE_RGB, 1);
 		glTexImage2D(GL_TEXTURE_2D, 0, lightmap_used,
 			BLOCK_WIDTH, BLOCK_HEIGHT, 0,
 			gl_lightmap_format, GL_UNSIGNED_BYTE, lightmaps + i * BLOCK_WIDTH * BLOCK_HEIGHT * lightmap_bytes);
@@ -1875,7 +2007,7 @@ void GL_BuildLightmaps( int localClient )
 
 	r_framecount = 1;		// no dlightcache
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	GL_BuildLightmapClut();
 #else
 	if (!lightmap_textures[0])
@@ -2966,7 +3098,10 @@ Renders all decals
 void R_DrawDecals( void )
 {
 	decal_t* plist; // decal list
-	int	i, j, k, outCount;
+	int	i, k, outCount;
+#if HLGBX_PS2GL
+	int	j;
+#endif
 	texture_t* ptexture;
 	msurface_t* psurf;
 	float* v;
@@ -3008,28 +3143,36 @@ void R_DrawDecals( void )
 
 			if (outCount)
 			{
+#if HLGBX_PS2GL
 				GL_Bind(ptexture->gl_texturenum);
 
-#if HLGBX_PS2SDK_OSS
 				glBegin(GL_TRIANGLE_STRIP);
-#else
-				glBegin(GL_TRIANGLE_FAN);
-#endif
 				for (k = 0; k < outCount; k++)
 				{
-#if HLGBX_PS2SDK_OSS
 					j = GL_StripVertex(outCount, k);
-#else
-					j = k;
-#endif
 					v = vlist + j * VERTEXSIZE;
 					glTexCoord2f(v[3], v[4]);
 					glVertex3fv(v);
 				}
 				glEnd();
+#else
+				if (currenttexture != ptexture->gl_texturenum)
+				{
+					GL_DrawBatch(&r_decalverts);
+					GL_Bind(ptexture->gl_texturenum);
+				}
+
+				GL_AddToBatch(&r_decalverts, outCount, GS_PRIM_TRIANGLE_FAN, GL_ARRAYS_WHITE);
+				for (k = 0, v = vlist; k < outCount; k++, v += VERTEXSIZE)
+					GL_BatchVertex(&r_decalverts, v[3], v[4], gl_color, 1, v);
+#endif
 			}
 		}
 	}
+
+#if !HLGBX_PS2GL
+	GL_DrawBatch(&r_decalverts);
+#endif
 
 	glDisable(GL_POLYGON_OFFSET_FILL);
 

@@ -1,6 +1,9 @@
 // r_trans.c - transparent objects
 
 #include <GL/gl.h>
+#if !HLGBX_PS2GL
+#include "../Gbx/OpenGL.h"
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -297,6 +300,11 @@ void R_DrawTEntitiesOnList( int localClient )
 	if (!r_drawentities.value)
 		return;
 
+#if !HLGBX_PS2GL
+	if (cl[localClient].waterlevel < 3)
+		GL_SetProgram(VU1_DRAWWORLD);
+#endif
+
 	// Handle all trans objects in the list
 	for (i = 0; i < numTransObjs[localClient]; i++)
 	{
@@ -380,6 +388,10 @@ void R_DrawTStudioOnList( int localClient )
 	if (!r_drawentities.value)
 		return;
 
+#if !HLGBX_PS2GL
+	GL_SetProgram(VU1_DRAWBATCH);
+#endif
+
 	R_DrawTSpritesOnList(localClient);
 
 	for (i = 0; i < numTransObjs[localClient]; i++)
@@ -400,7 +412,12 @@ void R_DrawTStudioOnList( int localClient )
 			continue;
 
 		if (currententity->renderfx == kRenderFxHologram || currententity->renderfx == 23)
+		{
 			glEnable(GL_CULL_FACE);
+#if !HLGBX_PS2GL
+			GL_SetProgram(VU1_DRAWCULLED);
+#endif
+		}
 
 		if (currententity->index > 0 && currententity->index <= cl[localClient].maxclients)
 		{
@@ -437,7 +454,12 @@ void R_DrawTStudioOnList( int localClient )
 		}
 
 		if (currententity->renderfx == kRenderFxHologram || currententity->renderfx == 23)
+		{
 			glDisable(GL_CULL_FACE);
+#if !HLGBX_PS2GL
+			GL_SetProgram(VU1_DRAWBATCH);
+#endif
+		}
 	}
 
 	numTransObjs[localClient] = 0;

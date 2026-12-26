@@ -1,6 +1,9 @@
 // r_main.c
 
 #include <GL/gl.h>
+#if !HLGBX_PS2GL
+#include "../Gbx/OpenGL.h"
+#endif
 #include <math.h>
 #include <string.h>
 
@@ -491,6 +494,11 @@ void R_DrawEntitiesOnList( int localClient )
 		}
 	}
 
+#if !HLGBX_PS2GL
+	if (cl[localClient].waterlevel < 3)
+		GL_SetProgram(VU1_DRAWBATCH);
+#endif
+
 	for (i = 0; i < cl_numvisedicts[localClient]; i++)
 	{
 		currententity = &cl_visedicts[localClient][i];
@@ -597,7 +605,7 @@ void R_DrawViewModel( int localClient )
 
 	r_drawingviewmodel = TRUE;
 
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	glDepthRange(gldepthmin, gldepthmin + (gldepthmax - gldepthmin) * 0.3f);
 #endif
 
@@ -629,7 +637,7 @@ void R_DrawViewModel( int localClient )
 		break;
 	}
 
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	glDepthRange(gldepthmin, gldepthmax);
 #endif
 
@@ -723,6 +731,7 @@ void R_PolyBlend( int localClient )
 	y = 0;
 	w = glwidth;
 	h = glheight;
+#if HLGBX_PS2GL
 	if (host_numclients >= 2)
 	{
 		if (r_widescreen)
@@ -736,6 +745,7 @@ void R_PolyBlend( int localClient )
 			y = localClient * h;
 		}
 	}
+#endif
 
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -862,27 +872,20 @@ void R_SetupFrame( int localClient )
 	r_oldviewleaf[localClient] = r_viewleaf[localClient];
 	r_viewleaf[localClient] = Mod_PointInLeaf(r_origin, cl[localClient].worldmodel);
 
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	if (cl[localClient].waterlevel > 2)
 	{
-		float fogColor[4];
-
-		// Calculate fog color
-		fogColor[0] = gWaterColor.r / 255.0f;
-		fogColor[1] = gWaterColor.g / 255.0f;
-		fogColor[2] = gWaterColor.b / 255.0f;
-		fogColor[3] = 1.0f;
-
-		glFogi(GL_FOG_MODE, GL_LINEAR);
-		glFogfv(GL_FOG_COLOR, fogColor);
+		glFogColor3ub(gWaterColor.r, gWaterColor.g, gWaterColor.b);
 		glFogf(GL_FOG_START, gl_nearfog.value);
 		glFogf(GL_FOG_END, gl_farfog.value - 4 * (int)gWaterColor.a);
 		glEnable(GL_FOG);
 		r_fogging = 1;
+		GL_SetProgram(VU1_DRAWFOG);
 	}
 	else
 	{
 		r_fogging = 0;
+		GL_SetProgram(VU1_DRAWWORLD);
 		glDisable(GL_FOG);
 	}
 #endif
@@ -971,7 +974,11 @@ void R_SetupGL( int localClient )
 	if (host_numclients >= 2)
 	{
 		view = &g_GsViewports[(r_widescreen ? 6 : 2) + localClient];
+#if HLGBX_PS2GL
 		glViewport(view->x, glheight - (view->y + view->height), view->width, view->height);
+#else
+		glViewport(view->x, view->y, view->width, view->height);
+#endif
 
 		if (r_widescreen)
 		{
@@ -1107,7 +1114,7 @@ void R_RenderScene( int localClient )
 
 	R_DrawTEntitiesOnList(localClient);
 
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	glDisable(GL_FOG);
 #endif
 
@@ -1130,7 +1137,7 @@ void R_Clear( void )
 	gldepthmax = 1;
 	glDepthFunc(GL_LEQUAL);
 
-#if !HLGBX_PS2SDK_OSS
+#if !HLGBX_PS2GL
 	glDepthRange(gldepthmin, gldepthmax);
 #endif
 }

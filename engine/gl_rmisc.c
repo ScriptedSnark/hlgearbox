@@ -1,6 +1,6 @@
 // r_misc.c
 
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 #include <kernel.h>
 #endif
 #include <GL/gl.h>
@@ -158,7 +158,7 @@ void R_InitParticleTexture( void )
 			data[y][x][3] = dottexture[x][y] * 255;
 		}
 	}
-#if HLGBX_PS2SDK_OSS
+#if HLGBX_PS2GL
 	FlushCache(WRITEBACK_DCACHE);
 #endif
 	glTexImage2D(GL_TEXTURE_2D, 0, 4, 8, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
