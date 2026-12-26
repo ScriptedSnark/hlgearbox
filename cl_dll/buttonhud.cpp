@@ -60,6 +60,16 @@ int CHudButton::Init( int localClient )
 	return 1;
 }
 
+void CHudButton::Reset( int localClient )
+{
+	m_iFlags = 0;
+	m_iButtons = 0;
+
+	m_flEndTime = 0;
+	m_flNextFlash = 0;
+	m_iFlash = 0;
+}
+
 int CHudButton::VidInit( int localClient )
 {
 	Reset( localClient );
@@ -92,16 +102,6 @@ int CHudButton::VidInit( int localClient )
 	m_rgiSprites[BUTTON_CONTROLLER_TOP] = gHUD[localClient].GetSpriteIndex( "ps2_controller_top" );
 
 	return 1;
-}
-
-void CHudButton::Reset( int localClient )
-{
-	m_iFlags = 0;
-	m_iButtons = 0;
-
-	m_flEndTime = 0;
-	m_flNextFlash = 0;
-	m_iFlash = 0;
 }
 
 int CHudButton::MsgFunc_ButtonHud( int localClient, const char *pszName, int iSize, void *pbuf )

@@ -34,8 +34,6 @@ DECLARE_MESSAGE(m_Health, Health )
 DECLARE_MESSAGE(m_Health, Damage )
 
 #define PAIN_NAME "sprites/%d_pain.spz"
-int giDmgHeight, giDmgWidth;
-
 unsigned int giDmgFlags[NUM_DMG_TYPES] =
 {
 	DMG_POISON,
@@ -51,6 +49,8 @@ unsigned int giDmgFlags[NUM_DMG_TYPES] =
 	DMG_CONCUSS,
 	DMG_HALLUC
 };
+
+int giDmgHeight, giDmgWidth;
 
 int CHudHealth::Init( int localClient )
 {

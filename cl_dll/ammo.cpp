@@ -254,8 +254,9 @@ WEAPON* WeaponsResource :: GetNextActivePos( int iSlot, int iSlotPos )
 DECLARE_MESSAGE(m_Ammo, CurWeapon );	// Current weapon and clip
 DECLARE_MESSAGE(m_Ammo, WeaponList);	// new weapon type
 DECLARE_MESSAGE(m_Ammo, AmmoX);			// update known ammo type's count
-DECLARE_MESSAGE(m_Ammo, AmmoPickup);	// flashes an ammo pickup record
 DECLARE_MESSAGE(m_Ammo, WeapPickup);    // flashes a weapon pickup record
+DECLARE_MESSAGE(m_Ammo, AmmoPickup);	// flashes an ammo pickup record
+
 DECLARE_MESSAGE(m_Ammo, HideWeapon);	// hides the weapon, ammo, and crosshair displays temporarily
 DECLARE_MESSAGE(m_Ammo, ItemPickup);
 DECLARE_MESSAGE(m_Ammo, TankUse);
@@ -542,37 +543,6 @@ int CHudAmmo::MsgFunc_AmmoX( int localClient, const char *pszName, int iSize, vo
 	return 1;
 }
 
-int CHudAmmo::MsgFunc_AmmoPickup( int localClient, const char *pszName, int iSize, void *pbuf )
-{
-	if ( iSize != 2 || !pbuf )
-		return 0;
-
-	BEGIN_READ( pbuf, iSize );
-	int iIndex = READ_BYTE();
-	int iCount = READ_BYTE();
-
-	if ( iIndex >= MAX_AMMO_TYPES )
-		return 0;
-
-	// Add ammo to the history
-	gHR.AddToHistory( localClient, HISTSLOT_AMMO, iIndex, iCount );
-
-	return 1;
-}
-
-int CHudAmmo::MsgFunc_TankUse( int localClient, const char *pszName, int iSize, void *pbuf )
-{
-	if ( iSize != 5 || !pbuf )
-		return 0;
-
-	BEGIN_READ( pbuf, iSize );
-	m_bUsingTank[localClient] = READ_BYTE();
-	m_iTankAmmo[localClient] = READ_SHORT();
-	m_iTankAmmoCapacity[localClient] = READ_SHORT();
-
-	return 1;
-}
-
 int CHudAmmo::MsgFunc_TankAmmo( int localClient, const char *pszName, int iSize, void *pbuf )
 {
 	if ( iSize != 2 || !pbuf )
@@ -591,6 +561,24 @@ int CHudAmmo::MsgFunc_WeapPickup( int localClient, const char *pszName, int iSiz
 
 	// Add the weapon to the history
 	gHR.AddToHistory( localClient, HISTSLOT_WEAP, iIndex );
+
+	return 1;
+}
+
+int CHudAmmo::MsgFunc_AmmoPickup( int localClient, const char *pszName, int iSize, void *pbuf )
+{
+	if ( iSize != 2 || !pbuf )
+		return 0;
+
+	BEGIN_READ( pbuf, iSize );
+	int iIndex = READ_BYTE();
+	int iCount = READ_BYTE();
+
+	if ( iIndex >= MAX_AMMO_TYPES )
+		return 0;
+
+	// Add ammo to the history
+	gHR.AddToHistory( localClient, HISTSLOT_AMMO, iIndex, iCount );
 
 	return 1;
 }
@@ -745,6 +733,19 @@ int CHudAmmo::MsgFunc_WeaponList( int localClient, const char *pszName, int iSiz
 
 	return 1;
 
+}
+
+int CHudAmmo::MsgFunc_TankUse( int localClient, const char *pszName, int iSize, void *pbuf )
+{
+	if ( iSize != 5 || !pbuf )
+		return 0;
+
+	BEGIN_READ( pbuf, iSize );
+	m_bUsingTank[localClient] = READ_BYTE();
+	m_iTankAmmo[localClient] = READ_SHORT();
+	m_iTankAmmoCapacity[localClient] = READ_SHORT();
+
+	return 1;
 }
 
 //------------------------------------------------------------------------
@@ -1127,45 +1128,6 @@ int CHudAmmo::Draw( float flTime, int localClient, int iDrawFlags )
 	return 1;
 }
 
-void CHudAmmo::DrawWStatus( float flTime, int localClient )
-{
-	if ( !m_pWeapon || (gHUD[localClient].m_iHideHUDDisplay & HIDEHUD_WEAPON_SELECTION) )
-		return;
-
-	int y = ScreenHeight - (r_widescreen ? 150 : 94);
-	int r, g, b;
-	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
-
-	if ( flTime < m_flReloadTime || m_flReloadTime < 0.1f || m_flReloadDuration < 0.1f ||
-		 flTime >= m_flReloadTime + m_flReloadDuration )
-	{
-		m_flReloadTime = m_flReloadDuration = 0;
-		if ( !gWR[localClient].HasAmmo( m_pWeapon ) )
-			UnpackRGB( r, g, b, RGB_REDISH );
-	}
-	else
-	{
-		int w = (flTime - m_flReloadTime) / m_flReloadDuration * 100.0f;
-
-		FillRGBA( 83, y + 58, 102, 2, r, g, b, 255 );
-		FillRGBA( 83, y + 58, 2, 13, r, g, b, 255 );
-		FillRGBA( 83, y + 70, 104, 2, r, g, b, 255 );
-		FillRGBA( 185, y + 58, 2, 12, r, g, b, 255 );
-		FillRGBA( 85, y + 60, w, 10, r, g, b, 255 );
-
-		UnpackRGB( r, g, b, RGB_REDISH );
-	}
-
-	SPR_Set( m_pWeapon->hActive, r, g, b );
-	SPR_DrawAdditive( 0, 50, y, &m_pWeapon->rcActive );
-
-	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
-	FillRGBA( 48, y - 2, 172, 2, r, g, b, 255 );
-	FillRGBA( 48, y - 2, 2, 48, r, g, b, 255 );
-	FillRGBA( 48, y + 45, 174, 2, r, g, b, 255 );
-	FillRGBA( 220, y - 2, 2, 47, r, g, b, 255 );
-}
-
 void HUD_SetReloadTime( int localClient, float flTime, float flDuration )
 {
 	CHud *pHud = HudForClient( localClient );
@@ -1238,6 +1200,45 @@ void DrawAmmoBar(WEAPON *p, int x, int y, int width, int height, int localClient
 			DrawBar(x, y, width, height, f, localClient);
 		}
 	}
+}
+
+void CHudAmmo::DrawWStatus( float flTime, int localClient )
+{
+	if ( !m_pWeapon || (gHUD[localClient].m_iHideHUDDisplay & HIDEHUD_WEAPON_SELECTION) )
+		return;
+
+	int y = ScreenHeight - (r_widescreen ? 150 : 94);
+	int r, g, b;
+	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
+
+	if ( flTime < m_flReloadTime || m_flReloadTime < 0.1f || m_flReloadDuration < 0.1f ||
+		 flTime >= m_flReloadTime + m_flReloadDuration )
+	{
+		m_flReloadTime = m_flReloadDuration = 0;
+		if ( !gWR[localClient].HasAmmo( m_pWeapon ) )
+			UnpackRGB( r, g, b, RGB_REDISH );
+	}
+	else
+	{
+		int w = (flTime - m_flReloadTime) / m_flReloadDuration * 100.0f;
+
+		FillRGBA( 83, y + 58, 102, 2, r, g, b, 255 );
+		FillRGBA( 83, y + 58, 2, 13, r, g, b, 255 );
+		FillRGBA( 83, y + 70, 104, 2, r, g, b, 255 );
+		FillRGBA( 185, y + 58, 2, 12, r, g, b, 255 );
+		FillRGBA( 85, y + 60, w, 10, r, g, b, 255 );
+
+		UnpackRGB( r, g, b, RGB_REDISH );
+	}
+
+	SPR_Set( m_pWeapon->hActive, r, g, b );
+	SPR_DrawAdditive( 0, 50, y, &m_pWeapon->rcActive );
+
+	UnpackRGB( r, g, b, gHUD[localClient].HudColor() );
+	FillRGBA( 48, y - 2, 172, 2, r, g, b, 255 );
+	FillRGBA( 48, y - 2, 2, 48, r, g, b, 255 );
+	FillRGBA( 48, y + 45, 174, 2, r, g, b, 255 );
+	FillRGBA( 220, y - 2, 2, 47, r, g, b, 255 );
 }
 
 
