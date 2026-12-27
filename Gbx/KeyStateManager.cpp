@@ -1,5 +1,6 @@
 #include "KeyStateManager.h"
 #include "../engine/keys.h"
+#include "../Launcher/HalfLife.h"
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -177,11 +178,11 @@ void CKeyStateManager::Dispatch( void )
 		case KEYSTATE_PRESSED:
 		case KEYSTATE_HELD:
 			key.state = KEYSTATE_RELEASE_PENDING;
-			Key_Event(key.key, 1);
+			pfnKey_Event(key.key, 1);
 			break;
 		case KEYSTATE_RELEASE_PENDING:
 			key.state = KEYSTATE_UP;
-			Key_Event(key.key, 0);
+			pfnKey_Event(key.key, 0);
 			break;
 		}
 	}
@@ -203,12 +204,12 @@ void CKeyStateManager::DispatchTransitions( void )
 		if (key.state == KEYSTATE_PRESSED)
 		{
 			key.state = KEYSTATE_HELD;
-			Key_Event(key.key, 1);
+			pfnKey_Event(key.key, 1);
 		}
 		else if (key.state == KEYSTATE_RELEASE_PENDING)
 		{
 			key.state = KEYSTATE_UP;
-			Key_Event(key.key, 0);
+			pfnKey_Event(key.key, 0);
 		}
 	}
 }
@@ -229,7 +230,7 @@ void CKeyStateManager::ReleaseAll( void )
 		if (key.state >= KEYSTATE_PRESSED && key.state <= KEYSTATE_HELD)
 		{
 			key.state = KEYSTATE_UP;
-			Key_Event(key.key, 0);
+			pfnKey_Event(key.key, 0);
 		}
 	}
 }
