@@ -2763,6 +2763,24 @@ void CBasePlayer::FakeClientFindEscape( const Vector &vecThreat, float flDistanc
 		FakeClientEscapeRoute( pev->origin + gpGlobals->v_right * -flDistance );
 }
 
+CBasePlayerItem *CBasePlayer::FakeClientFindWeapon( int iId )
+{
+	for ( int i = 0; i < MAX_ITEM_TYPES; i++ )
+	{
+		CBasePlayerItem *pItem = m_rgpPlayerItems[i];
+
+		while ( pItem )
+		{
+			if ( pItem->m_iId == iId )
+				return pItem;
+
+			pItem = pItem->m_pNext;
+		}
+	}
+
+	return NULL;
+}
+
 void CBasePlayer::FakeClientEscapeRoute( const Vector &vecGoal )
 {
 	if ( gpGlobals->time < m_flFakeClientCoverTime + 2.0f )

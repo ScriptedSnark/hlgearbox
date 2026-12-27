@@ -383,6 +383,7 @@ private:
 	void FakeClientFindItem( void );
 	int FakeClientYawError( const Vector &vecDir );
 	BOOL FakeClientItemVisible( const Vector &vecOrigin );
+	CBasePlayerItem *FakeClientFindWeapon( int iId );
 	void FakeClientUseButton( void );
 	void FakeClientSwimOut( void );
 	BOOL FakeClientForwardBlocked( TraceResult *ptr );

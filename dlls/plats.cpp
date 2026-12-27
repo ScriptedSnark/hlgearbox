@@ -2281,6 +2281,8 @@ public:
 	void DyingThink( void );
 	void MoveThink( void );
 	void FindFirstCorner( void );
+
+	void HitTouch( CBaseEntity *pOther );
 	void CrashTouch( CBaseEntity *pOther );
 	void TrainUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 	void ArriveAtCorner( void );
@@ -2593,6 +2595,11 @@ void CModelTrain::ArriveAtCorner( void )
 		SetThink( &CModelTrain::ContinuePath );
 
 	pev->nextthink = pev->ltime + 0.05f;
+}
+
+void CModelTrain::HitTouch( CBaseEntity *pOther )
+{
+	pev->nextthink = gpGlobals->time + 2.0;
 }
 
 void CModelTrain::TraceAttack( entvars_t *, float, Vector, TraceResult *ptr, int )

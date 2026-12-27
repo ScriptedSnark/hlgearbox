@@ -33,6 +33,8 @@ public:
 	void UpdateGoal( BOOL fNewTrack );
 	void FlyThink( void );
 	void Flight( void );
+
+	void HitTouch( CBaseEntity *pOther );
 	void CrashTouch( CBaseEntity *pOther );
 	void DyingThink( void );
 	void ShowDamage( void );
@@ -391,6 +393,11 @@ void CAlienFlyer :: Flight( void )
 	UTIL_SetOrigin( pev, pos );
 	pev->angles = ang;
 	UTIL_MakeAimVectors( pev->angles );
+}
+
+void CAlienFlyer :: HitTouch( CBaseEntity *pOther )
+{
+	pev->nextthink = gpGlobals->time + 2.0;
 }
 
 int CAlienFlyer :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
