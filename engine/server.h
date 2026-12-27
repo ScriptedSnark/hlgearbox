@@ -193,6 +193,8 @@ extern	cvar_t	sv_idealpitchscale, sv_showcmd;
 //
 // sv_main.c
 //
+void SV_DeallocateDynamicData( void );
+void SV_ReallocateDynamicData( void );
 void SV_Init( void );
 void SV_CountPlayers( int* clients, int* spectators );
 extern	modinfo_t	gmodinfo;

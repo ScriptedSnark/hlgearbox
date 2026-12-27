@@ -2023,3 +2023,40 @@ void COM_GetGameDir( char* szGameDir )
 
 	strcpy(szGameDir, com_gamedir);
 }
+
+/*
+============
+MakeProfileName
+============
+*/
+char* MakeProfileName( char* pName )
+{
+	static char szShortName[9];
+	char* pDest;
+	int	len;
+
+	memset(szShortName, 0, sizeof(szShortName));
+
+	if (strlen(pName) == 0)
+		return "Noname";
+
+	pDest = szShortName;
+	len = 0;
+
+	// Copy only letters and numbers, no more than 8 characters
+	while (*pName && len < 8)
+	{
+		if (isalnum(*pName))
+		{
+			*pDest++ = *pName;
+			len++;
+		}
+		pName++;
+	}
+	*pDest = 0;
+
+	if (strlen(szShortName) == 0)
+		return "Noname";
+
+	return szShortName;
+}

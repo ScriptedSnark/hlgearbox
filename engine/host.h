@@ -66,8 +66,6 @@ void Host_ShutdownServer( int crash );
 void Host_ClearMemory( int bQuiet );
 void Host_CheckAuthentication( void );
 int COM_EntsForPlayerSlots( int nPlayers );
-void Host_DeallocateDynamicData( void );
-void Host_ReallocateDynamicData( void );
 void Host_FindMaxClients( void );
 void Host_InitLocal( void );
 void Host_Connect_f( void );

@@ -165,6 +165,7 @@ char* va( const char* format, ... );
 char* vstr( float* v );
 
 void COM_Log( const char* pszFile, const char* fmt, ... );
+char* MakeProfileName( char* pName );
 
 
 //============================================================================

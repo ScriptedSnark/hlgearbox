@@ -1,5 +1,6 @@
 // cl_ents.c -- entity parsing and management
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -122,6 +123,23 @@ float CL_ParseAnimtime( float time )
 		animtime -= 2.56f;
 
 	return animtime;
+}
+
+/*
+===============
+CL_LogUserCmd
+===============
+*/
+void CL_LogUserCmd( const char* pszFile, usercmd_t* cmd )
+{
+	char	str[128];
+
+	sprintf(str, "t %i", cmd->msec);
+	if (cmd->buttons & IN_DUCK)
+		strcat(str, " duck");
+	strcat(str, "\n");
+
+	COM_Log(pszFile, str);
 }
 
 /*
@@ -1125,8 +1143,8 @@ void CL_DumpPlayerHistory( player_state_t* state, int num, int localClient )
 		if (old == state)
 			Con_Printf("*");
 
-		Con_Printf("%.2f %.2f %.2f", old->origin[0], old->origin[1], old->origin[2]);
-		Con_Printf(" pred %.2f %.2f %.2f\n", old->prevorigin[0], old->prevorigin[1], old->prevorigin[2]);
+		Con_Printf("%s", vstr(old->origin));
+		Con_Printf(" pred %s\n", vstr(old->prevorigin));
 	}
 }
 

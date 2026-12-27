@@ -161,64 +161,6 @@ int COM_EntsForPlayerSlots( int nPlayers )
 
 /*
 ================
-Host_DeallocateDynamicData
-================
-*/
-void Host_DeallocateDynamicData( void )
-{
-	if (g_moved_edict)
-		free(g_moved_edict);
-	g_moved_edict = NULL;
-
-	if (g_moved_from)
-		free(g_moved_from);
-	g_moved_from = NULL;
-
-	if (g_playertouch)
-		free(g_playertouch);
-	g_playertouch = NULL;
-	sv_playertouchbytes = 0;
-}
-
-/*
-================
-Host_ReallocateDynamicData
-================
-*/
-void Host_ReallocateDynamicData( void )
-{
-	if (!sv.max_edicts)
-	{
-		Con_DPrintf("Host_ReallocateDynamicData with sv.max_edicts == 0");
-		return;
-	}
-
-	if (g_moved_edict)
-		Con_Printf("Reallocate on moved_edict\n");
-	g_moved_edict = (edict_t**)malloc(sizeof(edict_t*) * sv.max_edicts);
-
-	if (g_moved_from)
-		Con_Printf("Reallocate on moved_from\n");
-	g_moved_from = (vec3_t*)malloc(sizeof(vec3_t) * sv.max_edicts);
-
-	if (g_playertouch)
-		Con_Printf("Reallocate on playertouch\n");
-	sv_playertouchbytes = (sv.max_edicts + 7) / 8;
-	g_playertouch = (byte*)malloc(sv_playertouchbytes);
-
-	if (!g_moved_edict || !g_moved_from || !g_playertouch)
-	{
-		Sys_Error("Host_ReallocateDynamicData: out of memory");
-		return;
-	}
-
-	memset(g_moved_edict, 0, sizeof(edict_t*) * sv.max_edicts);
-	memset(g_moved_from, 0, sizeof(vec3_t) * sv.max_edicts);
-	memset(g_playertouch, 0, sv_playertouchbytes);
-}
-
-/*
-================
 Host_EndGame
 ================
 */
@@ -1564,7 +1506,7 @@ void Host_Shutdown( void )
 	if (cls[0].state != ca_dedicated)
 		ClientDLL_Shutdown();
 
-	Host_DeallocateDynamicData();
+	SV_DeallocateDynamicData();
 
 	Master_Shutdown(TRUE);
 
