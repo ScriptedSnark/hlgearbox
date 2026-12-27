@@ -209,6 +209,70 @@ void R_DarkFieldParticles( cl_entity_t* ent, int localClient )
 
 /*
 ===============
+R_EntityParticles
+===============
+*/
+
+#define NUMVERTEXNORMALS	162
+
+float	r_avertexnormals[NUMVERTEXNORMALS][3] =
+{
+#include "anorms.h"
+};
+vec3_t	avelocities[NUMVERTEXNORMALS];
+float	beamlength = 16;
+
+void R_EntityParticles( cl_entity_t* ent, int localClient )
+{
+	int			i;
+	particle_t* p;
+	float		angle;
+	float		sp, sy, cp, cy;
+	vec3_t		forward;
+	float		dist;
+
+	dist = 64;
+
+	if (!avelocities[0][0])
+	{
+		for (i = 0; i < NUMVERTEXNORMALS * 3; i++)
+			avelocities[i / 3][i % 3] = RandomFloat(0, 2.55f);
+	}
+
+	for (i = 0; i < NUMVERTEXNORMALS; i++)
+	{
+		angle = cl[localClient].time * avelocities[i][0];
+		sy = sinf(angle);
+		cy = cosf(angle);
+		angle = cl[localClient].time * avelocities[i][1];
+		sp = sinf(angle);
+		cp = cosf(angle);
+
+		forward[0] = cp * cy;
+		forward[1] = cp * sy;
+		forward[2] = -sp;
+
+		if (!free_particles)
+			return;
+
+		p = free_particles;
+		free_particles = p->next;
+		p->next = active_particles;
+		active_particles = p;
+
+		p->die = cl[localClient].time + 0.01f;
+		p->color = 111;
+		p->packedColor = 0;
+		p->type = pt_explode;
+
+		p->org[0] = ent->origin[0] + r_avertexnormals[i][0] * dist + forward[0] * beamlength;
+		p->org[1] = ent->origin[1] + r_avertexnormals[i][1] * dist + forward[1] * beamlength;
+		p->org[2] = ent->origin[2] + r_avertexnormals[i][2] * dist + forward[2] * beamlength;
+	}
+}
+
+/*
+===============
 R_ClearParticles
 ===============
 */
@@ -3441,3 +3505,213 @@ void R_ExtremeFunnel( float* org, int reverse, int count, float* angles, int loc
 		}
 	}
 }
+
+#if !HLGBX_PS2GL
+glbatch_t	r_beamverts;
+vec3_t		r_beamcolor;
+
+/*
+================
+R_BeginBeamStrip
+================
+*/
+static inline void R_BeginBeamStrip( void )
+{
+	gl_clientarrays = 1;
+	gl_primitive = GS_PRIM_TRIANGLE_STRIP;
+	gl_vertexpointer = r_beamverts.positions[r_beamverts.buffer];
+	gl_colorpointer = r_beamverts.colors[r_beamverts.buffer];
+	gl_texcoordpointer = r_beamverts.texcoords[r_beamverts.buffer];
+
+	r_beamverts.position = (float*)GL_UNCACHED(gl_vertexpointer);
+	r_beamverts.color = (float*)GL_UNCACHED(gl_colorpointer);
+	r_beamverts.texcoord = (float*)GL_UNCACHED(gl_texcoordpointer);
+	r_beamverts.numverts = 2;
+
+	c_particle_starts++;
+	c_particle_verts += 2;
+}
+
+/*
+================
+R_DrawBeamSeg
+================
+*/
+void R_DrawBeamSeg( float* vLast, float* point, float* screenLast, float brightness, float width, float vStep )
+{
+	vec3_t			last1, last2, screen, tmp, normal, color;
+
+	ScreenTransform(point, screen);
+
+	// build world-space normal to screen-space direction vector
+	VectorSubtract(screen, screenLast, tmp);
+
+	// we don't need Z, we're in screen space
+	tmp[2] = 0;
+
+	VectorNormalize(tmp);
+	VectorScale(vup, tmp[0], normal);	// Build start along noraml line (normal is -y, x)
+	VectorMA(normal, -tmp[1], vright, normal);
+
+	*vLast += vStep;	// advance texture scroll (v axis only)
+
+	// Make a wide line
+	VectorMA(point, width, normal, last1);
+	VectorMA(point, -width, normal, last2);
+
+	VectorScale(r_beamcolor, brightness, color);
+
+	GL_BatchVertex(&r_beamverts, 0, *vLast, color, 1, last1);
+	GL_BatchVertex(&r_beamverts, 1, *vLast, color, 1, last2);
+
+	if (r_beamverts.numverts < MAX_BATCH_VERTS)
+	{
+		r_beamverts.numverts += 2;
+		c_particle_verts += 2;
+	}
+	else
+	{
+		gl_numverts = r_beamverts.numverts;
+		GL_DrawArrays(GL_ARRAYS_FLOAT4);
+		r_beamverts.buffer = !r_beamverts.buffer;
+
+		R_BeginBeamStrip();
+
+		*vLast = fmodf(*vLast, 1.0f);
+		GL_BatchVertex(&r_beamverts, 0, *vLast, color, 1, last1);
+		GL_BatchVertex(&r_beamverts, 1, *vLast, color, 1, last2);
+	}
+
+	VectorCopy(screen, screenLast);
+}
+
+/*
+================
+R_DrawBeamSegs
+================
+*/
+void R_DrawBeamSegs( float* source, float* delta, float width, float scale, float freq, float speed, int segments, int flags )
+{
+	int				i, noiseIndex, noiseStep;
+	float			div, length, fraction, factor, vLast, vStep, brightness;
+	vec3_t			last1, last2, point, screen, screenLast, tmp, normal, color;
+
+	if (segments < 2)
+		return;
+
+	r_beamcolor[0] = gGlR * gGlW;
+	r_beamcolor[1] = gGlG * gGlW;
+	r_beamcolor[2] = gGlB * gGlW;
+
+	GL_UploadCurrentTexture();
+
+	if (segments > NOISE_DIVISIONS)		// UNDONE: Allow more segments?
+	{
+		segments = NOISE_DIVISIONS;
+	}
+
+	length = Length(delta) * 0.01f;
+
+	// Don't lose all of the noise/texture on short beams
+	if (length < 0.5f)
+		length = 0.5f;
+
+	div = 1.0f / (segments - 1);
+
+	vStep = length * div;	// Texture length texels per space pixel
+
+	vLast = fmodf(freq * speed, 1);	// Scroll speed 3.5 -- initial texture position, scrolls 3.5/sec (1.0 is entire texture)
+
+	if (flags & FBEAM_SINENOISE)
+	{
+		if (segments < 16)
+			segments = 16;
+
+		scale *= 100;
+		length = segments * (1.0f / 10);
+	}
+	else
+	{
+		scale *= length;
+	}
+
+	ScreenTransform(source, screenLast);
+	VectorMA(source, div, delta, point);
+	ScreenTransform(point, screen);
+
+	// build world-space normal to screen-space direction vector
+	VectorSubtract(screen, screenLast, tmp);
+	// we don't need Z, we're in screen space
+	tmp[2] = 0;
+	VectorNormalize(tmp);
+	VectorScale(vup, tmp[0], normal);	// Build start along noraml line (normal is -y, x)
+	VectorMA(normal, -tmp[1], vright, normal);
+
+	// Make a wide line
+	VectorMA(source, width, normal, last1);
+	VectorMA(source, -width, normal, last2);
+
+	// Iterator to resample noise waveform (it needs to be generated in powers of 2)
+	noiseStep = (int)((float)NOISE_DIVISIONS * div * 65536.0f);
+	noiseIndex = noiseStep;
+
+	// Sine noise beams have different length calculations
+	if (flags & FBEAM_SINENOISE)
+	{
+		noiseIndex = 0;
+	}
+
+	brightness = 1.0f;
+	if (flags & FBEAM_SHADEIN)
+		brightness = 0.0f;
+
+	R_BeginBeamStrip();
+
+	VectorScale(r_beamcolor, brightness, color);
+	GL_BatchVertex(&r_beamverts, 0, vLast, color, 1, last1);
+	GL_BatchVertex(&r_beamverts, 1, vLast, color, 1, last2);
+
+	for (i = 1; i < segments; i++)
+	{
+		fraction = i * div;
+
+		if (flags & FBEAM_SHADEIN)
+			brightness = fraction;
+		else
+			brightness = 1.0f - fraction;
+
+		VectorMA(source, fraction, delta, point);
+
+		// Distort using noise
+		if (scale != 0)
+		{
+			factor = gNoise[noiseIndex >> 16] * scale;
+
+			if (flags & FBEAM_SINENOISE)
+			{
+				VectorMA(point, factor * sinf(fraction * (float)M_PI * length + freq), vup, point);
+				// rotate the noise along the perpendicluar axis a bit to keep the bolt from looking diagonal
+				VectorMA(point, factor * cosf(fraction * (float)M_PI * length + freq), vright, point);
+			}
+			else
+			{
+				VectorMA(point, factor, vup, point);
+				VectorMA(point, factor * cosf(fraction * (float)M_PI * 3.0f + freq), vright, point);
+			}
+
+			noiseIndex += noiseStep;
+		}
+
+		R_DrawBeamSeg(&vLast, point, screenLast, brightness, width, vStep);
+	}
+
+	gl_numverts = r_beamverts.numverts;
+	if (gl_numverts > 2)
+	{
+		GL_DrawArrays(GL_ARRAYS_FLOAT4);
+		r_beamverts.buffer = !r_beamverts.buffer;
+	}
+
+	gl_clientarrays = 0;
+}
+#endif

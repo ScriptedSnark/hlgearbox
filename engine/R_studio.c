@@ -154,6 +154,10 @@ int				g_ForcedFaceFlags;
 #define max(a, b)		(((a) > (b)) ? (a) : (b))
 #endif
 
+#ifndef min
+#define min(a, b)		(((a) < (b)) ? (a) : (b))
+#endif
+
 int				numlights;
 dlight_t*		locallight[MAXLOCALLIGHTS];
 int				locallinearlight[MAXLOCALLIGHTS][3];
@@ -161,6 +165,33 @@ float			locallightR2[MAXLOCALLIGHTS];
 float			lightpos[MAXSTUDIOVERTS][3][4];
 vec_t			lightbonepos[MAXSTUDIOBONES][3][3];
 int				lightage[MAXSTUDIOBONES];					// last time lights were updated
+
+// Skin data
+typedef struct
+{
+	int			keynum;
+	int			topcolor;
+	int			bottomcolor;
+	model_t* model;
+	char		name[MAX_OSPATH];
+	int			index;
+	int			source;
+	int			width;
+	int			height;
+	cache_user_t cache;
+	int			gl_index;
+} skin_t;
+
+#define MAX_REMAP_SKINS 64
+
+// Palette substition for top and bottom of model
+int				r_topcolor;
+int				r_bottomcolor;
+
+skin_t			DM_RemapSkin[MAX_REMAP_SKINS];
+int				r_remapindex;
+
+skin_t*			pDM_RemapSkin[800];
 
 auxvert_t* pauxverts;
 vec3_t* pvlightvalues;
@@ -2098,6 +2129,82 @@ void R_LightStrength( int bone, float* vert, float(*light)[4] )
 }
 
 /*
+====================
+R_LightLambert
+
+Lambert studio lighting
+
+Designed to prevent the rear of a studio model losing its shape and looking too flat
+The Lambert lighting is completely non-physical, it gives a purely percieved visual
+enhancement and is an example of a forgiving lighting model
+====================
+*/
+void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert )
+{
+	int		i;
+	float	adjr, adjg, adjb;
+	float	c;
+	int		j;
+
+	adjr = 0.0f;
+	adjg = 0.0f;
+	adjb = 0.0f;
+
+	for (i = 0; i < numlights; i++)
+	{
+		float r2, r;
+
+		r = -DotProduct(normal, light[i]);
+		if (r > 0.0f)
+		{
+			if (light[i][3] == 0.0f)
+			{
+				r2 = DotProduct(light[i], light[i]);
+				if (r2 > 0.0f)
+					light[i][3] = locallightR2[i] / (r2 * sqrtf(r2));
+				else
+					light[i][3] = 1.0f;
+			}
+
+			c = r * light[i][3];
+			adjr += locallinearlight[i][0] * c;
+			adjg += locallinearlight[i][1] * c;
+			adjb += locallinearlight[i][2] * c;
+		}
+	}
+
+	// No light at all
+	if (adjr == 0.0f && adjg == 0.0f && adjb == 0.0f)
+	{
+		lambert[0] = src[0];
+		lambert[1] = src[1];
+		lambert[2] = src[2];
+		return;
+	}
+
+	//
+	// Apply light effect
+	//
+	j = adjr + lineargammatable[(int)(src[0] * 1023.0f)];
+	if (j > 1023)
+		lambert[0] = 1.0f;
+	else
+		lambert[0] = screengammatable[j] / 1023.0f;
+
+	j = adjg + lineargammatable[(int)(src[1] * 1023.0f)];
+	if (j > 1023)
+		lambert[1] = 1.0f;
+	else
+		lambert[1] = screengammatable[j] / 1023.0f;
+
+	j = adjb + lineargammatable[(int)(src[2] * 1023.0f)];
+	if (j > 1023)
+		lambert[2] = 1.0f;
+	else
+		lambert[2] = screengammatable[j] / 1023.0f;
+}
+
+/*
 ================
 BuildNormalIndexTable
 
@@ -2179,6 +2286,230 @@ void R_StudioChrome( int* pchrome, int bone, vec_t* normal )
 	// calc t coord
 	n = DotProduct(normal, r_chromeup[bone]);
 	pchrome[1] = (n + 1.0f) * (32.0f * 1024.0f);
+}
+
+/*
+================
+R_LoadTextures
+
+Load studio model textures
+================
+*/
+studiohdr_t* R_LoadTextures( model_t* psubmodel )
+{
+	model_t* texmodel;
+
+	if (pstudiohdr->textureindex)
+		return pstudiohdr;
+
+	texmodel = psubmodel->texmodel;
+	if (!texmodel || !texmodel->cache.data)
+	{
+		char modelname[128];
+
+		strcpy(modelname, psubmodel->name);
+		strcpy(&modelname[strlen(modelname) - 4], "T.dol");
+
+		texmodel = Mod_ForName(modelname, TRUE);
+		psubmodel->texmodel = texmodel;
+
+		strcpy(((studiohdr_t*)texmodel->cache.data)->name, modelname);
+	}
+
+	return (studiohdr_t*)texmodel->cache.data;
+}
+
+/*
+====================
+PaletteHueReplace
+
+Remap palette
+====================
+*/
+void PaletteHueReplace( byte* palette, int newHue, int start, int end )
+{
+	int		i;
+	float	r, g, b;
+	float	maxcol, mincol;
+	float	hue, val, sat;
+
+	hue = (float)(newHue * (360.0f / 255.0f));
+
+	for (i = start; i <= end; i++)
+	{
+		r = palette[i * 3 + 0];
+		g = palette[i * 3 + 1];
+		b = palette[i * 3 + 2];
+
+		maxcol = max(max(r, g), b) / 255.0f;
+		mincol = min(min(r, g), b) / 255.0f;
+
+		val = maxcol;
+		sat = (maxcol - mincol) / maxcol;
+
+		mincol = val * (1.0f - sat);
+
+		if (hue <= 120.0f)
+		{
+			b = mincol;
+			if (hue < 60)
+			{
+				r = val;
+				g = mincol + hue * (val - mincol) / (120.0f - hue);
+			}
+			else
+			{
+				g = val;
+				r = mincol + (120.0f - hue) * (val - mincol) / hue;
+			}
+		}
+		else if (hue <= 240.0f)
+		{
+			r = mincol;
+			if (hue < 180.0f)
+			{
+				g = val;
+				b = mincol + (hue - 120.0f) * (val - mincol) / (240.0f - hue);
+			}
+			else
+			{
+				b = val;
+				g = mincol + (240.0f - hue) * (val - mincol) / (hue - 120.0f);
+			}
+		}
+		else
+		{
+			g = mincol;
+			if (hue < 300.0f)
+			{
+				b = val;
+				r = mincol + (hue - 240.0f) * (val - mincol) / (360.0f - hue);
+			}
+			else
+			{
+				r = val;
+				b = mincol + (360.0f - hue) * (val - mincol) / (hue - 240.0f);
+			}
+		}
+		palette[i * 3 + 0] = (byte)(r * 255.0f);
+		palette[i * 3 + 1] = (byte)(g * 255.0f);
+		palette[i * 3 + 2] = (byte)(b * 255.0f);
+	}
+}
+
+/*
+====================
+R_ClearPlayerModels
+====================
+*/
+void R_ClearPlayerModels( void )
+{
+	int		i;
+
+	for (i = 0; i < MAX_CLIENTS; i++)
+	{
+		r_player_models[i].name[0] = 0;
+		r_player_models[i].modelname[0] = 0;
+		r_player_models[i].model = NULL;
+	}
+}
+
+/*
+====================
+R_StudioGetSkin
+====================
+*/
+skin_t* R_StudioGetSkin( int keynum )
+{
+	skin_t* pskin;
+
+	pskin = pDM_RemapSkin[keynum];
+
+	if (pskin && pskin->keynum == keynum)
+		return pskin;
+
+	pskin = &DM_RemapSkin[r_remapindex];
+	r_remapindex = (r_remapindex + 1) % MAX_REMAP_SKINS;
+
+	pDM_RemapSkin[keynum] = pskin;
+
+	pskin->keynum = keynum;
+	pskin->topcolor = -1;
+	pskin->bottomcolor = -1;
+
+	if (Cache_Check(&pskin->cache))
+		Cache_Free(&pskin->cache);
+
+	return pskin;
+}
+
+/*
+====================
+R_StudioReloadSkin
+====================
+*/
+void R_StudioReloadSkin( model_t* pModel, int index, skin_t* pskin )
+{
+	mstudiotexture_t* ptexture;
+	studiohdr_t* pbase;
+	int			size;
+
+	if (Cache_Check(&pskin->cache))
+	{
+		if (pskin->model == pModel)
+			return;
+
+		Cache_Free(&pskin->cache);
+	}
+
+	pskin->index = index;
+
+	pbase = (studiohdr_t*)COM_LoadFileForMe(pModel->name, NULL);
+
+	ptexture = (mstudiotexture_t*)((byte*)pbase + pbase->textureindex) + pskin->index;
+
+	pskin->width = ptexture->width;
+	pskin->height = ptexture->height;
+
+	size = ptexture->width * ptexture->height + 768;
+	Cache_Alloc(&pskin->cache, size, pskin->name);
+
+	memcpy(pskin->cache.data, (byte*)pbase + ptexture->index, size);
+	free(pbase);
+}
+
+/*
+====================
+R_StudioSetupSkin
+
+Loads in appropriate texture for model
+====================
+*/
+void R_StudioSetupSkin( studiohdr_t* ptexturehdr, int index )
+{
+	mstudiotexture_t* ptexture;
+	skin_t* pskin;
+
+	if (g_ForcedFaceFlags & STUDIO_NF_CHROME)
+		return;
+
+	ptexture = (mstudiotexture_t*)((byte*)ptexturehdr + ptexturehdr->textureindex) + index;
+
+	if (currententity->index > 0 && !Q_strcasecmp(ptexture->name, "DM_Base.bmp"))
+	{
+		pskin = R_StudioGetSkin(currententity->index);
+
+		if (pskin->model != r_model || pskin->topcolor != r_topcolor || pskin->bottomcolor != r_bottomcolor)
+			Con_Printf("If you just died, blame Mike\n");
+
+		if (pskin->gl_index)
+		{
+			GL_Bind(pskin->gl_index);
+			return;
+		}
+	}
+
+	GL_Bind(ptexture->texnum);
 }
 
 /*
@@ -2352,6 +2683,10 @@ int R_StudioDrawModel( int flags, int localClient, int checkbbox )
 
 		// model and frame independant
 		R_StudioSetupLighting(&lighting);
+
+		// get remap colors
+		r_topcolor = currententity->colormap & 0xFF;
+		r_bottomcolor = (currententity->colormap & 0xFF00) >> 8;
 
 		R_StudioRenderModel();
 
@@ -2556,6 +2891,23 @@ void R_StudioProcessGait( player_state_t* pplayer, int localClient )
 
 /*
 ====================
+R_StudioFlushSkin
+====================
+*/
+void R_StudioFlushSkin( void )
+{
+	skin_t* pskin;
+
+	pskin = R_StudioGetSkin(currententity->index);
+	pskin->topcolor = -1;
+	pskin->bottomcolor = -1;
+
+	if (Cache_Check(&pskin->cache))
+		Cache_Free(&pskin->cache);
+}
+
+/*
+====================
 R_StudioDrawPlayer
 
 ====================
@@ -2586,6 +2938,8 @@ int R_StudioDrawPlayer( int flags, player_state_t* pplayer, int localClient )
 			state->model = Mod_ForName(state->modelname, FALSE);
 			if (!state->model)
 				state->model = currententity->model;
+
+			R_StudioFlushSkin();
 		}
 	}
 	else
@@ -2593,7 +2947,10 @@ int R_StudioDrawPlayer( int flags, player_state_t* pplayer, int localClient )
 		state->name[0] = 0;
 
 		if (state->model != currententity->model)
+		{
 			state->model = currententity->model;
+			R_StudioFlushSkin();
+		}
 	}
 
 	r_model = state->model;
@@ -2679,6 +3036,18 @@ int R_StudioDrawPlayer( int flags, player_state_t* pplayer, int localClient )
 
 		// model and frame independant
 		R_StudioSetupLighting(&lighting);
+
+		// get remap colors
+		r_topcolor = pinfo->topcolor;
+		if (r_topcolor < 0)
+			r_topcolor = 0;
+		if (r_topcolor > 360)
+			r_topcolor = 360;
+		r_bottomcolor = pinfo->bottomcolor;
+		if (r_bottomcolor < 0)
+			r_bottomcolor = 0;
+		if (r_bottomcolor > 360)
+			r_bottomcolor = 360;
 
 		R_StudioRenderModel();
 
@@ -3307,6 +3676,228 @@ void R_StudioRenderFinal( void )
 	glPopMatrix();
 }
 
+void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts );
+
+/*
+================
+GLR_StudioDrawPoints
+
+================
+*/
+void GLR_StudioDrawPoints( void )
+{
+	int					i, j;
+	byte* pvertbone;
+	byte* pnormbone;
+	vec3_t* pstudioverts;
+	vec3_t* pstudionorms;
+	mstudiotexture_t* ptexture;
+	auxvert_t* av;
+	float* lv;
+	vec3_t				fl;
+	float				lv_tmp;
+	studiohdr_t* ptexturehdr;
+	short* pskinref;
+	int					flags;
+
+	pvertbone = ((byte*)pstudiohdr + psubmodel->vertinfoindex);
+	pnormbone = ((byte*)pstudiohdr + psubmodel->norminfoindex);
+	ptexturehdr = R_LoadTextures(r_model);
+	ptexture = (mstudiotexture_t*)((byte*)ptexturehdr + ptexturehdr->textureindex);
+
+	pmesh = (mstudiomesh_t*)((byte*)pstudiohdr + psubmodel->meshindex);
+
+	pstudioverts = (vec3_t*)((byte*)pstudiohdr + psubmodel->vertindex);
+	pstudionorms = (vec3_t*)((byte*)pstudiohdr + psubmodel->normindex);
+
+	pskinref = (short*)((byte*)ptexturehdr + ptexturehdr->skinindex);
+	if (currententity->skin != 0 && currententity->skin < ptexturehdr->numskinfamilies)
+		pskinref += (currententity->skin * ptexturehdr->numskinref);
+
+	// we are rendering glowshell
+	if (currententity->renderfx == kRenderFxGlowShell)
+	{
+		BuildGlowShellVerts(pstudioverts, pauxverts);
+	}
+	else // normal rendering
+	{
+		for (i = 0; i < psubmodel->numverts; i++)
+		{
+			av = &pauxverts[i];
+			R_StudioTransformAuxVert(av, pvertbone[i], pstudioverts[i]);
+		}
+	}
+
+	for (i = 0; i < psubmodel->numverts; i++)
+	{
+		R_LightStrength(pvertbone[i], pstudioverts[i], lightpos[i]);
+	}
+
+//
+// clip and draw all triangles
+//
+	lv = (float*)pvlightvalues;
+	for (j = 0; j < psubmodel->nummesh; j++)
+	{
+		int k;
+
+		flags = ptexture[pskinref[pmesh[j].skinref]].flags | g_ForcedFaceFlags;
+		if (r_fullbright.value >= 2)
+			flags &= ~(STUDIO_NF_FLATSHADE | STUDIO_NF_CHROME);
+
+		if (currententity->rendermode == kRenderTransAdd)
+		{
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3)
+			{
+				lv[0] = r_blend;
+				lv[1] = r_blend;
+				lv[2] = r_blend;
+
+				if (flags & STUDIO_NF_CHROME)
+					R_StudioChrome(chrome[k], *pnormbone, (float*)pstudionorms);
+			}
+		}
+		else
+		{
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3, pstudionorms++, pnormbone++)
+			{
+				R_StudioLighting(&lv_tmp, *pnormbone, flags, (float*)pstudionorms);
+
+				if (flags & STUDIO_NF_CHROME)
+					R_StudioChrome(chrome[k], *pnormbone, (float*)pstudionorms);
+
+				lv[0] = lv_tmp * r_colormix[0];
+				lv[1] = lv_tmp * r_colormix[1];
+				lv[2] = lv_tmp * r_colormix[2];
+			}
+		}
+	}
+
+	pstudionorms = (vec3_t*)((byte*)pstudiohdr + psubmodel->normindex);
+	for (j = 0; j < psubmodel->nummesh; j++)
+	{
+		float s, t;
+		short* ptricmds;
+
+		pmesh = (mstudiomesh_t*)((byte*)pstudiohdr + psubmodel->meshindex) + j;
+		ptricmds = (short*)((byte*)pstudiohdr + pmesh->triindex);
+		c_model_tris += pmesh->numtris;
+
+		flags = ptexture[pskinref[pmesh->skinref]].flags | g_ForcedFaceFlags;
+		if (r_fullbright.value >= 2)
+			flags &= ~(STUDIO_NF_FLATSHADE | STUDIO_NF_CHROME);
+
+		if (r_fullbright.value < 2)
+		{
+			s = 1.0f / ptexture[pskinref[pmesh->skinref]].width;
+			t = 1.0f / ptexture[pskinref[pmesh->skinref]].height;
+
+			R_StudioSetupSkin(ptexturehdr, pskinref[pmesh->skinref]);
+		}
+		else
+		{
+			R_TriangleSpriteTexture(cl_sprite_white, 0);
+
+			s = 1.0f / 256;
+			t = 1.0f / 256;
+		}
+
+		if (flags & STUDIO_NF_CHROME)
+		{
+			s *= 1.0f / 1024;
+			t *= 1.0f / 1024;
+
+			if (g_ForcedFaceFlags & STUDIO_NF_CHROME)
+			{
+				while ((i = *(ptricmds++)) != 0)
+				{
+					if (i < 0)
+					{
+						glBegin(GL_TRIANGLE_FAN);
+						i = -i;
+					}
+					else
+					{
+						glBegin(GL_TRIANGLE_STRIP);
+					}
+
+					c_model_starts++;
+					c_model_verts += i;
+					for (; i > 0; i--, ptricmds += 4)
+					{
+						glTexCoord2f(chrome[g_NormalIndex[ptricmds[0]]][0] * s, chrome[g_NormalIndex[ptricmds[0]]][1] * t);
+
+						av = &pauxverts[ptricmds[0]];
+						glVertex3f(av->fv[0], av->fv[1], av->fv[2]);
+					}
+
+					glEnd();
+				}
+			}
+			else
+			{
+				while ((i = *(ptricmds++)) != 0)
+				{
+					if (i < 0)
+					{
+						glBegin(GL_TRIANGLE_FAN);
+						i = -i;
+					}
+					else
+					{
+						glBegin(GL_TRIANGLE_STRIP);
+					}
+
+					c_model_starts++;
+					c_model_verts += i;
+					for (; i > 0; i--, ptricmds += 4)
+					{
+						glTexCoord2f(chrome[ptricmds[1]][0] * s, chrome[ptricmds[1]][1] * t);
+
+						R_LightLambert(lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], pvlightvalues[ptricmds[1]], fl);
+						glColor4f(fl[0], fl[1], fl[2], r_blend);
+
+						av = &pauxverts[ptricmds[0]];
+						glVertex3f(av->fv[0], av->fv[1], av->fv[2]);
+					}
+
+					glEnd();
+				}
+			}
+		}
+		else
+		{
+			while ((i = *(ptricmds++)) != 0)
+			{
+				if (i < 0)
+				{
+					glBegin(GL_TRIANGLE_FAN);
+					i = -i;
+				}
+				else
+				{
+					glBegin(GL_TRIANGLE_STRIP);
+				}
+
+				c_model_starts++;
+				c_model_verts += i;
+				for (; i > 0; i--, ptricmds += 4)
+				{
+					glTexCoord2f(ptricmds[2] * s, ptricmds[3] * t);
+
+					R_LightLambert(lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], pvlightvalues[ptricmds[1]], fl);
+					glColor4f(fl[0], fl[1], fl[2], r_blend);
+
+					av = &pauxverts[ptricmds[0]];
+					glVertex3f(av->fv[0], av->fv[1], av->fv[2]);
+				}
+
+				glEnd();
+			}
+		}
+	}
+}
+
 /*
 ====================
 R_StudioBodyModel
@@ -3534,9 +4125,6 @@ static inline void R_StudioEndStrip( void )
 #endif
 }
 
-studiohdr_t* R_LoadTextures( model_t* psubmodel );
-void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts );
-void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert );
 
 /*
 ================
@@ -3745,37 +4333,6 @@ void R_StudioDrawPoints( void )
 
 /*
 ================
-R_LoadTextures
-
-Load studio model textures
-================
-*/
-studiohdr_t* R_LoadTextures( model_t* psubmodel )
-{
-	model_t* texmodel;
-
-	if (pstudiohdr->textureindex)
-		return pstudiohdr;
-
-	texmodel = psubmodel->texmodel;
-	if (!texmodel || !texmodel->cache.data)
-	{
-		char modelname[128];
-
-		strcpy(modelname, psubmodel->name);
-		strcpy(&modelname[strlen(modelname) - 4], "T.dol");
-
-		texmodel = Mod_ForName(modelname, TRUE);
-		psubmodel->texmodel = texmodel;
-
-		strcpy(((studiohdr_t*)texmodel->cache.data)->name, modelname);
-	}
-
-	return (studiohdr_t*)texmodel->cache.data;
-}
-
-/*
-================
 BuildGlowShellVerts
 
 ================
@@ -3810,97 +4367,4 @@ void BuildGlowShellVerts( vec3_t* pstudioverts, auxvert_t* pauxverts )
 	g_ChromeOrigin[2] = cosf(r_glowshellfreq.value * cl[0].time * 0.33f) * 4000.0f;
 
 	tri_Color4ub(currententity->rendercolor.r, currententity->rendercolor.g, currententity->rendercolor.b, 255);
-}
-
-/*
-====================
-R_LightLambert
-
-Lambert studio lighting
-
-Designed to prevent the rear of a studio model losing its shape and looking too flat
-The Lambert lighting is completely non-physical, it gives a purely percieved visual
-enhancement and is an example of a forgiving lighting model
-====================
-*/
-void R_LightLambert( float(*light)[4], float* normal, float* src, float* lambert )
-{
-	int		i;
-	float	adjr, adjg, adjb;
-	float	c;
-	int		j;
-
-	adjr = 0.0f;
-	adjg = 0.0f;
-	adjb = 0.0f;
-
-	for (i = 0; i < numlights; i++)
-	{
-		float r2, r;
-
-		r = -DotProduct(normal, light[i]);
-		if (r > 0.0f)
-		{
-			if (light[i][3] == 0.0f)
-			{
-				r2 = DotProduct(light[i], light[i]);
-				if (r2 > 0.0f)
-					light[i][3] = locallightR2[i] / (r2 * sqrtf(r2));
-				else
-					light[i][3] = 1.0f;
-			}
-
-			c = r * light[i][3];
-			adjr += locallinearlight[i][0] * c;
-			adjg += locallinearlight[i][1] * c;
-			adjb += locallinearlight[i][2] * c;
-		}
-	}
-
-	// No light at all
-	if (adjr == 0.0f && adjg == 0.0f && adjb == 0.0f)
-	{
-		lambert[0] = src[0];
-		lambert[1] = src[1];
-		lambert[2] = src[2];
-		return;
-	}
-
-	//
-	// Apply light effect
-	//
-	j = adjr + lineargammatable[(int)(src[0] * 1023.0f)];
-	if (j > 1023)
-		lambert[0] = 1.0f;
-	else
-		lambert[0] = screengammatable[j] / 1023.0f;
-
-	j = adjg + lineargammatable[(int)(src[1] * 1023.0f)];
-	if (j > 1023)
-		lambert[1] = 1.0f;
-	else
-		lambert[1] = screengammatable[j] / 1023.0f;
-
-	j = adjb + lineargammatable[(int)(src[2] * 1023.0f)];
-	if (j > 1023)
-		lambert[2] = 1.0f;
-	else
-		lambert[2] = screengammatable[j] / 1023.0f;
-}
-
-/*
-====================
-R_ClearPlayerModels
-====================
-*/
-void R_ClearPlayerModels( void )
-{
-	int		i;
-
-	for (i = 0; i < MAX_CLIENTS; i++)
-	{
-		r_player_models[i].name[0] = 0;
-		r_player_models[i].modelname[0] = 0;
-		r_player_models[i].model = NULL;
-	}
 }

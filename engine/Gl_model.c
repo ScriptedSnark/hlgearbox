@@ -692,6 +692,64 @@ int Mod_ValidBrushData( const bs2header_t* header, int length )
 }
 
 /*
+================
+Mod_Print
+================
+*/
+void Mod_Print( void )
+{
+	int		i;
+	model_t* mod;
+
+	Con_Printf("Cached models:\n");
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+		Con_Printf("%8p : %s\n", mod->cache.data, mod->name);
+}
+
+/*
+===============
+Mod_ValidLumpPointer
+===============
+*/
+int Mod_ValidLumpPointer( const bs2header_t* header, const void* pointer, int lump )
+{
+	const byte* start;
+
+	if (!pointer)
+		return TRUE;
+
+	switch (lump)
+	{
+	case BS2_VISIBILITY:
+	case BS2_LIGHTING:
+	case BS2_POLYS:
+		start = (const byte*)header + header->offset[lump];
+		return (const byte*)pointer >= start && (const byte*)pointer < start + header->length[lump];
+
+	case BS2_PLANES:
+	case BS2_NODES:
+	case BS2_LEAFS:
+	case BS2_EDGES:
+	case BS2_SURFEDGES:
+	case BS2_VERTEXES:
+	case BS2_POINTCLIPNODES:
+	case BS2_CLIPNODES:
+	case BS2_MODELS:
+	case BS2_SURFACES:
+	case BS2_MARKSURFACES:
+	case BS2_TEXTURES:
+	case BS2_ENTITIES:
+		start = (const byte*)header + header->offset[lump];
+		if ((const byte*)pointer < start || (const byte*)pointer >= start + header->length[lump])
+			return FALSE;
+
+		return (((const byte*)pointer - (const byte*)header) & 3) == 0;
+	}
+
+	return FALSE;
+}
+
+/*
 ===============
 Mod_BrushArray
 ===============

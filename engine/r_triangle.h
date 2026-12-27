@@ -20,6 +20,8 @@ typedef enum
 extern "C" {
 #endif
 
+extern float gGlR, gGlG, gGlB, gGlW;
+
 // GL
 void tri_GL_Color4f( float x, float y, float z, float w );
 void tri_GL_Color4ub( byte r, byte g, byte b, byte a );

@@ -1,5 +1,7 @@
 // screen.c -- master for refresh, status bar, console, chat, notify, etc
 
+typedef float vec3_t[3];
+#include "const.h"
 #include "client.h"
 #include "cl_draw.h"
 #include "cmd.h"

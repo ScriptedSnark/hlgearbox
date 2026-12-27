@@ -2,6 +2,8 @@
 // cl_draw.c
 //
 
+typedef float vec3_t[3];
+#include "const.h"
 #include "wrect.h"
 #include "cl_draw.h"
 #include "console.h"

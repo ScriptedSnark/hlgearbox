@@ -1,11 +1,11 @@
 // tmessage.c
 
+typedef float vec3_t[3];
+typedef unsigned char byte;
+#include "const.h"
 #include "common.h"
 #include "console.h"
 #include "gl_draw.h"
-
-typedef float vec3_t[3];
-typedef unsigned char byte;
 #include "wrect.h"
 #include "cdll_int.h"
 #include "tmessage.h"

@@ -18,7 +18,9 @@ typedef struct rect_s
 	int left, right, top, bottom;
 } wrect_t;
 
+typedef float vec3_t[3];
 #include "../Gbx/HLPak.h"
+#include "const.h"
 #include "cmd.h"
 #include "common.h"
 #include "console.h"
@@ -30,6 +32,7 @@ typedef struct rect_s
 #include "screen.h"
 #include "sys.h"
 #include "vid.h"
+#include "wad.h"
 #include "../Gbx/Jade/Memory.h"
 
 extern int GUI_LoadCaptionFont( void );
@@ -55,6 +58,12 @@ font_t* con_font;
 int		con_char_texture;
 
 glpic_t* draw_loading;
+
+typedef struct
+{
+	int			texnum;
+	float		sl, tl, sh, th;
+} qpicdata_t;
 
 #if HLGBX_PS2GL
 #define GL_NEAREST_MIPMAP_NEAREST_FILTER	GL_NEAREST
@@ -565,6 +574,97 @@ int Draw_String( int x, int y, char* str )
 }
 
 /*
+====================
+Draw_ScaledCharacter
+====================
+*/
+int Draw_ScaledCharacter( int x, int y, int num, float xscale, float yscale )
+{
+	int				rowheight, charwidth;
+	float			frow, fcol, xsize, ysize;
+	fontglyph_t* glyph;
+
+	num &= 255;
+
+	rowheight = con_font->rowHeight;
+	if (y <= -rowheight)
+		return 0;			// totally off screen
+
+	glyph = &con_font->glyphs[Draw_MapCharacter(num)];
+	charwidth = glyph->width;
+	if (y < 0 || num == 32)
+		return charwidth;		// space
+
+	fcol = glyph->x * draw_fontInvWidth;
+	frow = glyph->y * draw_fontInvHeight;
+
+	xsize = charwidth * draw_fontInvWidth;
+	ysize = rowheight * draw_fontInvHeight;
+
+	glEnable(GL_BLEND);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glEnable(GL_ALPHA_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glColor4f(1, 1, 1, 1);
+	GL_DisableMultitexture();
+
+	GL_Bind(con_char_texture);
+
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(fcol, frow);
+	glVertex2f(x, y);
+	glTexCoord2f(fcol + xsize, frow);
+	glVertex2f(x + charwidth * xscale, y);
+	glTexCoord2f(fcol + xsize, frow + ysize);
+	glVertex2f(x + charwidth * xscale, y + rowheight * yscale);
+	glTexCoord2f(fcol, frow + ysize);
+	glVertex2f(x, y + rowheight * yscale);
+	glEnd();
+
+	glDisable(GL_ALPHA_TEST);
+
+	return charwidth * xscale;
+}
+
+/*
+================
+Draw_Pic
+================
+*/
+void Draw_Pic( int x, int y, qpic_t* pic )
+{
+	qpicdata_t* gl;
+
+	if (!pic)
+		return;
+
+	glEnable(GL_TEXTURE_2D);
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glEnable(GL_ALPHA_TEST);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+
+	gl = (qpicdata_t*)pic->data;
+	glColor4f(1, 1, 1, 1);
+	GL_Bind(gl->texnum);
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(gl->sl, gl->tl);
+	glVertex2f(x, y);
+	glTexCoord2f(gl->sh, gl->tl);
+	glVertex2f(x + pic->width, y);
+	glTexCoord2f(gl->sh, gl->th);
+	glVertex2f(x + pic->width, y + pic->height);
+	glTexCoord2f(gl->sl, gl->th);
+	glVertex2f(x, y + pic->height);
+	glEnd();
+}
+
+/*
 ================
 Draw_Pic
 ================
@@ -594,6 +694,176 @@ void Draw_Pic( int x, int y, glpic_t* pic )
 	glVertex2f(x + pic->width, y + pic->height);
 	glTexCoord2f(0, 1);
 	glVertex2f(x, y + pic->height);
+	glEnd();
+}
+
+/*
+================
+Draw_AlphaSubPic
+================
+*/
+void Draw_AlphaSubPic( int xDest, int yDest, int xSrc, int ySrc, int iWidth, int iHeight, qpic_t* pPic, colorVec* pc, int iAlpha )
+{
+	qpicdata_t* gl;
+	float flX, flY, flHeight, flWidth, alpha;
+
+	if (!pPic)
+		return;
+
+	glBlendFunc(GL_ONE, GL_ONE);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glEnable(GL_BLEND);
+	glEnable(GL_ALPHA_TEST);
+
+	flWidth = (float)iWidth / (float)pPic->width;
+	flHeight = (float)iHeight / (float)pPic->height;
+
+	flX = (float)xSrc / (float)pPic->width;
+	flY = (float)ySrc / (float)pPic->height;
+
+	alpha = iAlpha / 255.0f;
+
+	gl = (qpicdata_t*)pPic->data;
+	glColor4f((pc->r * alpha) / 256.0f, (pc->g * alpha) / 256.0f, (pc->b * alpha) / 256.0f, 1);
+	GL_Bind(gl->texnum);
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(flX, flY);
+	glVertex2f(xDest, yDest);
+	glTexCoord2f(flX + flWidth, flY);
+	glVertex2f(iWidth + xDest, yDest);
+	glTexCoord2f(flX + flWidth, flY + flHeight);
+	glVertex2f(iWidth + xDest, yDest + iHeight);
+	glTexCoord2f(flX, flY + flHeight);
+	glVertex2f(xDest, yDest + iHeight);
+	glEnd();
+
+	glDisable(GL_BLEND);
+}
+
+/*
+================
+Draw_AlphaPic
+================
+*/
+void Draw_AlphaPic( int x, int y, qpic_t* pic, colorVec* pc, int iAlpha )
+{
+	qpicdata_t* gl;
+	float alpha;
+
+	if (!pic)
+		return;
+
+	glBlendFunc(GL_ONE, GL_ONE);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glEnable(GL_BLEND);
+	glEnable(GL_ALPHA_TEST);
+
+	alpha = iAlpha / 255.0f;
+	if (pc)
+	{
+		glColor3f((pc->r * alpha) / 256.0f, (pc->g * alpha) / 256.0f, (pc->b * alpha) / 256.0f);
+	}
+	else
+	{
+		glColor3f(alpha, alpha, alpha);
+	}
+
+	gl = (qpicdata_t*)pic->data;
+	GL_Bind(gl->texnum);
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(gl->sl, gl->tl);
+	glVertex2f(x, y);
+	glTexCoord2f(gl->sh, gl->tl);
+	glVertex2f(x + pic->width, y);
+	glTexCoord2f(gl->sh, gl->th);
+	glVertex2f(x + pic->width, y + pic->height);
+	glTexCoord2f(gl->sl, gl->th);
+	glVertex2f(x, y + pic->height);
+	glEnd();
+
+	glDisable(GL_BLEND);
+}
+
+/*
+================
+Draw_AlphaAddPic
+================
+*/
+void Draw_AlphaAddPic( int x, int y, qpic_t* pic, colorVec* pc, int iAlpha )
+{
+	qpicdata_t* gl;
+
+	if (!pic)
+		return;
+
+	glEnable(GL_TEXTURE_2D);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	glEnable(GL_BLEND);
+	glEnable(GL_ALPHA_TEST);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+	if (pc)
+	{
+		glColor4f(pc->r / 255.0f, pc->g / 255.0f, pc->b / 255.0f, iAlpha / 255.0f);
+	}
+	else
+	{
+		glColor4f(1, 1, 1, iAlpha / 255.0f);
+	}
+
+	gl = (qpicdata_t*)pic->data;
+	GL_Bind(gl->texnum);
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(gl->sl, gl->tl);
+	glVertex2f(x, y);
+	glTexCoord2f(gl->sh, gl->tl);
+	glVertex2f(x + pic->width, y);
+	glTexCoord2f(gl->sh, gl->th);
+	glVertex2f(x + pic->width, y + pic->height);
+	glTexCoord2f(gl->sl, gl->th);
+	glVertex2f(x, y + pic->height);
+	glEnd();
+
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+}
+
+/*
+================
+Draw_Pic2
+================
+*/
+void Draw_Pic2( int x, int y, int w, int h, qpic_t* pic )
+{
+	qpicdata_t* gl;
+
+	if (!pic)
+		return;
+
+	glEnable(GL_TEXTURE_2D);
+	glDisable(GL_BLEND);
+	glEnable(GL_ALPHA_TEST);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+
+	gl = (qpicdata_t*)pic->data;
+	GL_Bind(gl->texnum);
+	glBegin(GL_QUADS);
+	c_misc_starts++;
+	c_misc_verts += 4;
+	glTexCoord2f(gl->sl, gl->tl);
+	glVertex2f(x, y);
+	glTexCoord2f(gl->sh, gl->tl);
+	glVertex2f(x + w, y);
+	glTexCoord2f(gl->sh, gl->th);
+	glVertex2f(x + w, h - 1 + y);
+	glTexCoord2f(gl->sl, gl->th);
+	glVertex2f(x, h - 1 + y);
 	glEnd();
 }
 
@@ -922,6 +1192,18 @@ void Draw_FillRGBA( int x, int y, int w, int h, int r, int g, int b, int a )
 
 	glEnable(GL_TEXTURE_2D);
 	glDisable(GL_BLEND);
+}
+
+/*
+=============
+Draw_Fill
+
+Fills a box of pixels with a single color
+=============
+*/
+void Draw_Fill( int x, int y, int w, int h, int c )
+{
+	Draw_FillRGBA(x, y, w, h, host_basepal[c * 4], host_basepal[c * 4 + 1], host_basepal[c * 4 + 2], 255);
 }
 
 /*

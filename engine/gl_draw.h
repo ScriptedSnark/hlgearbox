@@ -32,6 +32,7 @@ typedef struct
 
 struct rect_s;
 struct mspriteframedesc_s;
+struct qpic_s;
 
 #ifdef __cplusplus
 extern "C" {
@@ -46,6 +47,7 @@ void Draw_InitFonts( void );
 
 int Draw_Character( int x, int y, int num );
 int Draw_String( int x, int y, char* str );
+int Draw_ScaledCharacter( int x, int y, int num, float xscale, float yscale );
 int Draw_StringLen( const char* psz );
 
 int Draw_MessageFontInfo( short* pWidth );
@@ -56,12 +58,17 @@ int Font_GetHeight( font_t* font );
 int Font_GetStringWidth( font_t* font, const char* psz );
 
 void Draw_Pic( int x, int y, glpic_t* pic );
+void Draw_AlphaSubPic( int xDest, int yDest, int xSrc, int ySrc, int iWidth, int iHeight, struct qpic_s* pPic, colorVec* pc, int iAlpha );
+void Draw_AlphaPic( int x, int y, struct qpic_s* pic, colorVec* pc, int iAlpha );
+void Draw_AlphaAddPic( int x, int y, struct qpic_s* pic, colorVec* pc, int iAlpha );
+void Draw_Pic2( int x, int y, int w, int h, struct qpic_s* pic );
 void Draw_CenterPic( glpic_t* pPic );
 void Draw_Loading( void );
 void Draw_ConsoleBackground( int lines );
 void Draw_FadeScreen( void );
 
 void Draw_FillRGBA( int x, int y, int w, int h, int r, int g, int b, int a );
+void Draw_Fill( int x, int y, int w, int h, int c );
 
 void EnableScissorTest( int x, int y, int width, int height );
 void DisableScissorTest( void );
@@ -72,6 +79,8 @@ void Draw_SpriteFrameAdditive( struct mspriteframedesc_s* pFrame, int x, int y, 
 
 #ifdef __cplusplus
 }
+
+void Draw_Pic( int x, int y, struct qpic_s* pic );
 #endif
 
 #endif // GL_DRAW_H

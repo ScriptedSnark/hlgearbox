@@ -39,6 +39,7 @@ extern "C" {
 void R_ToggleParticles_f( void );
 void R_ReadPointFile_f( void );
 void R_DarkFieldParticles( cl_entity_t* ent, int localClient );
+void R_EntityParticles( cl_entity_t* ent, int localClient );
 void R_ParseParticleEffect( int localClient );
 void R_ParticleExplosion( float* org, int localClient );
 void R_ParticleExplosion2( float* org, int colorStart, int colorLength, int localClient );
