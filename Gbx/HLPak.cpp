@@ -6,6 +6,7 @@
 #include "HLPak.h"
 #include "StreamZip.h"
 #include "common.h"
+#include "../engine/console.h"
 #include "Jade/Memory.h"
 
 /*
@@ -250,4 +251,21 @@ int HLPak_NameMatches( const char* name, const char* entry )
 	}
 
 	return *name == *entry;
+}
+
+/*
+===============
+HLPak_ListFiles
+===============
+*/
+void HLPak_ListFiles( hlpak_t* pak )
+{
+	int i;
+
+	for (i = 0; i < pak->numfiles; i++)
+	{
+#if 0
+		Con_Printf("%s: %d bytes at %d\n", pak->files[i].name, pak->files[i].filelen, pak->files[i].filepos);
+#endif
+	}
 }

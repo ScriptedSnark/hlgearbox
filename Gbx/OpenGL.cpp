@@ -1889,6 +1889,19 @@ static inline void GL_FogValues( float* out )
 	out[2] = 0;
 }
 
+static uint64_t* GL_BuildWhite( uint64_t* packet, int vertex );
+
+/*
+=================
+GL_BuildWhiteDraw
+=================
+*/
+uint64_t* GL_BuildWhiteDraw( uint64_t* packet )
+{
+	packet = GL_BuildWhite(packet, 0);
+	return GL_BuildDrawEnd(packet);
+}
+
 /*
 ===============
 GL_BuildFog
