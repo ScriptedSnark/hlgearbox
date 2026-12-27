@@ -29,6 +29,12 @@ void Sys_Delay( uint64_t milliseconds );
 
 void* FS_Open( const char* path, const char* mode );
 void FS_Close( void* file );
+int FS_Read( void* data, int size, int count, void* file );
+int FS_Write( const void* data, int size, int count, void* file );
+int FS_Eof( void* file );
+int FS_Seek( void* file, int offset, int origin );
+int FS_Tell( void* file );
+int FS_Flush( void* file );
 int FS_FPrintf( void* file, const char* fmt, ... );
 
 #ifdef __cplusplus

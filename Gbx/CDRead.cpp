@@ -417,6 +417,16 @@ unsigned int CD_ReadWord( const unsigned char* p )
 }
 
 /*
+============
+CD_ReadShort
+============
+*/
+short CD_ReadShort( const unsigned char* p, int offset )
+{
+	return p[offset] + (p[offset + 1] << 8);
+}
+
+/*
 ==============
 CD_ByteSectors
 ==============
@@ -669,6 +679,49 @@ cddirectory_t* CD_FindDirectory( cddirectory_t* dir, const char* name, int lengt
 }
 
 /*
+======================
+CD_FindSectorDirectory
+======================
+*/
+cddirectory_t* CD_FindSectorDirectory( cddirectory_t* dir, int sector )
+{
+	int i;
+
+	for (i = 0; i < dir->numdirs; i++)
+		if (dir->dirs[i].sector == sector)
+			return &dir->dirs[i];
+
+	return NULL;
+}
+
+/*
+=================
+CD_FindSectorTree
+=================
+*/
+cddirectory_t* CD_FindSectorTree( cddirectory_t* dir, int sector )
+{
+	cddirectory_t* found;
+	int i;
+
+	if (dir->sector == sector)
+		return dir;
+
+	found = CD_FindSectorDirectory(dir, sector);
+	if (found)
+		return found;
+
+	for (i = 0; i < dir->numdirs; i++)
+	{
+		found = CD_FindSectorTree(&dir->dirs[i], sector);
+		if (found)
+			return found;
+	}
+
+	return NULL;
+}
+
+/*
 ===============
 CD_SetDirectory
 ===============
@@ -699,6 +752,19 @@ int CD_SetDirectory( const char* path )
 
 	cd_directory = dir;
 	return 1;
+}
+
+/*
+=====================
+CD_SetSectorDirectory
+=====================
+*/
+void CD_SetSectorDirectory( int sector )
+{
+	cddirectory_t* dir = CD_FindSectorTree(&cd_root, sector);
+
+	if (dir)
+		cd_directory = dir;
 }
 
 /*
@@ -743,6 +809,26 @@ int CD_FindFile( const char* path, int* length, int* sector, int* sectors )
 	}
 
 	return 0;
+}
+
+/*
+============
+CD_LoadFile
+============
+*/
+int CD_LoadFile( const char* path, void** buffer )
+{
+	int length, sector, sectors;
+
+	*buffer = NULL;
+
+	if (CD_FindFile(path, &length, &sector, &sectors) == 1)
+	{
+		*buffer = memalign(64, sectors * CD_SECTOR_SIZE);
+		CD_TryReadSectors(sector, sectors, *buffer);
+	}
+
+	return length;
 }
 
 /*
@@ -906,4 +992,19 @@ int CD_PollSwap( void )
 		cd_swap_state = CD_SWAP_IDLE;
 		return CD_SWAP_INACTIVE;
 	}
+}
+
+/*
+============
+CD_SwapDisc
+============
+*/
+void CD_SwapDisc( void )
+{
+	CD_BeginSwap();
+
+	while (CD_PollSwap() != CD_SWAP_READY)
+		;
+
+	CD_EndSwap();
 }

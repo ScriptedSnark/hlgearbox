@@ -7,6 +7,7 @@
 #include "../engine/common.h"
 #include "../engine/sys.h"
 #include "Jade/Buffer.h"
+#include "Kernel.h"
 #include "MemFileSystem.h"
 #include "MemoryCard.h"
 #include "Zutil.h"
@@ -486,6 +487,24 @@ MemFS_Time
 float MemFS_Time( const char* name )
 {
 	return MemFS_FindFile(name)->time;
+}
+
+/*
+================
+MemFS_SaveToHost
+================
+*/
+void MemFS_SaveToHost( const char* name, const char* path )
+{
+	MemFile* file = MemFS_FindFile(name);
+
+	if (file)
+	{
+		void* fp = FS_Open(path, "wb");
+
+		FS_Write(file->data, 1, file->length, fp);
+		FS_Close(fp);
+	}
 }
 
 /*

@@ -24,6 +24,7 @@ int MemFS_FindNext( int handle, char* name );
 void MemFS_FindClose( int handle );
 float MemFS_Time( const char* name );
 void MemFS_TouchFile( const char* name );
+void MemFS_SaveToHost( const char* name, const char* path );
 int MemFS_SaveToCard( const char* name, const char* path, int slot );
 int MemFS_ReadFromCard( MemFile* file, int cardFile, int bytes );
 void MemFS_MoveMatchesToLongTerm( const char* pattern );

@@ -31,10 +31,13 @@ void CD_ResumeMusic( void );
 void CD_InitCommands( void );
 void CD_IOPMemoryReport_f( void );
 int CD_SetDirectory( const char* path );
+void CD_SetSectorDirectory( int sector );
+int CD_LoadFile( const char* path, void** buffer );
 int CD_FindAddon( int* length, int* sector, int* sectors );
 int CD_BeginSwap( void );
 int CD_PollSwap( void );
 void CD_EndSwap( void );
+void CD_SwapDisc( void );
 
 #ifdef __cplusplus
 }

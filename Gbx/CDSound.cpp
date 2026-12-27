@@ -339,6 +339,34 @@ void CD_CancelAudioStream( int id, int freeBuffer )
 }
 
 /*
+===================
+CD_WaitAudioStreams
+===================
+*/
+void CD_WaitAudioStreams( void )
+{
+	for (int i = 0; i < CD_AUDIO_REQUESTS; i++)
+	{
+		int fWait = 0;
+		int id = -1;
+
+		WaitSema(g_CDAudioLock);
+		cdsound_read_t* read = &g_CDAudioReads[i];
+
+		if (read->busy == 1 && (read->state == CD_AUDIO_READING || read->state == CD_AUDIO_CANCELLED))
+		{
+			id = read->id;
+			fWait = 1;
+		}
+
+		SignalSema(g_CDAudioLock);
+
+		if (fWait == 1)
+			CD_WaitAudioStream(id);
+	}
+}
+
+/*
 ====================
 CD_RegisterAudioRing
 ====================

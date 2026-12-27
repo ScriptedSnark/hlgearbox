@@ -163,6 +163,7 @@ int		g_iFrameCount;
 int		g_fTexturePAL;
 int		g_iDisplayBuffer;
 int		g_iFrameSema;
+int		g_iVBlankHandler;
 int		g_fWaitForFlip;
 int		g_fFlipPending;
 int		g_fNoFlip;
@@ -1434,12 +1435,23 @@ void GL_InitDisplay( void )
 	sema.init_count = 0;
 	g_iFrameSema = CreateSema(&sema);
 
-	AddIntcHandler(INTC_VBLANK_START, GL_VBlank, 0);
+	g_iVBlankHandler = AddIntcHandler(INTC_VBLANK_START, GL_VBlank, 0);
 	EnableIntc(INTC_VBLANK_START);
 
 	GL_SendPacket((uintptr_t)VU1_Draw & 0x0fffffff);
 	GL_WaitForDma();
 	GL_InitVUMemory();
+}
+
+/*
+===============
+GL_ShutdownDisplay
+===============
+*/
+void GL_ShutdownDisplay( void )
+{
+	DisableIntc(INTC_VBLANK_START);
+	RemoveIntcHandler(INTC_VBLANK_START, g_iVBlankHandler);
 }
 
 /*

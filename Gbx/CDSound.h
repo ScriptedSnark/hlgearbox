@@ -11,6 +11,7 @@ int CD_AudioStreamReady( int id );
 void CD_WaitAudioStream( int id );
 void CD_FinishAudioStream( int id );
 void CD_CancelAudioStream( int id, int freeBuffer );
+void CD_WaitAudioStreams( void );
 int CD_RegisterAudioRing( void* ring, int size );
 int CD_SubmitAudioRing( void* packet, int size );
 int CD_InitDiscFailure( void );

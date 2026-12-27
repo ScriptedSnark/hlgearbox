@@ -358,6 +358,66 @@ void FS_Close( void* file )
 
 /*
 ============
+FS_Read
+============
+*/
+int FS_Read( void* data, int size, int count, void* file )
+{
+	return 0;
+}
+
+/*
+============
+FS_Write
+============
+*/
+int FS_Write( const void* data, int size, int count, void* file )
+{
+	return 0;
+}
+
+/*
+============
+FS_Eof
+============
+*/
+int FS_Eof( void* file )
+{
+	return 1;
+}
+
+/*
+============
+FS_Seek
+============
+*/
+int FS_Seek( void* file, int offset, int origin )
+{
+	return 0;
+}
+
+/*
+============
+FS_Tell
+============
+*/
+int FS_Tell( void* file )
+{
+	return 0;
+}
+
+/*
+============
+FS_Flush
+============
+*/
+int FS_Flush( void* file )
+{
+	return 0;
+}
+
+/*
+============
 FS_FPrintf
 ============
 */
