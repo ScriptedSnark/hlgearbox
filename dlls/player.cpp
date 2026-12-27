@@ -182,6 +182,14 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 	//DEFINE_FIELD( CBasePlayer, m_nCustomSprayFrames, FIELD_INTEGER ), // Don't need to restore
 	
 };	
+const char *g_pszAllyMonsterNames[] =
+{
+	"monster_human_grunt_ally",
+	"monster_human_medic_ally",
+	"monster_human_torch_ally",
+	"monster_generic_squad",
+};
+
 
 
 int giPrecacheGrunt = 0;

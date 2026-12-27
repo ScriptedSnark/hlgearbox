@@ -1,3 +1,9 @@
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 #include "String.h"
 #include "Memory.h"
 
@@ -38,6 +44,70 @@ void Jade_ClearStrings( void )
 }
 
 /*
+=================
+Jade_StringsEqual
+=================
+*/
+int Jade_StringsEqual( const char* first, const char* second )
+{
+	if (first == second)
+		return 1;
+
+	if (*first++ != *second++)
+		return 0;
+
+	do
+	{
+		if (*first != *second++)
+			return 0;
+	} while (*first++);
+
+	return 1;
+}
+
+/*
+=======================
+Jade_StringsEqualNoCase
+=======================
+*/
+int Jade_StringsEqualNoCase( const char* first, const char* second )
+{
+	if (tolower(*first) != tolower(*second))
+		return 0;
+
+	do
+	{
+		first++;
+		second++;
+
+		if (tolower(*first) != tolower(*second))
+			return 0;
+	} while (*first || *second);
+
+	return 1;
+}
+
+/*
+===============
+Jade_CopyString
+===============
+*/
+char* Jade_CopyString( char* dest, const char* source )
+{
+	return strcpy(dest, source);
+}
+
+/*
+=====================
+Jade_CopyStringLength
+=====================
+*/
+char* Jade_CopyStringLength( char* dest, const char* source, unsigned int length )
+{
+	return strncpy(dest, source, length);
+}
+
+/*
 ================
 Jade_CloneString
 ================
@@ -48,6 +118,132 @@ char* Jade_CloneString( const char* text )
 
 	strcpy(copy, text);
 	return copy;
+}
+
+/*
+=================
+Jade_AppendString
+=================
+*/
+char* Jade_AppendString( char* dest, const char* source )
+{
+	return strcat(dest, source);
+}
+
+/*
+=======================
+Jade_AppendStringLength
+=======================
+*/
+char* Jade_AppendStringLength( char* dest, const char* source, unsigned int length )
+{
+	return strncat(dest, source, length);
+}
+
+/*
+=================
+Jade_StringLength
+=================
+*/
+unsigned int Jade_StringLength( const char* text )
+{
+	return strlen(text);
+}
+
+/*
+================
+Jade_LowerString
+================
+*/
+char* Jade_LowerString( char* text )
+{
+	return strlwr(text);
+}
+
+/*
+===================
+Jade_CompareStrings
+===================
+*/
+int Jade_CompareStrings( const char* first, const char* second )
+{
+	return strcmp(first, second);
+}
+
+/*
+=========================
+Jade_CompareStringsLength
+=========================
+*/
+int Jade_CompareStringsLength( const char* first, const char* second, unsigned int length )
+{
+	return strncmp(first, second, length);
+}
+
+/*
+===============================
+Jade_CompareStringsLengthNoCase
+===============================
+*/
+int Jade_CompareStringsLengthNoCase( const char* first, const char* second, unsigned int length )
+{
+	return strncasecmp(first, second, length);
+}
+
+/*
+=========================
+Jade_CompareStringsNoCase
+=========================
+*/
+int Jade_CompareStringsNoCase( const char* first, const char* second )
+{
+	return strcasecmp(first, second);
+}
+
+/*
+==================
+Jade_FindCharacter
+==================
+*/
+const char* Jade_FindCharacter( const char* text, int c )
+{
+	return strchr(text, c);
+}
+
+/*
+======================
+Jade_FindLastCharacter
+======================
+*/
+const char* Jade_FindLastCharacter( const char* text, int c )
+{
+	return strrchr(text, c);
+}
+
+/*
+===============
+Jade_FindString
+===============
+*/
+const char* Jade_FindString( const char* text, const char* search )
+{
+	return strstr(text, search);
+}
+
+/*
+=================
+Jade_FormatString
+=================
+*/
+int Jade_FormatString( char* text, const char* fmt, ... )
+{
+	va_list argptr;
+	int length;
+
+	va_start(argptr, fmt);
+	length = vsprintf(text, fmt, argptr);
+	va_end(argptr);
+	return length;
 }
 
 /*
@@ -98,6 +294,26 @@ char* Jade_IntToString( int value, char* text, int base )
 
 	text[i] = 0;
 	return text;
+}
+
+/*
+================
+Jade_StringToInt
+================
+*/
+int Jade_StringToInt( const char* text )
+{
+	return atoi(text);
+}
+
+/*
+==================
+Jade_StringToFloat
+==================
+*/
+float Jade_StringToFloat( const char* text )
+{
+	return atof(text);
 }
 
 /*

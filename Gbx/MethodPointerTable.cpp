@@ -1,3 +1,4 @@
+#include "Kernel.h"
 #include "MethodPointerTable.h"
 #include <strings.h>
 
@@ -36,6 +37,7 @@ public:
 	MethodPointerEntry* Register( const char* name );
 	const char* NameForMethod( uint64_t method );
 	MethodPointerEntry* EntryFromName( const char* name );
+	void Report( const char* name );
 
 private:
 	unsigned int Hash( const char* name );
@@ -193,6 +195,26 @@ CMethodPointerTable::EntryFromName
 MethodPointerEntry* CMethodPointerTable::EntryFromName( const char* name )
 {
 	return Find(m_Buckets[BucketIndex(Hash(name))], name);
+}
+
+/*
+========================
+CMethodPointerTable::Report
+========================
+*/
+void CMethodPointerTable::Report( const char* name )
+{
+	void* file = FS_Open(name, "w");
+
+	FS_FPrintf(file, "Num Elements: [%5d]\r\n", m_iCount);
+	FS_FPrintf(file, "Num Slots   : [%5d]\r\n", m_iBucketCount);
+	FS_FPrintf(file, "Load Factor : [%f]\r\n", LoadFactor());
+	FS_FPrintf(file, "\r\n");
+
+	for (int i = 0; i < m_iBucketCount; i++)
+		FS_FPrintf(file, "Slot [%5d] -> [%5d] elements\r\n", i, m_Buckets[i].count);
+
+	FS_Close(file);
 }
 
 /*

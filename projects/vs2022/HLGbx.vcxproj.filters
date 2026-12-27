@@ -100,6 +100,15 @@
     <ClCompile Include="..\..\engine\HlFileIO.c">
       <Filter>Engine</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\dlls\stats.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Jade\Character.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Gbx\Logger.cpp">
+      <Filter>Gbx</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\wad.c">
       <Filter>Engine</Filter>
     </ClCompile>
