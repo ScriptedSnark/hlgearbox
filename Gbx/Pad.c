@@ -17,6 +17,8 @@
 #define PAD_ACTUATOR_BYTES 6
 #define PAD_REPORT_HISTORY 30
 #define PAD_KEY_ENTRIES 54
+#define PAD_PRESS_THRESHOLD 0.2f
+#define PAD_STICK_THRESHOLD 0.5f
 
 enum
 {
@@ -144,6 +146,8 @@ actuator_info_t padActuatorInfo[] =
 char padActuatorAlign[PAD_ACTUATOR_BYTES] = { 0, 1, -1, -1, -1, -1 };
 char padActuatorStop[PAD_ACTUATOR_BYTES];
 char padActuatorValues[PAD_ACTUATOR_BYTES];
+
+pad_input_t* Pad_LastReport( pad_port_t* pad );
 
 /*
 ================
@@ -791,6 +795,551 @@ int Pad_HasRecentInput( uint64_t milliseconds )
 	}
 
 	return elapsed <= milliseconds;
+}
+
+/*
+===================
+Pad_TrianglePressed
+===================
+*/
+float Pad_TrianglePressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->triangle <= PAD_PRESS_THRESHOLD && Pad_Triangle(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=================
+Pad_CirclePressed
+=================
+*/
+float Pad_CirclePressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->circle <= PAD_PRESS_THRESHOLD && Pad_Circle(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+================
+Pad_CrossPressed
+================
+*/
+float Pad_CrossPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->cross <= PAD_PRESS_THRESHOLD && Pad_Cross(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=================
+Pad_SquarePressed
+=================
+*/
+float Pad_SquarePressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->square <= PAD_PRESS_THRESHOLD && Pad_Square(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_L1Pressed
+=============
+*/
+float Pad_L1Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->l1 <= PAD_PRESS_THRESHOLD && Pad_L1(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_R1Pressed
+=============
+*/
+float Pad_R1Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->r1 <= PAD_PRESS_THRESHOLD && Pad_R1(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_L2Pressed
+=============
+*/
+float Pad_L2Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->l2 <= PAD_PRESS_THRESHOLD && Pad_L2(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_R2Pressed
+=============
+*/
+float Pad_R2Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->r2 <= PAD_PRESS_THRESHOLD && Pad_R2(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+===============
+Pad_LeftPressed
+===============
+*/
+float Pad_LeftPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+	int held = 0;
+
+	if (last && (last->left > PAD_PRESS_THRESHOLD || last->leftX < -PAD_STICK_THRESHOLD))
+		held = 1;
+
+	if (!held && (Pad_Left(handle, refresh) > PAD_PRESS_THRESHOLD || Pad_LeftStickX(handle, refresh) < -PAD_STICK_THRESHOLD))
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+================
+Pad_RightPressed
+================
+*/
+float Pad_RightPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+	int held = 0;
+
+	if (last && (last->right > PAD_PRESS_THRESHOLD || last->leftX > PAD_STICK_THRESHOLD))
+		held = 1;
+
+	if (!held && (Pad_Right(handle, refresh) > PAD_PRESS_THRESHOLD || Pad_LeftStickX(handle, refresh) > PAD_STICK_THRESHOLD))
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+===============
+Pad_DownPressed
+===============
+*/
+float Pad_DownPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+	int held = 0;
+
+	if (last && (last->down > PAD_PRESS_THRESHOLD || last->leftY > PAD_STICK_THRESHOLD))
+		held = 1;
+
+	if (!held && (Pad_Down(handle, refresh) > PAD_PRESS_THRESHOLD || Pad_LeftStickY(handle, refresh) > PAD_STICK_THRESHOLD))
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_UpPressed
+=============
+*/
+float Pad_UpPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+	int held = 0;
+
+	if (last && (last->up > PAD_PRESS_THRESHOLD || last->leftY < -PAD_STICK_THRESHOLD))
+		held = 1;
+
+	if (!held && (Pad_Up(handle, refresh) > PAD_PRESS_THRESHOLD || Pad_LeftStickY(handle, refresh) < -PAD_STICK_THRESHOLD))
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_L3Pressed
+=============
+*/
+float Pad_L3Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->l3 <= PAD_PRESS_THRESHOLD && Pad_L3(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=============
+Pad_R3Pressed
+=============
+*/
+float Pad_R3Pressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->r3 <= PAD_PRESS_THRESHOLD && Pad_R3(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+================
+Pad_StartPressed
+================
+*/
+float Pad_StartPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->start <= PAD_PRESS_THRESHOLD && Pad_Start(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+=================
+Pad_SelectPressed
+=================
+*/
+float Pad_SelectPressed( int handle, int refresh )
+{
+	pad_input_t* last = Pad_LastReport(&ps2Pads[handle]);
+
+	if (last && last->select <= PAD_PRESS_THRESHOLD && Pad_Select(handle, refresh) > PAD_PRESS_THRESHOLD)
+		return 1.0f;
+
+	return 0.0f;
+}
+
+/*
+============
+Pad_Triangle
+============
+*/
+float Pad_Triangle( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.triangle;
+}
+
+/*
+==========
+Pad_Circle
+==========
+*/
+float Pad_Circle( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.circle;
+}
+
+/*
+=========
+Pad_Cross
+=========
+*/
+float Pad_Cross( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.cross;
+}
+
+/*
+==========
+Pad_Square
+==========
+*/
+float Pad_Square( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.square;
+}
+
+/*
+======
+Pad_L1
+======
+*/
+float Pad_L1( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.l1;
+}
+
+/*
+======
+Pad_R1
+======
+*/
+float Pad_R1( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.r1;
+}
+
+/*
+======
+Pad_L2
+======
+*/
+float Pad_L2( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.l2;
+}
+
+/*
+======
+Pad_R2
+======
+*/
+float Pad_R2( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.r2;
+}
+
+/*
+========
+Pad_Left
+========
+*/
+float Pad_Left( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.left;
+}
+
+/*
+=========
+Pad_Right
+=========
+*/
+float Pad_Right( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.right;
+}
+
+/*
+======
+Pad_Up
+======
+*/
+float Pad_Up( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.up;
+}
+
+/*
+========
+Pad_Down
+========
+*/
+float Pad_Down( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.down;
+}
+
+/*
+======
+Pad_L3
+======
+*/
+float Pad_L3( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.l3;
+}
+
+/*
+======
+Pad_R3
+======
+*/
+float Pad_R3( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.r3;
+}
+
+/*
+==============
+Pad_LeftStickX
+==============
+*/
+float Pad_LeftStickX( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.leftX;
+}
+
+/*
+==============
+Pad_LeftStickY
+==============
+*/
+float Pad_LeftStickY( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.leftY;
+}
+
+/*
+===============
+Pad_RightStickX
+===============
+*/
+float Pad_RightStickX( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.rightX;
+}
+
+/*
+===============
+Pad_RightStickY
+===============
+*/
+float Pad_RightStickY( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.rightY;
+}
+
+/*
+=========
+Pad_Start
+=========
+*/
+float Pad_Start( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.start;
+}
+
+/*
+==========
+Pad_Select
+==========
+*/
+float Pad_Select( int handle, int refresh )
+{
+	if (refresh == 1)
+		Pad_ReadReport(&ps2Pads[handle]);
+
+	return ps2Pads[handle].input.select;
+}
+
+/*
+===============
+Pad_ValidHandle
+===============
+*/
+int Pad_ValidHandle( unsigned int handle )
+{
+	return handle < PAD_PORTS;
+}
+
+/*
+==============
+Pad_LastReport
+==============
+*/
+pad_input_t* Pad_LastReport( pad_port_t* pad )
+{
+	int report;
+
+	if (!pad->reportCount)
+		return NULL;
+
+	report = pad->nextReport - 1;
+	if (report < 0)
+		report = PAD_REPORT_HISTORY - 1;
+
+	return &pad->reports[report];
 }
 
 /*

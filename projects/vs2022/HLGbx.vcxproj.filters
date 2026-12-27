@@ -100,6 +100,9 @@
     <ClCompile Include="..\..\engine\HlFileIO.c">
       <Filter>Engine</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\wad.c">
+      <Filter>Engine</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\qgl.c">
       <Filter>Engine</Filter>
     </ClCompile>

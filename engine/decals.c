@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../Gbx/Jade/Memory.h"
@@ -241,97 +242,49 @@ const char* Draw_DecalName( int number )
 
 /*
 ===============
-Draw_DecalCacheData
-===============
-*/
-byte* Draw_DecalCacheData( cache_user_t* cache )
-{
-	return (byte*)(((uintptr_t)cache->data + 15) & ~(uintptr_t)15);
-}
-
-/*
-===============
-Draw_DecalCacheCallback
-===============
-*/
-void Draw_DecalCacheCallback( cache_user_t* cache, int action )
-{
-	decalcache_t* pic;
-
-	pic = (decalcache_t*)((byte*)cache - offsetof(decalcache_t, cache));
-
-	if (action == 1 && Draw_UploadDecal(&pic->texture, Draw_DecalCacheData(cache), pic->length))
-		return;
-
-	if (action && pic->texture.gl_texturenum)
-	{
-		GL_FreeTexture(pic->texture.gl_texturenum);
-		memset(&pic->texture, 0, sizeof(pic->texture));
-	}
-}
-
-/*
-===============
 Draw_DecalTexture
 ===============
 */
 texture_t* Draw_DecalTexture( int index )
 {
-	decalcache_t* pic;
-	hlpakfile_t* pLump;
-	int			sector, sectors;
-
 	if (index < 0)
 		return NULL;
 
 	if (index >= decal_pak.numfiles)
 		return Draw_GameDecalTexture(index - decal_pak.numfiles);
 
-	pic = &decal_cache[index];
-	if (!pic->name[0])
-		return NULL;
+	return Draw_CacheGet(index);
+}
 
-	if (Cache_Check(&pic->cache))
+/*
+===============
+Draw_CacheByIndex
+===============
+*/
+int Draw_CacheByIndex( cachewad_t* wad, int nIndex, int playernum )
+{
+	int			i;
+	cachepic_t* pic;
+	char		szPicName[32];
+
+	sprintf(szPicName, "%03i%02i", playernum, nIndex);
+
+	for (i = 0, pic = wad->cache; i < wad->cacheCount; i++, pic++)
 	{
-		if (!pic->texture.gl_texturenum)
-			return NULL;
-
-		return &pic->texture;
+		if (!strcmp(szPicName, pic->name))
+			break;
 	}
 
-	if (pic->texture.gl_texturenum)
-		Draw_DecalCacheCallback(&pic->cache, 2);
-
-	pLump = &decal_pak.files[index];
-	if (pLump->filepos < 0 || pLump->filepos % CD_SECTOR_SIZE || pLump->filelen <= 0
-		|| pLump->filepos > decal_pak.length || pLump->filelen > decal_pak.length - pLump->filepos)
-		return NULL;
-
-	sector = pLump->filepos / CD_SECTOR_SIZE;
-	sectors = CD_ByteSectors(pLump->filelen);
-	if (sector > decal_pak.sectors || sectors > decal_pak.sectors - sector
-		|| sectors > (INT_MAX - 17) / CD_SECTOR_SIZE)
-		return NULL;
-
-	cache_alloc_callback = Draw_DecalCacheCallback;
-	Cache_Alloc(&pic->cache, sectors * CD_SECTOR_SIZE + 17, pic->name);
-	cache_alloc_callback = NULL;
-	if (!pic->cache.data)
+	if (i == wad->cacheCount)
 	{
-		Sys_Error("Draw_CacheGet: not enough space for %s", pic->name);
-		return NULL;
+		if (i == wad->cacheMax)
+			Sys_Error("Cache wad (%s) out of %d entries", wad->name, i);
+
+		wad->cacheCount++;
+		sprintf(pic->name, "%s", szPicName);
 	}
 
-	pic->length = pLump->filelen;
-	if (!CD_TryReadSectors(decal_pak.sector + sector, sectors, Draw_DecalCacheData(&pic->cache))
-		|| !Draw_UploadDecal(&pic->texture, Draw_DecalCacheData(&pic->cache), pic->length))
-	{
-		Cache_Free(&pic->cache);
-		Sys_Error("Draw_CacheGet: failed to load %s", pic->name);
-		return NULL;
-	}
-
-	return &pic->texture;
+	return i;
 }
 
 /*
@@ -365,4 +318,154 @@ int Draw_DecalIndexFromName( const char* name )
 	}
 
 	return 0;
+}
+
+/*
+===============
+Decal_Shutdown
+===============
+*/
+void Decal_Shutdown( void )
+{
+}
+
+/*
+===============
+Draw_CacheGet
+===============
+*/
+texture_t* Draw_CacheGet( int index )
+{
+	decalcache_t* pic;
+	texture_t* tex;
+	char		name[16];
+	char		clean[17];
+
+	pic = &decal_cache[index];
+	if (!pic->name[0])
+		return NULL;
+
+	if (Cache_Check(&pic->cache))
+	{
+		if (!pic->texture.gl_texturenum)
+			return NULL;
+
+		return &pic->texture;
+	}
+
+	COM_FileBase(pic->name, name);
+	W_CleanupName(name, clean);
+	clean[16] = 0;
+
+	tex = Draw_CacheReload(index, clean);
+	if (!tex)
+		Sys_Error("Draw_CacheGet: failed to load %s", pic->name);
+
+	return tex;
+}
+
+/*
+===============
+Draw_CacheIndex
+===============
+*/
+int Draw_CacheIndex( cachewad_t* wad, char* path )
+{
+	int			i;
+	cachepic_t* pic;
+
+	for (i = 0, pic = wad->cache; i < wad->cacheCount; i++, pic++)
+	{
+		if (!strcmp(path, pic->name))
+			break;
+	}
+
+	if (i == wad->cacheCount)
+	{
+		if (i == wad->cacheMax)
+			Sys_Error("Cache wad (%s) out of %d entries", wad->name, i);
+
+		wad->cacheCount++;
+		strcpy(pic->name, path);
+	}
+
+	return i;
+}
+
+/*
+===============
+Draw_DecalCacheData
+===============
+*/
+byte* Draw_DecalCacheData( cache_user_t* cache )
+{
+	return (byte*)(((uintptr_t)cache->data + 15) & ~(uintptr_t)15);
+}
+
+/*
+===============
+Draw_DecalCacheCallback
+===============
+*/
+void Draw_DecalCacheCallback( cache_user_t* cache, int action )
+{
+	decalcache_t* pic;
+
+	pic = (decalcache_t*)((byte*)cache - offsetof(decalcache_t, cache));
+
+	if (action == 1 && Draw_UploadDecal(&pic->texture, Draw_DecalCacheData(cache), pic->length))
+		return;
+
+	if (action && pic->texture.gl_texturenum)
+	{
+		GL_FreeTexture(pic->texture.gl_texturenum);
+		memset(&pic->texture, 0, sizeof(pic->texture));
+	}
+}
+
+/*
+===============
+Draw_CacheReload
+===============
+*/
+texture_t* Draw_CacheReload( int index, char* clean )
+{
+	decalcache_t* pic;
+	hlpakfile_t* pLump;
+	int			sector, sectors;
+
+	pic = &decal_cache[index];
+
+	if (pic->texture.gl_texturenum)
+		Draw_DecalCacheCallback(&pic->cache, 2);
+
+	pLump = &decal_pak.files[index];
+	if (pLump->filepos < 0 || pLump->filepos % CD_SECTOR_SIZE || pLump->filelen <= 0
+		|| pLump->filepos > decal_pak.length || pLump->filelen > decal_pak.length - pLump->filepos)
+		return NULL;
+
+	sector = pLump->filepos / CD_SECTOR_SIZE;
+	sectors = CD_ByteSectors(pLump->filelen);
+	if (sector > decal_pak.sectors || sectors > decal_pak.sectors - sector
+		|| sectors > (INT_MAX - 17) / CD_SECTOR_SIZE)
+		return NULL;
+
+	cache_alloc_callback = Draw_DecalCacheCallback;
+	Cache_Alloc(&pic->cache, sectors * CD_SECTOR_SIZE + 17, clean);
+	cache_alloc_callback = NULL;
+	if (!pic->cache.data)
+	{
+		Sys_Error("Draw_CacheGet: not enough space for %s", clean);
+		return NULL;
+	}
+
+	pic->length = pLump->filelen;
+	if (!CD_TryReadSectors(decal_pak.sector + sector, sectors, Draw_DecalCacheData(&pic->cache))
+		|| !Draw_UploadDecal(&pic->texture, Draw_DecalCacheData(&pic->cache), pic->length))
+	{
+		Cache_Free(&pic->cache);
+		return NULL;
+	}
+
+	return &pic->texture;
 }

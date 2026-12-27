@@ -4,6 +4,8 @@
 
 #include "cvardef.h"
 #include "model.h"
+#include "wad.h"
+#include "zone.h"
 
 #define	MAX_BASE_DECALS			512
 #define	DECAL_NAME_LENGTH		16
@@ -46,6 +48,28 @@ typedef struct decalname_s
 	unsigned char ucFlags;
 } decalname_t;
 
+typedef struct
+{
+	char			name[64];
+	cache_user_t	cache;
+} cachepic_t;
+
+typedef struct cachewad_s cachewad_t;
+
+typedef void (*PFNCACHE)(cachewad_t*, byte*);
+
+typedef struct cachewad_s
+{
+	char*			name;
+	cachepic_t*		cache;
+	int				cacheCount;
+	int				cacheMax;
+	lumpinfo_t*		lumps;
+	int				lumpCount;
+	int				cacheExtra;
+	PFNCACHE		pfnCacheBuild;
+} cachewad_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -76,7 +100,11 @@ int Draw_DecalCount( void );
 int Draw_DecalSize( int number );
 const char* Draw_DecalName( int number );
 texture_t* Draw_DecalTexture( int index );
+int Draw_CacheByIndex( cachewad_t* wad, int nIndex, int playernum );
 int Draw_DecalIndexFromName( const char* name );
+texture_t* Draw_CacheGet( int index );
+int Draw_CacheIndex( cachewad_t* wad, char* path );
+texture_t* Draw_CacheReload( int index, char* clean );
 
 int Draw_InitGameDecals( void );
 void Draw_GameDecalSetName( int decal, const char* name );
