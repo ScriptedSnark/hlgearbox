@@ -15,6 +15,7 @@
 #include "../Gbx/USBMouse.h"
 #include "../engine/cmd.h"
 #include "../engine/common.h"
+#include "../engine/console.h"
 #include "../engine/cl_input.h"
 #include "../engine/client.h"
 #include "../engine/cvar.h"
@@ -51,6 +52,51 @@ int g_iEngineHeapSize = 0x2000000;
 int g_iLauncherFrame;
 int g_fInGameFrame;
 
+int			( *pfnSaveGame )					( const char* pszSlot, const char* pszComment );
+void		( *pfnHost_Shutdown )				( void );
+void		( *pfnKey_Event )					( int key, int down );
+void		( *pfnKey_ClearStates )				( void );
+float		( *pfnSys_FloatTime )				( void );
+void		( *pfnIN_ClearStates )				( void );
+void		( *pfnIN_MouseEvent )				( int mstate );
+void		( *pfnIN_ActivateMouse )			( void );
+void		( *pfnIN_ShowMouse )				( void );
+void		( *pfnIN_DeactivateMouse )			( void );
+void		( *pfnS_UnblockSound )				( void );
+void		( *pfnS_BlockSound )				( void );
+void		( *pfnS_ClearBuffer )				( void );
+void		( *pfnCon_Printf )					( const char* fmt, ... );
+int			( *pfnLoadGame )					( const char* pName );
+void		( *pfnCon_SafePrintf )				( const char* fmt, ... );
+int			( *pfnGameInit )					( char* lpCmdLine, unsigned char* pMem, int iSize, struct exefuncs_s* pef, char* profile, int bIsDedicated );
+void		( *pfnVID_UpdateVID )				( viddef_t* pvid );
+void		( *pfnGameSetState )				( int iState );
+void		( *pfnVID_UpdateWindowVars )		( wndrect_t* prc, int x, int y );
+void		( *pfnGameSetBackground )			( int bNewSetting );
+void		( *pfnCvar_Set )					( const char* var_name, const char* value );
+void		( *pfnGameSetSubState )				( int iSubState );
+int			( *pfnHost_Frame )					( float time, int iState, int* stateInfo );
+void		( *pfnCvar_SetValue )				( const char* var_name, float value );
+float		( *pfnCvar_VariableValue )			( const char* var_name );
+int			( *pfnCvar_VariableInt )			( const char* var_name );
+const char*	( *pfnCvar_VariableString )			( const char* var_name );
+const char*	( *pfnCvar_CompleteVariable )		( const char* partial );
+int			( *pfnGetEngineState )				( void );
+void		( *pfnCbuf_AddText )				( const char* text );
+void		( *pfnCbuf_InsertText )				( const char* text );
+void		( *pfnCmd_AddCommand )				( const char* cmd_name, xcommand_t function );
+int			( *pfnCmd_Argc )					( void );
+const char*	( *pfnCmd_Argv )					( int arg );
+const char*	( *pfnCmd_Args )					( void );
+void		( *pfnGL_Init )						( void );
+void		( *pfnForceReloadProfile )			( char* pszName );
+void		( *pfnSetStartupMode )				( int bMode );
+int			( *pfnGetPauseState )				( void );
+void		( *pfnSetPauseState )				( int bPause );
+void		( *pfnKeyboard_ReturnToGame )		( void );
+void		( *pfnSetMessagePumpDisableMode )	( int bMode );
+void		( *pfnWriteConfiguration )			( void );
+
 int g_iInputModes[FRONTEND_INPUT_DEPTH];
 int g_iInputModeDepth;
 unsigned int g_iInputFrame;
@@ -76,6 +122,7 @@ static const char* g_pszDebugMap;
 char g_szCommandLine[1];
 #endif
 
+void HalfLife_InitEngineFuncs( void );
 void HalfLife_ClearKeys( void );
 void HalfLife_InitExeFuncs( void );
 void ErrorMessage( int nLevel, const char* pszErrorMessage );
@@ -165,6 +212,8 @@ int HalfLife_InitEngine( char* cmdline )
 {
 	wndrect_t rect;
 
+	HalfLife_InitEngineFuncs();
+
 	memset(&g_LauncherVid, 0, sizeof(g_LauncherVid));
 	g_LauncherVid.width = 320;
 	g_LauncherVid.height = 240;
@@ -175,31 +224,32 @@ int HalfLife_InitEngine( char* cmdline )
 	g_LauncherVid.conheight = 240;
 	g_LauncherVid.maxwarpwidth = 320;
 	g_LauncherVid.maxwarpheight = 200;
-	VID_UpdateVID(&g_LauncherVid);
+	pfnVID_UpdateVID(&g_LauncherVid);
 
-	GameSetState(DLL_ACTIVE);
+	pfnGameSetState(DLL_ACTIVE);
 
 	rect.left = g_iWindowX;
 	rect.top = g_iWindowY;
 	rect.right = g_iWindowX + g_iWindowWidth;
 	rect.bottom = g_iWindowY + g_iWindowHeight;
-	VID_UpdateWindowVars(&rect, g_iWindowWidth, g_iWindowHeight);
+	pfnVID_UpdateWindowVars(&rect, g_iWindowWidth, g_iWindowHeight);
 
-	IN_ActivateMouse();
-	GL_Init();
+	pfnIN_ActivateMouse();
+	pfnGL_Init();
 	HalfLife_ClearKeys();
-	GameSetBackground(0);
+	pfnGameSetBackground(0);
 
 	g_iEngineHeapSize = ENGINE_HEAP_SIZE;
 	g_pEngineHeap = memalign(64, g_iEngineHeapSize);
 	HalfLife_InitExeFuncs();
 
-	if (!GameInit(cmdline, (unsigned char*)g_pEngineHeap, g_iEngineHeapSize, &g_ExeFuncs, "Player", 0))
+	if (!pfnGameInit(cmdline, (unsigned char*)g_pEngineHeap, g_iEngineHeapSize, &g_ExeFuncs, "Player", 0))
 		return 0;
 
-	SetStartupMode(1);
-	ForceReloadProfile("Player");
-	IN_ActivateMouse();
+	pfnSetStartupMode(1);
+	pfnForceReloadProfile("Player");
+	pfnIN_ActivateMouse();
+
 	return 1;
 }
 
@@ -211,18 +261,24 @@ HalfLife_GameFrame
 int HalfLife_GameFrame( float* previousTime, int* stateInfo )
 {
 	float time, elapsed;
-	int state;
+	int state, engineState;
 
 	HalfLife_UpdateInput(g_iInputModes[g_iInputModeDepth]);
 	PauseMenu_CheckInput();
+
 	g_fInGameFrame = 1;
+
 	time = HalfLife_FloatTime();
 	elapsed = time - *previousTime;
 	*previousTime = time;
-	state = Host_Frame(elapsed, DLL_ACTIVE, stateInfo);
+
+	state = pfnHost_Frame(elapsed, DLL_ACTIVE, stateInfo);
 	g_fInGameFrame = 0;
+	engineState = pfnGetEngineState();
+
 	g_iLauncherFrame++;
 	CD_WaitDiscFailure();
+
 	return state;
 }
 
@@ -238,7 +294,8 @@ void HalfLife_RunGame( void )
 
 	HalfLife_PushInputMode();
 	HalfLife_SetInputMode(GAME_INPUT_MODE);
-	GameSetState(DLL_ACTIVE);
+	pfnGameSetState(DLL_ACTIVE);
+
 	previousTime = HalfLife_FloatTime();
 	CD_ResumeMusic();
 
@@ -247,7 +304,7 @@ void HalfLife_RunGame( void )
 		state = HalfLife_GameFrame(&previousTime, &stateInfo);
 	} while (state != DLL_PAUSED && state != DLL_CLOSE);
 
-	Cvar_SetValue("pause_sound", 0);
+	pfnCvar_SetValue("pause_sound", 0);
 	Pad_ClearActuators();
 
 	if (state == DLL_PAUSED)
@@ -286,25 +343,32 @@ void HalfLife_InitExeFuncs( void )
 	g_ExeFuncs.VID_Update = VID_Update;
 	g_ExeFuncs.VID_ForceLockState = VID_ForceLockState;
 	g_ExeFuncs.VID_ForceUnlockedAndReturnState = VID_ForceUnlockedAndReturnState;
+
 	g_ExeFuncs.VID_SetDefaultMode = VID_SetDefaultMode;
 	g_ExeFuncs.VID_GetExtModeDescription = VID_GetExtModeDescription;
 	g_ExeFuncs.VID_GetVID = VID_GetVID;
+
 	g_ExeFuncs.D_BeginDirectRect = D_BeginDirectRect;
 	g_ExeFuncs.D_EndDirectRect = D_EndDirectRect;
+
 	g_ExeFuncs.AppActivate = AppActivate;
+
 	g_ExeFuncs.CDAudio_Pause = CDAudio_Pause;
 	g_ExeFuncs.CDAudio_Resume = CDAudio_Resume;
 	g_ExeFuncs.CDAudio_Update = CDAudio_Update;
+
 	g_ExeFuncs.Launcher_InitCmds = Launcher_InitCmds;
 	g_ExeFuncs.ErrorMessage = ErrorMessage;
 	g_ExeFuncs.D_SurfaceCacheForRes = D_SurfaceCacheForRes;
 	g_ExeFuncs.Console_Printf = Console_Printf;
+
 	g_ExeFuncs.Launcher_GetCDKey = Launcher_GetCDKey;
 	g_ExeFuncs.Launcher_VerifyMessage = Launcher_VerifyMessage;
 	g_ExeFuncs.Launcher_GetCertificate = Launcher_GetCertificate;
 	g_ExeFuncs.Launcher_RequestNewClientCertificate = Launcher_RequestNewClientCertificate;
 	g_ExeFuncs.Launcher_ValidateClientCertificate = Launcher_ValidateClientCertificate;
 	g_ExeFuncs.Launcher_GetConnectionAuthData = Launcher_GetConnectionAuthData;
+
 	g_ExeFuncs.Launcher_unused1 = Launcher_unused1;
 	g_ExeFuncs.Launcher_unused2 = Launcher_unused2;
 	g_ExeFuncs.Launcher_ValidGame = Launcher_ValidGame;
@@ -326,7 +390,7 @@ void HalfLife_UpdateWindowVars( void )
 	rect.right = g_iWindowLeft + g_iWindowSizeX;
 	rect.bottom = g_iWindowTop + g_iWindowSizeY;
 
-	VID_UpdateWindowVars(&rect, g_iWindowLeft + g_iWindowSizeX / 2, g_iWindowTop + g_iWindowSizeY / 2);
+	pfnVID_UpdateWindowVars(&rect, g_iWindowLeft + g_iWindowSizeX / 2, g_iWindowTop + g_iWindowSizeY / 2);
 }
 
 /*
@@ -421,7 +485,7 @@ VID_SetDefaultMode
 */
 void VID_SetDefaultMode( void )
 {
-	IN_DeactivateMouse();
+	pfnIN_DeactivateMouse();
 }
 
 /*
@@ -668,6 +732,7 @@ int HalfLife_Init( const char* executable )
 	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 
 	Sys_InitMilliseconds();
+
 	Jade_PushMemoryHint();
 	Jade_SetMemoryHint(MEMORY_LONG_LIVED);
 	Sys_SetDiscMode(0);
@@ -703,6 +768,7 @@ int HalfLife_Init( const char* executable )
 	MemoryCard_Init(executable);
 	GamePak_Init();
 	Jade_PopMemoryHint();
+
 	return 1;
 }
 
@@ -769,6 +835,11 @@ void HalfLife_PopInputGUI( void )
 	g_iInputGUIDepth--;
 }
 
+/*
+============
+Key_Frontend
+============
+*/
 extern "C" void Key_Frontend( int key )
 {
 	CGUI* pGUI;
@@ -824,6 +895,7 @@ void HalfLife_UpdateInput( int mode )
 {
 	Pad_Update(mode);
 	int refresh = g_iInputFrame++ % INPUT_REFRESH_FRAMES == 0;
+
 	USBKeyboard_Update(refresh);
 	USBMouse_Update(refresh);
 	USBMouse_Dispatch();
@@ -964,6 +1036,7 @@ int HalfLife_RunFrontend( void )
 
 	delete g_pGUI;
 	g_pGUI = NULL;
+
 	Jade_SetMemoryCheck(1);
 	Jade_CheckMemory();
 	HalfLife_PopInputMode();
@@ -999,7 +1072,6 @@ main
 int main( int argc, char** argv )
 {
 	keydest_t previousDestination;
-
 	const char* executable = argc > 0 && argv && argv[0] ? argv[0] : "";
 
 #if HLGBX_DEBUG
@@ -1048,6 +1120,7 @@ int main( int argc, char** argv )
 
 		GamePak_Update();
 		key_dest = previousDestination;
+
 #if HLGBX_DEBUG
 		if (g_pszDebugMap)
 		{
@@ -1057,6 +1130,7 @@ int main( int argc, char** argv )
 			g_pszDebugMap = NULL;
 		}
 #endif
+
 		HalfLife_RunGame();
 	}
 }
@@ -1092,6 +1166,60 @@ void HalfLife_SetFrontendPack( const char* pack )
 		if (*p == '/')
 			*p = '\\';
 	}
+}
+
+/*
+========================
+HalfLife_InitEngineFuncs
+========================
+*/
+void HalfLife_InitEngineFuncs( void )
+{
+	pfnSaveGame = SaveGame;
+	pfnHost_Shutdown = Host_Shutdown;
+	pfnKey_Event = Key_Event;
+	pfnKey_ClearStates = Key_ClearStates;
+	pfnSys_FloatTime = Sys_FloatTime;
+	pfnIN_ClearStates = IN_ClearStates;
+	pfnIN_MouseEvent = IN_MouseEvent;
+	pfnIN_ActivateMouse = IN_ActivateMouse;
+	pfnIN_ShowMouse = IN_ShowMouse;
+	pfnIN_DeactivateMouse = IN_DeactivateMouse;
+	pfnS_UnblockSound = S_UnblockSound;
+	pfnS_BlockSound = S_BlockSound;
+	pfnS_ClearBuffer = S_ClearBuffer;
+	pfnCon_Printf = Con_Printf;
+	pfnLoadGame = LoadGame;
+	pfnCon_SafePrintf = Con_SafePrintf;
+	pfnGameInit = GameInit;
+	pfnVID_UpdateVID = VID_UpdateVID;
+	pfnGameSetState = GameSetState;
+	pfnVID_UpdateWindowVars = VID_UpdateWindowVars;
+	pfnGameSetBackground = GameSetBackground;
+	pfnCvar_Set = Cvar_Set;
+	pfnGameSetSubState = GameSetSubState;
+	pfnHost_Frame = Host_Frame;
+	pfnCvar_SetValue = Cvar_SetValue;
+	pfnCvar_VariableValue = Cvar_VariableValue;
+	pfnCvar_VariableInt = Cvar_VariableInt;
+	pfnCvar_VariableString = Cvar_VariableString;
+	pfnCvar_CompleteVariable = Cvar_CompleteVariable;
+	pfnGetEngineState = GetEngineState;
+	pfnCbuf_AddText = Cbuf_AddText;
+	pfnCbuf_InsertText = Cbuf_InsertText;
+	g_fInGameFrame = 0;
+	pfnCmd_AddCommand = Cmd_AddCommand;
+	pfnCmd_Argc = Cmd_Argc;
+	pfnCmd_Argv = Cmd_Argv;
+	pfnCmd_Args = Cmd_Args;
+	pfnGL_Init = GL_Init;
+	pfnForceReloadProfile = ForceReloadProfile;
+	pfnSetStartupMode = SetStartupMode;
+	pfnGetPauseState = GetPauseState;
+	pfnSetPauseState = SetPauseState;
+	pfnKeyboard_ReturnToGame = Keyboard_ReturnToGame;
+	pfnSetMessagePumpDisableMode = SetMessagePumpDisableMode;
+	pfnWriteConfiguration = WriteConfiguration;
 }
 
 unsigned char scantokey[128] =
@@ -1140,8 +1268,8 @@ void HalfLife_ClearKeys( void )
 	int i;
 
 	for (i = 0; i < 256; i++)
-		Key_Event(i, 0);
+		pfnKey_Event(i, 0);
 
-	Key_ClearStates();
-	IN_ClearStates();
+	pfnKey_ClearStates();
+	pfnIN_ClearStates();
 }

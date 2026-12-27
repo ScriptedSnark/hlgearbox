@@ -19,6 +19,8 @@ extern char g_szFrontendPack[56];
 extern char g_szFrontendDefinition[56];
 extern char g_szFrontendScreen[56];
 
+extern void ( *pfnKey_Event )( int key, int down );
+
 void HalfLife_SetFrontend( const char* pack, const char* definition, const char* screen );
 void HalfLife_SetFrontendPack( const char* pack );
 void HalfLife_SetFrontendDefinition( const char* definition );
