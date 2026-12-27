@@ -4,6 +4,9 @@
 #include <string.h>
 
 #include "console.h"
+#include "render.h"
+#include "screen.h"
+#include "ui.h"
 #include "../Gbx/Jade/Memory.h"
 
 #define UI_EVENT_KEY		(1 << 0)
@@ -18,6 +21,34 @@ typedef struct uievent_s
 } uievent_t;
 
 uievent_t* ui_events;
+
+/*
+==================
+UI_DrawOutlineRect
+==================
+*/
+void UI_DrawOutlineRect( vrect_t* r, unsigned char* color )
+{
+	vrect_t rcFill;
+
+	rcFill.width = r->width;
+	rcFill.height = 1;
+	rcFill.x = r->x;
+	rcFill.y = r->y;
+	D_FillRect(&rcFill, color); // top
+
+	rcFill.y = r->y + r->height;
+	D_FillRect(&rcFill, color); // bottom
+
+	rcFill.width = 1;
+	rcFill.height = r->height;
+	rcFill.x = r->x;
+	rcFill.y = r->y;
+	D_FillRect(&rcFill, color); // left
+
+	rcFill.x = r->x + r->width;
+	D_FillRect(&rcFill, color); // right
+}
 
 /*
 ================
@@ -57,6 +88,15 @@ void UI_AddMouseEvent( int x, int y )
 	pevent->y = y;
 
 	UI_LinkEvent(pevent);
+}
+
+/*
+============
+UI_Draw
+============
+*/
+void UI_Draw( void )
+{
 }
 
 /*
@@ -112,4 +152,22 @@ void UI_AddKeyEvent( int key )
 	pevent->key = key;
 
 	UI_LinkEvent(pevent);
+}
+
+/*
+============
+UI_Init
+============
+*/
+void UI_Init( void )
+{
+}
+
+/*
+============
+UI_Shutdown
+============
+*/
+void UI_Shutdown( void )
+{
 }

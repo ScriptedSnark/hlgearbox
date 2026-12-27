@@ -490,7 +490,7 @@ void Con_DebugLog( const char* file, const char* fmt, ... )
 	fp = FS_Open(file, "wa");
 	if (fp)
 	{
-		FS_FPrintf(fp, "%s", con_debugtext);
+		FS_Write(con_debugtext, strlen(con_debugtext), 1, fp);
 		FS_Close(fp);
 	}
 }

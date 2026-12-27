@@ -1126,6 +1126,8 @@ void R_RenderScene( int localClient )
 
 	S_ExtraUpdate(localClient);	// don't let sound get messed up if going slow
 
+	R_RenderDlights();
+
 	GL_DisableMultitexture();
 
 	R_DrawParticles(localClient);

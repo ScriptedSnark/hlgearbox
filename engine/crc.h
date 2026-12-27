@@ -25,6 +25,7 @@ unsigned char COM_BlockSequenceCRCByte( const unsigned char* base, int length, i
 void MD5Init( MD5Context_t* context );
 void MD5Update( MD5Context_t* context, const unsigned char* buf, unsigned int len );
 void MD5Final( unsigned char* digest, MD5Context_t* context );
+int MD5_Hash_File( unsigned char digest[16], char* pszFileName, int bUsefopen, int bSeed, unsigned int seed[4] );
 char* MD5_Print( unsigned char* hash );
 
 int CRC_MapFile( CRC32_t* crcvalue, const char* pszFileName );

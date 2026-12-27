@@ -496,6 +496,35 @@ int Cvar_CountServerVariables( void )
 }
 
 /*
+====================
+Cvar_UnlinkExternals
+
+Unlink all cvars that were created by an external module
+====================
+*/
+void Cvar_UnlinkExternals( void )
+{
+	cvar_t* pVar, ** pList;
+
+	pVar = cvar_vars;
+	pList = &cvar_vars;
+
+	while (pVar)
+	{
+		if (pVar->flags & FCVAR_EXTDLL)
+		{
+			*pList = pVar->next;
+		}
+		else
+		{
+			pList = &pVar->next;
+		}
+
+		pVar = *pList;
+	}
+}
+
+/*
 ============
 Cvar_Init
 ============

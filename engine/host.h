@@ -53,6 +53,7 @@ extern cvar_t rcon_password, developer, skill, deathmatch, coop, pausable;
 extern int g_fPlayerFreeze;
 int Host_FilterTime( float time );
 int Host_Init( quakeparms_t* parms );
+void Host_WriteConfiguration( void );
 void ExecuteProfileSettings( const char* pszProfileName );
 void Host_Shutdown( void );
 void Host_SetHunkLevel( void );

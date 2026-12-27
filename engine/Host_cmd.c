@@ -3706,6 +3706,10 @@ void Host_Viewframe_f( void )
 	e->v.frame = f;
 }
 
+void PrintFrameName( model_t* m, int frame )
+{
+}
+
 /*
 ==================
 Host_Viewnext_f
@@ -3726,6 +3730,8 @@ void Host_Viewnext_f( void )
 	e->v.frame = e->v.frame + 1;
 	if (e->v.frame >= m->numframes)
 		e->v.frame = m->numframes - 1;
+
+	PrintFrameName(m, e->v.frame);
 }
 
 /*
@@ -3736,14 +3742,20 @@ Host_Viewprev_f
 void Host_Viewprev_f( void )
 {
 	edict_t* e;
+	model_t* m;
 
 	e = FindViewthing();
 	if (!e)
+		return;
+	m = cl[0].model_precache[(int)e->v.modelindex];
+	if (!m)
 		return;
 
 	e->v.frame = e->v.frame - 1;
 	if (e->v.frame < 0)
 		e->v.frame = 0;
+
+	PrintFrameName(m, e->v.frame);
 }
 
 /*

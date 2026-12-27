@@ -441,6 +441,16 @@ void MD5Transform( unsigned int buf[4], const unsigned int in[16] )
 char szMD5[64];
 
 /*
+=============
+MD5_Hash_File
+=============
+*/
+int MD5_Hash_File( unsigned char digest[16], char* pszFileName, int bUsefopen, int bSeed, unsigned int seed[4] )
+{
+	return TRUE;
+}
+
+/*
 ===================
 MD5_Print
 ===================

@@ -401,6 +401,15 @@ void ED_LoadFromFile( char* data )
 
 /*
 ============
+PR_Init
+============
+*/
+void PR_Init( void )
+{
+}
+
+/*
+============
 EDICT_NUM
 ============
 */

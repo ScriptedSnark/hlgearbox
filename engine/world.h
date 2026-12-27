@@ -47,6 +47,7 @@ void SV_LinkEdict( edict_t* ent, qboolean touch_triggers );
 // if touchtriggers, calls prog functions for the intersected triggers
 
 int SV_PointContents( const float* p );
+int SV_TruePointContents( const float* p );
 // returns the CONTENTS_* value from the world at the given point.
 // does not check any entities at all
 

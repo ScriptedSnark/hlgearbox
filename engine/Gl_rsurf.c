@@ -2359,6 +2359,16 @@ void R_DecalShoot( int textureIndex, int entity, int modelIndex, const vec_t* po
 }
 
 /*
+==================
+R_CustomDecalShoot
+==================
+*/
+void R_CustomDecalShoot( texture_t* ptexture, int playernum, int entity, int modelIndex, const vec_t* position, int flags, int localClient )
+{
+	R_DecalShoot_(ptexture, ~playernum, entity, modelIndex, position, flags, localClient);
+}
+
+/*
 ================
 R_DecalIntersect
 

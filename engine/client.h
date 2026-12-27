@@ -159,6 +159,7 @@ typedef struct client_static_s
 	unsigned char authprotocol;
 	int			signon;					// 0 to SIGNONS
 	char		servername[MAX_SERVERNAME];	// name of server from original connect
+	int			mapchecked;
 	float		latency;
 	char		mapstring[MAX_QPATH];
 	char		spawnparms[MAX_MAPSTRING];	// to restart a level
@@ -405,6 +406,8 @@ void CL_Init( int localClient );
 void CL_Shutdown( int localClient );
 void CL_UpdateSoundFade( int localClient );
 void CL_SendResourceListBlock( void );
+void CL_CreateCustomizationList( void );
+void CL_CreateResourceList( void );
 void CL_FullServerinfo_f( void );
 void CL_ClearClientState( int localClient );
 void CL_ClearState( int bQuiet, int localClient );
@@ -466,7 +469,8 @@ void CL_AddToResourceList( resource_t* pResource, resource_t* pList );
 void CL_ClearResourceList( resource_t* pList );
 void CL_RemoveFromResourceList( resource_t* pResource );
 void CL_DeallocateDynamicData( int localClient );
-void CL_PlayerDropped( int nPlayerNumber );
+void CL_PlayerDropped( int nPlayerNumber, int localClient );
+int CL_CheckCRCs( char* pszMap );
 
 #ifdef __cplusplus
 }

@@ -485,6 +485,16 @@ void CL_ConnectionlessPacket( int localClient )
 }
 
 /*
+=============
+CL_GetMessage
+=============
+*/
+int CL_GetMessage( int localClient )
+{
+	return NET_GetPacket(localClient) != 0;
+}
+
+/*
 =================
 CL_ReadFromServer
 
@@ -499,7 +509,7 @@ void CL_ReadFromServer( int localClient )
 	pcl->oldtime = pcl->time;
 	pcl->time += host_frametime;
 
-	while (NET_GetPacket(localClient))
+	while (CL_GetMessage(localClient))
 	{
 		if (net_message.cursize >= 4 &&
 			net_message.data[0] == 0xFF && net_message.data[1] == 0xFF &&
@@ -575,6 +585,19 @@ void CL_PrintCustomizations_f( void )
 }
 
 /*
+==========================
+CL_CreateCustomizationList
+==========================
+*/
+void CL_CreateCustomizationList( void )
+{
+	player_info_t* pPlayer;
+
+	pPlayer = &cl[0].players[cl[0].playernum];
+	pPlayer->customdata.pNext = NULL;
+}
+
+/*
 =====================
 CL_ClearClientState
 
@@ -598,6 +621,8 @@ void CL_ClearClientState( int localClient )
 	pcl->frames = calloc(cl_update_backup[localClient], sizeof(frame_t));
 	if (!pcl->frames)
 		Sys_Error("Unable to allocate %i client frames", cl_update_backup[localClient]);
+
+	CL_CreateResourceList();
 }
 
 /*
@@ -1194,6 +1219,17 @@ void CL_View_f( void )
 }
 
 /*
+============
+SetPal
+
+Debugging tool, just flashes the screen
+============
+*/
+void SetPal( int i )
+{
+}
+
+/*
 =================
 CL_AllocDlight
 
@@ -1396,6 +1432,7 @@ float CL_LerpPoint( int localClient )
 	{
 		if (frac < -0.01f)
 		{
+			SetPal(1);
 			pcl->time = pcl->mtime[1];
 //				Con_Printf("low frac\n");
 		}
@@ -1405,11 +1442,14 @@ float CL_LerpPoint( int localClient )
 	{
 		if (frac > 1.01f)
 		{
+			SetPal(2);
 			pcl->time = pcl->mtime[0];
 //				Con_Printf("high frac\n");
 		}
 		frac = 1;
 	}
+	else
+		SetPal(0);
 
 	return frac;
 }
@@ -1575,6 +1615,25 @@ void CL_SendResourceListBlock( void )
 	MSG_WriteShort(&cls[0].netchan.message, 0);
 	MSG_WriteShort(&cls[0].netchan.message, 0);
 	MSG_WriteShort(&cls[0].netchan.message, 0);
+}
+
+/*
+==============
+CL_AddResource
+==============
+*/
+resource_t* CL_AddResource( int type, char* name, int size, int bFatalIfMissing, int index )
+{
+	return NULL;
+}
+
+/*
+=====================
+CL_CreateResourceList
+=====================
+*/
+void CL_CreateResourceList( void )
+{
 }
 
 /*

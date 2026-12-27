@@ -454,6 +454,15 @@ void VID_TakeSnapshot( const char* pFilename )
 }
 
 /*
+====================
+VID_TakeSnapshotRect
+====================
+*/
+void VID_TakeSnapshotRect( const char* pFilename, int x, int y, int w, int h )
+{
+}
+
+/*
 ===================
 VID_WriteBuffer
 ===================

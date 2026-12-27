@@ -1528,6 +1528,16 @@ void Force_CenterView_f( void )
 
 
 /*
+============
+IN_ShowMouse
+============
+*/
+void IN_ShowMouse( void )
+{
+}
+
+
+/*
 ===========
 IN_ActivateMouse
 ===========
@@ -1544,6 +1554,16 @@ void IN_ActivateMouse( void )
 
 
 /*
+=====================
+IN_SetQuakeMouseState
+=====================
+*/
+void IN_SetQuakeMouseState( void )
+{
+}
+
+
+/*
 ===========
 IN_DeactivateMouse
 ===========
@@ -1556,6 +1576,16 @@ void IN_DeactivateMouse( void )
 	{
 		mouseactive = 0;
 	}
+}
+
+
+/*
+============================
+IN_RestoreOriginalMouseState
+============================
+*/
+void IN_RestoreOriginalMouseState( void )
+{
 }
 
 
@@ -1599,6 +1629,18 @@ void IN_InitMouse( void )
 	Cmd_AddCommand("force_centerview", Force_CenterView_f);
 
 	IN_StartupMouse();
+}
+
+
+/*
+============
+IN_Shutdown
+============
+*/
+void IN_Shutdown( void )
+{
+	IN_DeactivateMouse();
+	IN_ShowMouse();
 }
 
 

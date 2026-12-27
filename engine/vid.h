@@ -55,6 +55,7 @@ void GL_SetDisplayMode( int pal );
 int GL_BeginRendering( int* x, int* y, int* width, int* height );
 void GL_EndRendering( void );
 void VID_TakeSnapshot( const char* pFilename );
+void VID_TakeSnapshotRect( const char* pFilename, int x, int y, int w, int h );
 void VID_WriteBuffer( const char* pFilename );
 
 #ifdef __cplusplus

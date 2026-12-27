@@ -91,6 +91,11 @@ int		gSkyTexNumber[6];
 // 3dstudio environment map names
 char*	suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
 
+short fgetLittleShort( const unsigned char* f )
+{
+	return f[0] + (f[1] << 8);
+}
+
 /*
 ==================
 R_LoadSkys

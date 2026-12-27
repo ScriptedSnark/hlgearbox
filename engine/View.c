@@ -446,6 +446,8 @@ int V_CheckGamma( void )
 
 	BuildGammaTable(v_gamma.value);
 
+	D_FlushCaches();
+
 	oldgammavalue = v_gamma.value;
 	oldlightgamma = v_lightgamma.value;
 	oldtexgamma = v_texgamma.value;
@@ -592,6 +594,32 @@ void V_CalcGunAngle( int localClient )
 	// don't apply all of the v_ipitch to prevent normally unseen parts of viewmodel from coming into view.
 	pcl->viewent.angles[PITCH] -= view_idlescale * sinf(pcl->time * v_ipitch_cycle.value) * v_ipitch_level.value;
 	pcl->viewent.angles[YAW] -= view_idlescale * sinf(pcl->time * v_iyaw_cycle.value) * v_iyaw_level.value;
+}
+
+/*
+==============
+V_BoundOffsets
+==============
+*/
+void V_BoundOffsets( int localClient )
+{
+	client_state_t* pcl = &cl[localClient];
+
+// absolutely bound refresh reletive to entity clipping hull
+// so the view can never be inside a solid wall
+
+	if (r_refdef.vieworg[0] < pcl->simorg[0] - 14)
+		r_refdef.vieworg[0] = pcl->simorg[0] - 14;
+	else if (r_refdef.vieworg[0] > pcl->simorg[0] + 14)
+		r_refdef.vieworg[0] = pcl->simorg[0] + 14;
+	if (r_refdef.vieworg[1] < pcl->simorg[1] - 14)
+		r_refdef.vieworg[1] = pcl->simorg[1] - 14;
+	else if (r_refdef.vieworg[1] > pcl->simorg[1] + 14)
+		r_refdef.vieworg[1] = pcl->simorg[1] + 14;
+	if (r_refdef.vieworg[2] < pcl->simorg[2] - 22)
+		r_refdef.vieworg[2] = pcl->simorg[2] - 22;
+	else if (r_refdef.vieworg[2] > pcl->simorg[2] + 30)
+		r_refdef.vieworg[2] = pcl->simorg[2] + 30;
 }
 
 /*

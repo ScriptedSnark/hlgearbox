@@ -174,6 +174,8 @@ extern int r_dlightchanged;
 extern int r_dlightactive;
 
 void R_AnimateLight( void );
+void R_RenderDlights( void );
+void D_FlushCaches( void );
 void R_MarkLights( struct dlight_s* light, int bit, mnode_t* node );
 void R_PushDlights( void );
 #ifdef CONST_H

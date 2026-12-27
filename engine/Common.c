@@ -1,8 +1,11 @@
 // common.c -- misc functions used in client and server
 
+typedef float vec3_t[3];
+#include "const.h"
 #include "common.h"
 #include "cmd.h"
 #include "console.h"
+#include "custom.h"
 #include "cvar.h"
 #include "mathlib.h"
 #include "protocol.h"
@@ -44,6 +47,37 @@ int		net_protocol = PROTOCOL_VERSION;
 
 int		gfExtendedError;
 char	gszDisconnectReason[256];
+
+//============================================================================
+
+
+// ClearLink is used for new headnodes
+void ClearLink( link_t* l )
+{
+	l->prev = l->next = l;
+}
+
+void RemoveLink( link_t* l )
+{
+	l->next->prev = l->prev;
+	l->prev->next = l->next;
+}
+
+void InsertLinkBefore( link_t* l, link_t* before )
+{
+	l->next = before;
+	l->prev = before->prev;
+	l->prev->next = l;
+	l->next->prev = l;
+}
+
+void InsertLinkAfter( link_t* l, link_t* after )
+{
+	l->next = after->next;
+	l->prev = after;
+	l->prev->next = l;
+	l->next->prev = l;
+}
 
 /*
 ============================================================================
@@ -1855,6 +1889,15 @@ int COM_CheckParm( const char* parm )
 }
 
 /*
+===================
+COM_CheckRegistered
+===================
+*/
+void COM_CheckRegistered( void )
+{
+}
+
+/*
 ================
 COM_InitArgv
 ================
@@ -1923,6 +1966,7 @@ void COM_Init( const char* basedir )
 	LittleFloat = FloatNoSwap;
 
 	Cvar_RegisterVariable(&registered);
+	COM_CheckRegistered();
 	Cvar_RegisterVariable(&cmdline);
 	Cmd_AddCommand("path", COM_Path_f);
 
@@ -1964,6 +2008,36 @@ char* vstr( float* v )
 
 	sprintf(string, "%.2f %.2f %.2f", v[0], v[1], v[2]);
 	return string;
+}
+
+/// just for debugging
+int memsearch( byte* start, int count, int search )
+{
+	int		i;
+
+	for (i = 0; i < count; i++)
+		if (start[i] == search)
+			return i;
+	return -1;
+}
+
+/*
+==========================
+COM_ClearCustomizationList
+==========================
+*/
+void COM_ClearCustomizationList( customization_t* pHead, int bCleanDecals )
+{
+}
+
+/*
+=======================
+COM_CreateCustomization
+=======================
+*/
+int COM_CreateCustomization( customization_t* pListHead, resource_t* pResource, int playernumber, int flags, customization_t** pCustomization, int* nLumps )
+{
+	return TRUE;
 }
 
 /*

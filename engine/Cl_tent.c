@@ -3539,6 +3539,16 @@ void CL_FxTransform( cl_entity_t* ent, float* transform )
 }
 
 /*
+============
+CL_FxFades
+============
+*/
+int CL_FxFades( int renderfx )
+{
+	return renderfx >= kRenderFxFadeSlow && renderfx <= kRenderFxSolidFast;
+}
+
+/*
 =============================================================
 
   SPRITE MODELS

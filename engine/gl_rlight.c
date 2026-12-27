@@ -50,6 +50,15 @@ DYNAMIC LIGHTS
 */
 
 /*
+===============
+R_RenderDlights
+===============
+*/
+void R_RenderDlights( void )
+{
+}
+
+/*
 =============
 R_MarkLights
 =============

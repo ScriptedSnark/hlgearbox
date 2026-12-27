@@ -31,6 +31,7 @@ typedef float vec3_t[3];
 #include "sound.h"
 #include "sv_log.h"
 #include "sys.h"
+#include "ui.h"
 #include "vid.h"
 #include "view.h"
 #include "world.h"
@@ -316,6 +317,17 @@ void Host_InitLocal( void )
 	Host_FindMaxClients();
 
 	host_time = 1.0f;		// so a think at time 0 won't get called
+}
+
+/*
+=======================
+Host_WriteConfiguration
+
+Writes key bindings and archived cvars to config.cfg
+=======================
+*/
+void Host_WriteConfiguration( void )
+{
 }
 
 /*
@@ -631,6 +643,15 @@ void SV_ClearClientStates( void )
 }
 
 /*
+===========================
+Host_CheckDyanmicStructures
+===========================
+*/
+void Host_CheckDyanmicStructures( void )
+{
+}
+
+/*
 ================
 Host_ClearMemory
 
@@ -648,10 +669,15 @@ void Host_ClearMemory( int bQuiet )
 	if (!bQuiet)
 		Con_DPrintf("Clearing memory\n");
 
+	D_FlushCaches();
 	Mod_ClearAll();
 
 	if (host_hunklevel)
+	{
+		Host_CheckDyanmicStructures();
+
 		Hunk_FreeToLowMark(host_hunklevel);
+	}
 
 	for (i = 0; i < host_numclients && i < MAX_LOCAL_CLIENTS; i++)
 		cls[i].signon = 0;
@@ -703,6 +729,44 @@ int Host_FilterTime( float time )
 			host_frametime = 0.001f;
 	}
 
+	return TRUE;
+}
+
+/*
+=============
+SV_FilterTime
+=============
+*/
+int SV_FilterTime( float time )
+{
+	static float sv_extratime = 0.0f;
+	static float sv_oldrealtime;
+
+	sv_extratime += host_frametime;
+
+	if (time - sv_oldrealtime < 1.0f / 10.0f)
+		return FALSE;
+
+	host_frametime = sv_extratime;
+	sv_extratime = 0.0f;
+
+	sv_oldrealtime = time;
+	return TRUE;
+}
+
+/*
+=============
+CL_FilterTime
+=============
+*/
+int CL_FilterTime( float time )
+{
+	static float sv_oldrealtime = 0.0f;
+
+	if (time - sv_oldrealtime < 1.0f / 30.0f)
+		return FALSE;
+
+	sv_oldrealtime = time;
 	return TRUE;
 }
 
@@ -1149,6 +1213,22 @@ void Host_Speeds( float time1, float time2, float time3, float time4 )
 }
 
 /*
+==============
+Host_CheckRcon
+==============
+*/
+void Host_CheckRcon( void )
+{
+	MSG_BeginReading();
+	MSG_ReadLong();
+
+	Cmd_TokenizeString(MSG_ReadStringLine());
+
+	if (!strcmp(Cmd_Argv(0), "rcon"))
+		Host_RemoteCommand(&net_from);
+}
+
+/*
 ==================
 Host_Frame
 
@@ -1448,6 +1528,8 @@ int Host_Init( quakeparms_t* parms )
 		IN_InitMouse();
 
 		Launcher_InitCmds();
+
+		UI_Init();
 	}
 
 	// Execute valve.rc
@@ -1503,6 +1585,8 @@ void Host_Shutdown( void )
 
 	host_initialized = FALSE;
 
+	Host_WriteConfiguration();
+
 	if (cls[0].state != ca_dedicated)
 		ClientDLL_Shutdown();
 
@@ -1514,7 +1598,7 @@ void Host_Shutdown( void )
 	scr_disabled_for_loading = TRUE;
 
 	S_Shutdown();
-	IN_DeactivateMouse();
+	IN_Shutdown();
 
 	Con_Shutdown();
 
@@ -1531,4 +1615,6 @@ void Host_Shutdown( void )
 	Log_Close();
 
 	COM_ShutdownFilesystem();
+
+	UI_Shutdown();
 }

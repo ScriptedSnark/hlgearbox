@@ -51,6 +51,7 @@ vec3_t			r_colormix;
 vec3_t			r_blightvec[MAXSTUDIOBONES];	// light vectors in bone reference frames
 
 // Model to world transformation
+float			aliastransform[3][4];
 float			rotationmatrix[3][4];
 
 // Concatenated bone and light transforms
@@ -1185,6 +1186,18 @@ qboolean R_StudioCheckBBox( void )
 		mins[2] -= 1024.0f;
 
 	return !R_CullBox(mins, maxs);
+}
+
+/*
+=======================
+R_StudioTransformVector
+=======================
+*/
+void R_StudioTransformVector( vec_t* in, vec_t* out )
+{
+	out[0] = DotProduct(in, aliastransform[0]) + aliastransform[0][3];
+	out[1] = DotProduct(in, aliastransform[1]) + aliastransform[1][3];
+	out[2] = DotProduct(in, aliastransform[2]) + aliastransform[2][3];
 }
 
 /*

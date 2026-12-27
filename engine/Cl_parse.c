@@ -179,6 +179,16 @@ void CL_ClearUserMessages( int localClient )
 }
 
 /*
+================
+CL_PlayerDropped
+================
+*/
+void CL_PlayerDropped( int nPlayerNumber, int localClient )
+{
+	COM_ClearCustomizationList(&cl[localClient].players[nPlayerNumber].customdata, TRUE);
+}
+
+/*
 =====================
 AddNewUserMsg
 
@@ -519,7 +529,17 @@ void CL_UpdateUserinfo( int localClient )
 		player->spectator = FALSE;
 
 	if (!player->userinfo[0] || !player->name[0])
-		CL_PlayerDropped(slot);
+		CL_PlayerDropped(slot, localClient);
+}
+
+/*
+============
+CL_CheckFile
+============
+*/
+int CL_CheckFile( char* pszFileName )
+{
+	return TRUE;
 }
 
 /*
@@ -549,6 +569,15 @@ void CL_UpdateDownloadCount( void )
 	pStats->fTime = realtime;
 	pStats->bUsed = TRUE;
 	pStats->nBytesRemaining = cls[0].nRemainingToTransfer;
+}
+
+/*
+================
+CL_ParseDownload
+================
+*/
+void CL_ParseDownload( int localClient )
+{
 }
 
 /*
@@ -592,6 +621,33 @@ void CL_PrintResource( int index, resource_t* pResource )
 }
 
 /*
+====================
+CL_CountResourceList
+====================
+*/
+int CL_CountResourceList( resource_t* pList )
+{
+	resource_t* p;
+	int nCount;
+
+	nCount = 0;
+	for (p = pList->pNext; p != pList; p = p->pNext)
+		nCount++;
+
+	return nCount;
+}
+
+/*
+============
+CL_CheckCRCs
+============
+*/
+int CL_CheckCRCs( char* pszMap )
+{
+	return TRUE;
+}
+
+/*
 ==================
 CL_RegisterResources
 
@@ -624,11 +680,67 @@ void CL_RegisterResources( int localClient )
 
 	noclip_anglehack = FALSE;		// noclip is turned off at start
 
+	if (!cls[localClient].mapchecked && !CL_CheckCRCs(cl[localClient].worldmodel->name))
+		return;
+
 	MSG_WriteByte(&cls[localClient].netchan.message, clc_stringcmd);
 
 	// Done with all resources, issue spawn command.
 	// Include server count in case server disconnects and changes level during d/l
 	MSG_WriteString(&cls[localClient].netchan.message, va("prespawn %i 0", cl[localClient].servercount));
+}
+
+/*
+======================
+COM_SizeofResourceList
+======================
+*/
+int COM_SizeofResourceList( resource_t* pList, int* nWorldSize, int* nModelsSize, int* nDecalsSize, int* nSoundsSize, int* nSkinsSize, int* nGenericSize )
+{
+	resource_t* p;
+	int nSize;
+
+	nSize = 0;
+
+	*nModelsSize = 0;
+	*nWorldSize = 0;
+	*nDecalsSize = 0;
+	*nSoundsSize = 0;
+	*nSkinsSize = 0;
+	*nGenericSize = 0;
+
+	for (p = pList->pNext; p != pList; p = p->pNext)
+	{
+		nSize++;
+
+		switch (p->type)
+		{
+		case t_sound:
+			*nSoundsSize += 1;
+			break;
+		case t_skin:
+			*nSkinsSize += 1;
+			break;
+		case t_model:
+			if (p->nIndex == 1) // worldmodel always take 1 slot
+			{
+				*nWorldSize = 1;
+			}
+			else
+			{
+				*nModelsSize += 1;
+			}
+			break;
+		case t_decal:
+			*nDecalsSize += 1;
+			break;
+		case t_generic:
+			*nGenericSize += 1;
+			break;
+		}
+	}
+
+	return nSize;
 }
 
 /*
@@ -807,6 +919,34 @@ int CL_PrecacheResource( resource_t* pResource, int localClient )
 	}
 
 	return TRUE;
+}
+
+/*
+=========================
+CL_PlayerHasCustomization
+=========================
+*/
+customization_t* CL_PlayerHasCustomization( int nPlayerNum, resourcetype_t type )
+{
+	return NULL;
+}
+
+/*
+======================
+CL_RemoveCustomization
+======================
+*/
+void CL_RemoveCustomization( int nPlayerNum, customization_t* pRemove )
+{
+}
+
+/*
+=====================
+CL_ParseCustomization
+=====================
+*/
+void CL_ParseCustomization( int localClient )
+{
 }
 
 /*
@@ -994,6 +1134,8 @@ void CL_ChangeGameDirectory( const char* gamedir )
 	if (!strcasecmp(szGameDir, gamedir))
 		return;
 
+	Host_WriteConfiguration();
+
 	COM_SetGameDirectory(gamedir);
 	if (Launcher_ChangeGameDirectory)
 		Launcher_ChangeGameDirectory(gamedir);
@@ -1083,8 +1225,17 @@ void CL_ParseServerInfo( int localClient )
 	if (!localClient)
 		CL_ChangeGameDirectory(str);
 
+	cls[localClient].mapchecked = FALSE;
+
 	if (MSG_ReadString(str, sizeof(str)) < 0)
 		return;
+
+	if (str[0])
+	{
+		cls[localClient].mapchecked = TRUE;
+		if (!CL_CheckCRCs(str))
+			return;
+	}
 
 	// receive level name
 	if (MSG_ReadString(str, sizeof(str)) < 0)
@@ -1268,6 +1419,15 @@ void CL_ParseClientdata( int bits, int localClient )
 }
 
 /*
+==============
+CL_ParseStatic
+==============
+*/
+void CL_ParseStatic( int localClient )
+{
+}
+
+/*
 ===================
 CL_ParseStaticSound
 
@@ -1419,15 +1579,6 @@ void CL_Restore( const char* fileName )
 		// JAY UNDONE:  Actually load decals that transferred through the transition!!!
 		Con_Printf("Loading decals from %s\n", mapName);
 	}
-}
-
-/*
-=================
-CL_PlayerDropped
-=================
-*/
-void CL_PlayerDropped( int nPlayerNumber )
-{
 }
 
 /*
@@ -1675,6 +1826,7 @@ void CL_ParseServerMessage( int localClient )
 			break;
 
 		case svc_spawnstatic:
+			CL_ParseStatic(localClient);
 			break;
 
 		case svc_spawnbaseline:
@@ -1777,6 +1929,7 @@ void CL_ParseServerMessage( int localClient )
 			break;
 
 		case svc_download:
+			CL_ParseDownload(localClient);
 			break;
 
 		case svc_packetentities:
@@ -1817,6 +1970,7 @@ void CL_ParseServerMessage( int localClient )
 			break;
 
 		case svc_customization:
+			CL_ParseCustomization(localClient);
 			break;
 
 		case svc_crosshairangle:

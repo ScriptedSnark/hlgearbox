@@ -50,6 +50,7 @@ typedef struct client_s
 	int userid;
 	int wonid;
 	char userinfo[MAX_INFO_STRING];
+	int saveSize;
 	char hashedcdkey[33];
 	char name[32];
 	int topcolor;

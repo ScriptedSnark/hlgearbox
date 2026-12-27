@@ -592,6 +592,25 @@ void Key_Bind_f( void )
 }
 
 /*
+=================
+Key_CountBindings
+=================
+*/
+int Key_CountBindings( void )
+{
+	int		i;
+	int		c = 0;
+
+	for (i = 0; i < MAX_KEYS; i++)
+	{
+		if (keybindings[i] && keybindings[i][0])
+			c++;
+	}
+
+	return c;
+}
+
+/*
 ===================
 Key_Init
 ===================

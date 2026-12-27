@@ -251,6 +251,15 @@ void R_Init( void )
 }
 
 /*
+=====================
+R_TranslatePlayerSkin
+=====================
+*/
+void R_TranslatePlayerSkin( int playernum )
+{
+}
+
+/*
 ===============
 R_ResetSurfaceState
 ===============
@@ -376,4 +385,13 @@ void R_TimeRefresh_f( void )
 	Con_Printf("%f seconds (%f fps)\n", time, 128 / time);
 
 	GL_EndRendering();
+}
+
+/*
+=============
+D_FlushCaches
+=============
+*/
+void D_FlushCaches( void )
+{
 }

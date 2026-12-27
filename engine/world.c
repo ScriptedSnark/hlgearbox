@@ -19,6 +19,8 @@ typedef float vec3_t[3];
 #include "sys.h"
 #include "world.h"
 
+#define PLANE_ANYZ			5
+
 #define MAX_ENT_LEAFS	1024
 
 /*
@@ -56,9 +58,9 @@ HULL BOXES
 */
 
 
-hull_t		box_hull;
+hull_t		box_hull, beam_hull;
 dclipnode_t	box_clipnodes[6];
-mplane_t	box_planes[6];
+mplane_t	box_planes[6], beam_planes[6];
 
 /*
 ===============
@@ -78,6 +80,9 @@ void SV_InitBoxHull( void )
 	box_hull.firstclipnode = 0;
 	box_hull.lastclipnode = 5;
 
+	beam_hull = box_hull;
+	beam_hull.planes = beam_planes;
+
 	for (i = 0; i < 6; i++)
 	{
 		box_clipnodes[i].planenum = i;
@@ -92,6 +97,8 @@ void SV_InitBoxHull( void )
 
 		box_planes[i].type = i >> 1;
 		box_planes[i].normal[i >> 1] = 1;
+
+		beam_planes[i].type = PLANE_ANYZ;
 	}
 }
 
@@ -113,6 +120,66 @@ hull_t* SV_HullForBox( const vec_t* mins, const vec_t* maxs )
 	box_planes[5].dist = mins[2];
 
 	return &box_hull;
+}
+
+/*
+==============
+SV_HullForBeam
+==============
+*/
+hull_t* SV_HullForBeam( const vec_t* start, const vec_t* end, const vec_t* size )
+{
+	vec3_t tmp;
+
+	VectorSubtract(end, start, beam_planes[0].normal);
+	VectorNormalize(beam_planes[0].normal);
+	VectorCopy(beam_planes[0].normal, beam_planes[1].normal);
+
+	beam_planes[0].dist = DotProduct(end, beam_planes[0].normal);
+	beam_planes[1].dist = DotProduct(start, beam_planes[0].normal);
+
+	if (fabsf(beam_planes[0].normal[2]) < 0.9f)
+	{
+		tmp[2] = 1;
+		tmp[1] = 0;
+		tmp[0] = 0;
+	}
+	else
+	{
+		tmp[0] = 1;
+		tmp[2] = 0;
+		tmp[1] = 0;
+	}
+
+	CrossProduct(beam_planes[0].normal, tmp, beam_planes[2].normal);
+	VectorNormalize(beam_planes[2].normal);
+	VectorCopy(beam_planes[2].normal, beam_planes[3].normal);
+
+	beam_planes[2].dist = (start[0] + beam_planes[2].normal[0]) * beam_planes[2].normal[0] +
+		(start[1] + beam_planes[2].normal[1]) * beam_planes[2].normal[1] +
+		(start[2] + beam_planes[2].normal[2]) * beam_planes[2].normal[2];
+
+	VectorSubtract(start, beam_planes[2].normal, tmp);
+
+	beam_planes[3].dist = DotProduct(tmp, beam_planes[2].normal);
+	CrossProduct(beam_planes[2].normal, beam_planes[0].normal, beam_planes[4].normal);
+	VectorNormalize(beam_planes[4].normal);
+
+	VectorCopy(beam_planes[4].normal, beam_planes[5].normal);
+
+	beam_planes[4].dist = DotProduct(start, beam_planes[4].normal);
+	beam_planes[5].dist = (start[0] - beam_planes[4].normal[0]) * beam_planes[4].normal[0] +
+		(start[1] - beam_planes[4].normal[1]) * beam_planes[4].normal[1] +
+		(start[2] - beam_planes[4].normal[2]) * beam_planes[4].normal[2];
+
+	beam_planes[0].dist += fabsf(beam_planes[0].normal[0] * size[0]) + fabsf(beam_planes[0].normal[1] * size[1]) + fabsf(beam_planes[0].normal[2] * size[2]);
+	beam_planes[1].dist -= fabsf(beam_planes[1].normal[0] * size[0]) + fabsf(beam_planes[1].normal[1] * size[1]) + fabsf(beam_planes[1].normal[2] * size[2]);
+	beam_planes[2].dist += fabsf(beam_planes[2].normal[0] * size[0]) + fabsf(beam_planes[2].normal[1] * size[1]) + fabsf(beam_planes[2].normal[2] * size[2]);
+	beam_planes[3].dist -= fabsf(beam_planes[3].normal[0] * size[0]) + fabsf(beam_planes[3].normal[1] * size[1]) + fabsf(beam_planes[3].normal[2] * size[2]);
+	beam_planes[4].dist += fabsf(beam_planes[4].normal[0] * size[0]) + fabsf(beam_planes[4].normal[1] * size[1]) + fabsf(beam_planes[4].normal[2] * size[2]);
+	beam_planes[5].dist -= fabsf(beam_planes[4].normal[0] * size[0]) + fabsf(beam_planes[4].normal[1] * size[1]) + fabsf(beam_planes[4].normal[2] * size[2]);
+
+	return &beam_hull;
 }
 
 /*
@@ -239,8 +306,8 @@ areanode_t* SV_CreateAreaNode( int depth, const vec_t* mins, const vec_t* maxs )
 	anode = &sv_areanodes[sv_numareanodes];
 	sv_numareanodes++;
 
-	anode->trigger_edicts.prev = anode->trigger_edicts.next = &anode->trigger_edicts;
-	anode->solid_edicts.prev = anode->solid_edicts.next = &anode->solid_edicts;
+	ClearLink(&anode->trigger_edicts);
+	ClearLink(&anode->solid_edicts);
 
 	if (depth == AREA_DEPTH)
 	{
@@ -295,8 +362,7 @@ void SV_UnlinkEdict( edict_t* ent )
 {
 	if (!ent->area.prev)
 		return;		// not linked in anywhere
-	ent->area.next->prev = ent->area.prev;
-	ent->area.prev->next = ent->area.next;
+	RemoveLink(&ent->area);
 	ent->area.prev = ent->area.next = NULL;
 }
 
@@ -428,7 +494,6 @@ SV_LinkEdict
 void SV_LinkEdict( edict_t* ent, qboolean touch_triggers )
 {
 	areanode_t* node;
-	link_t* before;
 	int topnode;
 
 	if (ent->area.prev)
@@ -510,14 +575,9 @@ void SV_LinkEdict( edict_t* ent, qboolean touch_triggers )
 // link it in
 
 	if (ent->v.solid == SOLID_TRIGGER)
-		before = &node->trigger_edicts;
+		InsertLinkBefore(&ent->area, &node->trigger_edicts);
 	else
-		before = &node->solid_edicts;
-
-	ent->area.next = before;
-	ent->area.prev = before->prev;
-	ent->area.prev->next = &ent->area;
-	ent->area.next->prev = &ent->area;
+		InsertLinkBefore(&ent->area, &node->solid_edicts);
 
 // if touch_triggers, touch all entities at this node and decend for more
 	if (touch_triggers)
@@ -660,6 +720,16 @@ int SV_PointContents( const vec_t* p )
 }
 
 //===========================================================================
+
+/*
+====================
+SV_TruePointContents
+====================
+*/
+int SV_TruePointContents( const vec_t* p )
+{
+	return SV_HullPointContents(&sv.worldmodel->hulls[0], 0, p);
+}
 
 /*
 ===============

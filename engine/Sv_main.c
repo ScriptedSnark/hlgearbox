@@ -4018,6 +4018,34 @@ void SV_SendReconnect( void )
 }
 
 /*
+=================
+SV_SaveSpawnparms
+
+Grabs the current state of each client for saving across the
+transition to another level
+=================
+*/
+void SV_SaveSpawnparms( SAVERESTOREDATA* pSaveData )
+{
+	int		i;
+
+	svs.serverflags = gGlobalVariables.serverflags;
+
+	gEntityInterface.pfnParmsChangeLevel();
+
+	for (i = 0, host_client = svs.clients; i < svs.maxclients; i++, host_client++)
+	{
+		if (!host_client->active && !host_client->connected)
+			continue;
+
+	// call the progs to get default spawn parms for the new client
+		host_client->saveSize = pSaveData->size;
+		pSaveData->currentIndex = NUM_FOR_EDICT(host_client->edict);
+		gEntityInterface.pfnSave(host_client->edict, pSaveData);
+	}
+}
+
+/*
 ================
 SV_DisconnectPlayers
 ================

@@ -2,6 +2,7 @@
 
 typedef float vec3_t[3];
 #include "const.h"
+#include "Progs.h"
 #include "client.h"
 #include "cl_draw.h"
 #include "cmd.h"
@@ -12,10 +13,12 @@ typedef float vec3_t[3];
 #include "host.h"
 #include "keys.h"
 #include "mathlib.h"
+#include "pr_cmds.h"
 #include "render.h"
 #include "screen.h"
 #include "server.h"
 #include "sound.h"
+#include "ui.h"
 #include "vid.h"
 #include "view.h"
 #include "../Gbx/PauseMenu.h"
@@ -111,6 +114,16 @@ const char* scr_notifystring;
 int			scr_drawdialog;
 
 int			giHudLevel = 1;
+
+int			giGeigerRange = -1;
+float		gflGeigerDelay = -1;
+
+extern sfx_t* cl_sfx_geiger1;
+extern sfx_t* cl_sfx_geiger2;
+extern sfx_t* cl_sfx_geiger3;
+extern sfx_t* cl_sfx_geiger4;
+extern sfx_t* cl_sfx_geiger5;
+extern sfx_t* cl_sfx_geiger6;
 
 /*
 ===============================================================================
@@ -445,6 +458,15 @@ void Draw_CenterPic( glpic_t* pPic )
 }
 
 /*
+=============
+SCR_DrawPause
+=============
+*/
+void SCR_DrawPause( void )
+{
+}
+
+/*
 ==============
 SCR_DrawLoading
 ==============
@@ -500,6 +522,129 @@ void HudSizeDown( void )
 {
 	if (scr_viewsize.value > 30)
 		Cvar_SetValue("viewsize", scr_viewsize.value - 10);
+}
+
+/*
+============
+Sbar_Geiger
+============
+*/
+void Sbar_Geiger( void )
+{
+	int pct;
+	float flvol;
+	sfx_t* rgsfx[3] = { NULL };
+	int i;
+
+	if (cl[0].time < gflGeigerDelay)
+		return;
+
+	gflGeigerDelay = cl[0].time + 0.1f;
+
+	if (giGeigerRange < 1000 && giGeigerRange > 0)
+	{
+		// piecewise linear is better than continuous formula for this
+		if (giGeigerRange > 800)
+		{
+			pct = 0;			//Con_Printf("range > 800\n");
+			flvol = 0;
+			i = 0;
+		}
+		else if (giGeigerRange > 600)
+		{
+			pct = 2;
+			flvol = 0.4f;		//Con_Printf("range > 600\n");
+			rgsfx[0] = cl_sfx_geiger1;
+			rgsfx[1] = cl_sfx_geiger1;
+			i = 2;
+		}
+		else if (giGeigerRange > 500)
+		{
+			pct = 4;
+			flvol = 0.5f;		//Con_Printf("range > 500\n");
+			rgsfx[0] = cl_sfx_geiger1;
+			rgsfx[1] = cl_sfx_geiger2;
+			i = 2;
+		}
+		else if (giGeigerRange > 400)
+		{
+			pct = 8;
+			flvol = 0.6f;		//Con_Printf("range > 400\n");
+			rgsfx[0] = cl_sfx_geiger1;
+			rgsfx[1] = cl_sfx_geiger2;
+			rgsfx[2] = cl_sfx_geiger3;
+			i = 3;
+		}
+		else if (giGeigerRange > 300)
+		{
+			pct = 8;
+			flvol = 0.7f;		//Con_Printf("range > 300\n");
+			rgsfx[0] = cl_sfx_geiger2;
+			rgsfx[1] = cl_sfx_geiger3;
+			rgsfx[2] = cl_sfx_geiger4;
+			i = 3;
+		}
+		else if (giGeigerRange > 200)
+		{
+			pct = 28;
+			flvol = 0.78f;		//Con_Printf("range > 200\n");
+			rgsfx[0] = cl_sfx_geiger2;
+			rgsfx[1] = cl_sfx_geiger3;
+			rgsfx[2] = cl_sfx_geiger4;
+			i = 3;
+		}
+		else if (giGeigerRange > 150)
+		{
+			pct = 40;
+			flvol = 0.80f;		//Con_Printf("range > 150\n");
+			rgsfx[0] = cl_sfx_geiger3;
+			rgsfx[1] = cl_sfx_geiger4;
+			rgsfx[2] = cl_sfx_geiger5;
+			i = 3;
+		}
+		else if (giGeigerRange > 100)
+		{
+			pct = 60;
+			flvol = 0.85f;		//Con_Printf("range > 100\n");
+			rgsfx[0] = cl_sfx_geiger3;
+			rgsfx[1] = cl_sfx_geiger4;
+			rgsfx[2] = cl_sfx_geiger5;
+			i = 3;
+		}
+		else if (giGeigerRange > 75)
+		{
+			pct = 80;
+			flvol = 0.9f;		//Con_Printf("range > 75\n");
+			//gflGeigerDelay = cl[0].time + GEIGERDELAY * 0.75;
+			rgsfx[0] = cl_sfx_geiger4;
+			rgsfx[1] = cl_sfx_geiger5;
+			rgsfx[2] = cl_sfx_geiger6;
+			i = 3;
+		}
+		else if (giGeigerRange > 50)
+		{
+			pct = 90;
+			flvol = 0.95f;		//Con_Printf("range > 50\n");
+			rgsfx[0] = cl_sfx_geiger5;
+			rgsfx[1] = cl_sfx_geiger6;
+			i = 2;
+		}
+		else
+		{
+			pct = 95;
+			flvol = 1;		//Con_Printf("range < 50\n");
+			rgsfx[0] = cl_sfx_geiger5;
+			rgsfx[1] = cl_sfx_geiger6;
+			i = 2;
+		}
+
+		flvol = flvol * RandomFloat(0, 0.5f) + 0.25f;
+
+		if (RandomLong(0, 127) < pct || RandomLong(0, 127) < pct)
+		{
+			S_StartDynamicSound(-1, CHAN_AUTO, rgsfx[RandomLong(0, i - 1)], r_origin, flvol, 1.0f, 0, PITCH_NORM, 0);
+		}
+	}
 }
 
 /*
@@ -728,6 +873,34 @@ void SCR_DrawNotifyString( void )
 	} while (1);
 }
 
+//=============================================================================
+
+/*
+===============
+SCR_BringDownConsole
+
+Brings the console down and fades the palettes back to normal
+================
+*/
+void SCR_BringDownConsole( void )
+{
+	int		i;
+
+	scr_centertime_off[0] = 0;
+
+	for (i = 0; i < 20 && scr_conlines != scr_con_current; i++)
+		SCR_UpdateScreen();
+}
+
+/*
+=============
+SCR_TileClear
+=============
+*/
+void SCR_TileClear( void )
+{
+}
+
 void SCR_DrawScreen( int localClient );
 
 /*
@@ -815,6 +988,8 @@ void SCR_UpdateScreen( void )
 	GL_EndRendering();
 }
 
+void SCR_DrawDownloadInfo( void );
+void SCR_DrawDownloadProgress( void );
 void SCR_ConnectMsg( void );
 
 /*
@@ -883,9 +1058,13 @@ void SCR_DrawScreen( int localClient )
 		SCR_CheckDrawCenterString(localClient);
 	}
 
+	SCR_DrawDownloadInfo();
 	SCR_ConnectMsg();
+	SCR_DrawDownloadProgress();
 
 	GL_FinishHud();
+
+	UI_Draw();
 }
 
 //=============================================================================
@@ -967,6 +1146,33 @@ void SCR_ConnectMsg( void )
 		y += h;
 		Draw_String(x, y, scr_connectmsg2.string);
 	}
+}
+
+/*
+====================
+SCR_DrawDownloadText
+====================
+*/
+void SCR_DrawDownloadText( void )
+{
+}
+
+/*
+====================
+SCR_DrawDownloadInfo
+====================
+*/
+void SCR_DrawDownloadInfo( void )
+{
+}
+
+/*
+========================
+SCR_DrawDownloadProgress
+========================
+*/
+void SCR_DrawDownloadProgress( void )
+{
 }
 
 //=============================================================================

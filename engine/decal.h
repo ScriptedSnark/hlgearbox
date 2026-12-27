@@ -86,6 +86,7 @@ extern cvar_t				gl_polyoffset;
 
 void R_DecalInit( void );
 void R_DecalShoot( int textureIndex, int entity, int modelIndex, const float* position, int flags, int localClient );
+void R_CustomDecalShoot( texture_t* ptexture, int playernum, int entity, int modelIndex, const float* position, int flags, int localClient );
 void R_DecalRemoveAll( int textureIndex );
 void R_ClearDecalSurfaces( void );
 void R_AddDecalSurface( msurface_t* surface );

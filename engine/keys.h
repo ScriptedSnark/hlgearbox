@@ -88,6 +88,7 @@ extern	char	message_type[32];
 void Key_Event( int key, int down );
 void Key_ClearStates( void );
 
+int Key_CountBindings( void );
 void Key_Init( void );
 void Key_UpLine( void );
 void Key_SetBinding( int keynum, const char* binding );

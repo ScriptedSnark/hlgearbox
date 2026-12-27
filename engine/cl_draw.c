@@ -302,6 +302,15 @@ int SPR_Height( int hSprite, int frame )
 }
 
 /*
+=============
+UnpackPalette
+=============
+*/
+void UnpackPalette( unsigned short* pDest, unsigned short* pSource, int r, int g, int b )
+{
+}
+
+/*
 ===============
 SPR_Set
 

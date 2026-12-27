@@ -51,6 +51,8 @@ void CAM_StartMouseMove( void );
 void CAM_EndMouseMove( void );
 void IN_Init( void );
 void IN_InitMouse( void );
+void IN_Shutdown( void );
+void IN_ShowMouse( void );
 void IN_ActivateMouse( void );
 void IN_DeactivateMouse( void );
 void IN_MouseEvent( int state );

@@ -100,6 +100,23 @@ static float vlen( const vec_t* v )
 }
 
 /*
+================
+Cam_ResetClients
+================
+*/
+void Cam_ResetClients( int numClients )
+{
+	int		i;
+
+	for (i = 0; i < numClients; i++)
+	{
+		locked[i] = 0;
+		autocam[i] = CAM_NONE;
+		spec_track[i] = 0;
+	}
+}
+
+/*
 ============
 Cam_Unlock
 

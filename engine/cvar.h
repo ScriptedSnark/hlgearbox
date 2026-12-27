@@ -72,6 +72,7 @@ int Cvar_CountServerVariables( void );
 // Returns the # of cvars with the server flag set.
 
 void Cvar_Init( void );
+void Cvar_UnlinkExternals( void );
 
 cvar_t* Cvar_FindVar( const char* var_name );
 

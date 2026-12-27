@@ -20,6 +20,8 @@ typedef unsigned char byte;
 #define MAX_OSPATH		260
 
 struct usercmd_s;
+struct link_s;
+struct customization_s;
 
 #ifdef __cplusplus
 extern "C" {
@@ -193,6 +195,12 @@ byte* COM_LoadCacheFile( const char* path, cache_user_t* cu, cache_callback_t ca
 byte* COM_LoadFileForMe( const char* path, int* pLength );
 
 void COM_ListMaps( const char* pszSubString );
+void ClearLink( struct link_s* l );
+void RemoveLink( struct link_s* l );
+void InsertLinkBefore( struct link_s* l, struct link_s* before );
+void InsertLinkAfter( struct link_s* l, struct link_s* after );
+int memsearch( byte* start, int count, int search );
+void COM_ClearCustomizationList( struct customization_s* pHead, int bCleanDecals );
 int COM_CompareFileTime( char* filename1, char* filename2, int* iCompare );
 void COM_GetGameDir( char* szGameDir );
 
