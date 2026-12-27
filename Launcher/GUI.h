@@ -218,7 +218,7 @@ public:
 	int m_iFlags;
 
 private:
-	int EvaluateOperand( CGUI* pGUI, const char* pOperand, float* pValue );
+	float EvaluateOperand( CGUI* pGUI, const char* pOperand );
 };
 
 class CGUIAction
@@ -274,6 +274,5 @@ private:
 	int m_iCount;
 	char** m_ppCommands;
 };
-
 
 #endif

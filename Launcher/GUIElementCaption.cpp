@@ -209,10 +209,12 @@ int CGUIElementCaption::Initialize( void )
 	m_flScaleX = 1;
 	m_flScaleY = 1;
 	m_flWrap = -1;
+
 	m_flActiveColor[0] = 1;
 	m_flActiveColor[1] = 0.88;
 	m_flActiveColor[2] = 0;
 	m_flActiveColor[3] = 1;
+
 	m_flInactiveColor[0] = 0.72;
 	m_flInactiveColor[1] = 0.32;
 	m_flInactiveColor[2] = 0;

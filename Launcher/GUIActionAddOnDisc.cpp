@@ -156,22 +156,28 @@ void CGUIActionAddOnDisc::Run( void )
 		case CD_SWAP_BUSY:
 			nextState = ADDON_SWAP_BUSY;
 			break;
+
 		case CD_SWAP_TRAY_OPEN:
 			nextState = ADDON_SWAP_OPEN;
 			break;
+
 		case CD_SWAP_WAIT_DISC:
 			Cvar_SetValue("AddOnErrorMessage", 0);
 			nextState = ADDON_SWAP_WAIT_DISC;
 			break;
+
 		case CD_SWAP_READY:
 			nextState = ADDON_SWAP_LOAD;
 			break;
+
 		case 4:
 			nextState = ADDON_SWAP_FAILED;
 			break;
+
 		case CD_SWAP_WRONG_DISC:
 			nextState = ADDON_SWAP_WRONG_DISC;
 			break;
+
 		case CD_SWAP_INACTIVE:
 			nextState = ADDON_SWAP_INACTIVE;
 			break;

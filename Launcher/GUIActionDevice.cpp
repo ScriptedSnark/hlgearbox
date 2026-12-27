@@ -50,13 +50,6 @@ void CGUIIsDeviceConnectedAction::Execute( CGUI* pGUI )
 	pParser->Open(szParameters, -1);
 
 	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pParser->GetToken());
-
-	if (!pVariable)
-	{
-		Sys_Error("Missing GUI_ACTION_IS_DEVICE_CONNECTED variable");
-		return;
-	}
-
 	const char* pDevice = pParser->GetToken();
 	int connected = 0;
 
@@ -114,12 +107,6 @@ void CGUIVibrateAction::Execute( CGUI* pGUI )
 	pParser->Open(szParameters, -1);
 
 	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pParser->GetToken());
-
-	if (!pVariable)
-	{
-		Sys_Error("Missing GUI_ACTION_VIBRATE variable");
-		return;
-	}
 
 	int localClient = 0;
 

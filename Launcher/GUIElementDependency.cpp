@@ -11,17 +11,17 @@
 class CGUIElementState
 {
 public:
-	CGUIElementState( CGUIScreen* pScreen );
+	CGUIElementState();
 	~CGUIElementState();
 
-	void Initialize( void );
+	void Initialize( CGUIScreen* pScreen );
 	float GetValue( void ) { return m_flValue; }
 	const GUIElementProperties &GetProperties( void ) { return m_Properties; }
 
 private:
 	CGUICommand* ReadCommand( CGUIParser* pParser );
 
-	CGUIScreen* m_pScreen;
+	int m_fInitialized;
 	float m_flValue;
 	GUIElementProperties m_Properties;
 };
@@ -31,11 +31,9 @@ private:
 CGUIElementState::CGUIElementState
 ==================================
 */
-CGUIElementState::CGUIElementState( CGUIScreen* pScreen )
+CGUIElementState::CGUIElementState()
 {
-	m_pScreen = pScreen;
-	m_flValue = 0;
-	memset(&m_Properties, 0, sizeof(m_Properties));
+	m_fInitialized = 0;
 }
 
 /*
@@ -45,12 +43,27 @@ CGUIElementState::~CGUIElementState
 */
 CGUIElementState::~CGUIElementState()
 {
+	m_fInitialized = 0;
+
 	delete m_Properties.pCaption;
+	m_Properties.pCaption = 0;
+
 	delete m_Properties.pInput;
+	m_Properties.pInput = 0;
+
 	delete m_Properties.pWhileFocus;
+	m_Properties.pWhileFocus = 0;
+
 	delete m_Properties.pGetFocus;
+	m_Properties.pGetFocus = 0;
+
 	delete m_Properties.pLoseFocus;
+	m_Properties.pLoseFocus = 0;
+
+#if HLGBX_FIXES
 	delete m_Properties.pOnRender;
+	m_Properties.pOnRender = 0;
+#endif
 }
 
 /*
@@ -61,6 +74,7 @@ CGUIElementState::ReadCommand
 CGUICommand* CGUIElementState::ReadCommand( CGUIParser* pParser )
 {
 	pParser->GetToken();
+
 	CGUICommand* pCommand = new CGUICommand;
 	pCommand->Parse(pParser);
 
@@ -113,9 +127,9 @@ void CGUIElementDependency::Initialize( void )
 			m_fLinear = !strcmp(pParser->GetToken(), "TRUE");
 		else if (!strcmp(pToken, "GUI_ELEMENT_STATE"))
 		{
-			CGUIElementState* pState = new CGUIElementState(m_pScreen);
+			CGUIElementState* pState = new CGUIElementState;
 
-			pState->Initialize();
+			pState->Initialize(m_pScreen);
 			AddState(pState);
 		}
 	}
@@ -126,11 +140,26 @@ void CGUIElementDependency::Initialize( void )
 CGUIElementState::Initialize
 ============================
 */
-void CGUIElementState::Initialize( void )
+void CGUIElementState::Initialize( CGUIScreen* pScreen )
 {
-	CGUI* pGUI = m_pScreen->GetGUI();
+	if (m_fInitialized)
+		return;
+
+	CGUI* pGUI = pScreen->GetGUI();
 	CGUIParser* pParser = pGUI->GetParser();
 	char* pToken;
+
+	m_Properties.fZPlane = 0;
+	m_Properties.fScreenRect = 0;
+	m_Properties.fTexture = 0;
+	m_Properties.fTextureRect = 0;
+	m_Properties.pCaption = 0;
+	m_Properties.pInput = 0;
+	m_Properties.fColor = 0;
+	m_Properties.pWhileFocus = 0;
+	m_Properties.pGetFocus = 0;
+	m_Properties.pLoseFocus = 0;
+	m_Properties.pOnRender = 0;
 
 	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
 	{
@@ -170,12 +199,12 @@ void CGUIElementState::Initialize( void )
 		}
 		else if (!strcmp(pToken, "GUI_CAPTION"))
 		{
-			m_Properties.pCaption = new CGUIElementCaption(m_pScreen);
+			m_Properties.pCaption = new CGUIElementCaption(pScreen);
 			m_Properties.pCaption->Initialize();
 		}
 		else if (!strcmp(pToken, "GUI_INPUT"))
 		{
-			m_Properties.pInput = new CGUIElementInput(m_pScreen);
+			m_Properties.pInput = new CGUIElementInput(pScreen);
 			m_Properties.pInput->Initialize();
 		}
 		else if (!strcmp(pToken, "WHILE_FOCUS"))
@@ -187,6 +216,8 @@ void CGUIElementState::Initialize( void )
 		else if (!strcmp(pToken, "ON_RENDER"))
 			m_Properties.pOnRender = ReadCommand(pParser);
 	}
+
+	m_fInitialized = 1;
 }
 
 /*

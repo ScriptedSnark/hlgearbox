@@ -55,21 +55,21 @@ CGUISetVariableAction::Execute
 */
 void CGUISetVariableAction::Execute( CGUI* pGUI )
 {
+	char szParameters[200] = "$param0 $param1";
 	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open("$param0 $param1", -1);
+	pParser->Open(szParameters, -1);
 
-	const char* pName = pParser->GetToken();
-	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pName);
+	char szName[100];
+	strcpy(szName, pParser->GetToken());
 
-	if (!pVariable)
-	{
-		Sys_Error("Unknown GUI variable %s", pName);
-		return;
-	}
-
+	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(szName);
 	const char* pValue = pParser->GetToken();
-	pVariable->SetValue(!strcasecmp(pValue, "NULL") ? "" : pValue);
+
+	if (!strcasecmp(pValue, "NULL"))
+		pVariable->SetValue("");
+	else
+		pVariable->SetValue(pValue);
 }
 
 /*
@@ -100,29 +100,23 @@ CGUISetVariableVariableAction::Execute
 */
 void CGUISetVariableVariableAction::Execute( CGUI* pGUI )
 {
+	char szParameters[200] = "$param0 $param1";
 	CGUIParser* pParser = pGUI->GetParser();
-	CGUIVariableManager* pVariables = pGUI->GetVariableManager();
 
-	pParser->Open("$param0 $param1", -1);
+	pParser->Open(szParameters, -1);
 
-	CGUIVariable* pVariable = pVariables->GetVariable(pParser->GetToken());
+	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pParser->GetToken());
 	const char* pSource = pParser->GetToken();
-	CGUIVariable* pSourceVariable = pVariables->GetVariable(pSource);
-	const char* pValue = pSourceVariable ? 0 : Cvar_VariableString(pSource);
 
-	if (!pSourceVariable && !*pValue)
-		return;
-
-	if (!pVariable)
-	{
-		Sys_Error("Missing destination for GUI action %s", m_pszName);
-		return;
-	}
-
-	if (pSourceVariable)
-		pVariable->SetValue(pSourceVariable);
+	if (pGUI->GetVariableManager()->HasVariable(pSource) == 1)
+		pVariable->SetValue(pGUI->GetVariableManager()->GetVariable(pSource));
 	else
-		pVariable->SetValue(pValue);
+	{
+		const char* pValue = Cvar_VariableString(pSource);
+
+		if (*pValue)
+			pVariable->SetValue(pValue);
+	}
 }
 
 /*
@@ -153,20 +147,16 @@ CGUIAddVariableAction::Execute
 */
 void CGUIAddVariableAction::Execute( CGUI* pGUI )
 {
+	char szParameters[200] = "$param0 $param1";
 	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open("$param0 $param1", -1);
+	pParser->Open(szParameters, -1);
 
-	const char* pName = pParser->GetToken();
-	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pName);
-
-	if (!pVariable)
-	{
-		Sys_Error("Unknown GUI variable %s", pName);
-		return;
-	}
+	char szName[100];
+	strcpy(szName, pParser->GetToken());
 
 	const char* pValue = pParser->GetToken();
+	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(szName);
 
 	if (pVariable->IsType(g_pszGUINumericType) == 1)
 		((CGUINumericVariable*)pVariable)->AddValue(pValue);
@@ -203,30 +193,27 @@ CGUIVCRVariableAction::Execute
 */
 void CGUIVCRVariableAction::Execute( CGUI* pGUI )
 {
+	char szParameters[200] = "$param0 $param1";
 	CGUIParser* pParser = pGUI->GetParser();
 
-	pParser->Open("$param0 $param1", -1);
+	pParser->Open(szParameters, -1);
 
-	const char* pName = pParser->GetToken();
-	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pName);
+	char szName[100], szCommand[100];
 
-	if (!pVariable)
-	{
-		Sys_Error("Unknown GUI variable %s", pName);
-		return;
-	}
+	strcpy(szName, pParser->GetToken());
+	strcpy(szCommand, pParser->GetToken());
 
-	const char* pCommand = pParser->GetToken();
+	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(szName);
 
 	if (pVariable->IsType(g_pszGUINumericType) == 1)
 	{
 		CGUINumericVariable* pNumeric = (CGUINumericVariable*)pVariable;
 
-		if (!strcmp(pCommand, "PAUSE"))
+		if (!strcmp(szCommand, "PAUSE"))
 			pNumeric->Stop();
-		else if (!strcmp(pCommand, "PLAY"))
+		else if (!strcmp(szCommand, "PLAY"))
 			pNumeric->Start();
-		else if (!strcmp(pCommand, "REWIND"))
+		else if (!strcmp(szCommand, "REWIND"))
 			pNumeric->Restart();
 	}
 }

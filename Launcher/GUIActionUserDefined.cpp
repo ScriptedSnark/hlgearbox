@@ -59,26 +59,9 @@ void CGUIUserDefinedAction::Parse( CGUIParser* pParser )
 	{
 		char szCommand[GUI_USER_COMMAND_LENGTH];
 
-		if (strlen(pToken) + 1 >= sizeof(szCommand))
-		{
-			Sys_Error("GUI command is too long in action %s", m_pszName);
-			return;
-		}
-
 		strcpy(szCommand, pToken);
 		strcat(szCommand, " ");
-
-		pToken = pParser->GetToken("\r\n", 1);
-		if (pToken)
-		{
-			if (strlen(szCommand) + strlen(pToken) >= sizeof(szCommand))
-			{
-				Sys_Error("GUI command is too long in action %s", m_pszName);
-				return;
-			}
-
-			strcat(szCommand, pToken);
-		}
+		strcat(szCommand, pParser->GetToken("\r\n", 1));
 
 		AddCommand(szCommand);
 	}

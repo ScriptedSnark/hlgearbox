@@ -7,6 +7,8 @@
 #include "../Gbx/Jade/Memory.h"
 #include "../Gbx/Jade/String.h"
 
+extern const char* g_pszGUIFloatType;
+
 #define GUI_COMMAND_ARGUMENT_GROWTH 4
 
 /*
@@ -135,10 +137,8 @@ void CGUICommand::Execute( CGUI* pGUI )
 
 	if (m_iComparison != GUI_COMPARE_NONE)
 	{
-		float flLeft, flRight;
-
-		if (!EvaluateOperand(pGUI, m_pszLeft, &flLeft) || !EvaluateOperand(pGUI, m_pszRight, &flRight))
-			return;
+		float flLeft = EvaluateOperand(pGUI, m_pszLeft);
+		float flRight = EvaluateOperand(pGUI, m_pszRight);
 
 		switch (m_iComparison)
 		{
@@ -174,18 +174,7 @@ void CGUICommand::Execute( CGUI* pGUI )
 	}
 
 	if (m_pszAction)
-	{
-		CGUIAction* pAction = pGUI->GetActionTable()->GetAction(m_pszAction);
-
-		if (!pAction)
-		{
-			pParser->PopSubstitutions();
-			Sys_Error("Unknown GUI action %s", m_pszAction);
-			return;
-		}
-
-		pAction->Execute(pGUI);
-	}
+		pGUI->GetActionTable()->GetAction(m_pszAction)->Execute(pGUI);
 
 	pParser->PopSubstitutions();
 }
@@ -205,39 +194,35 @@ const char* CGUICommand::GetArgument( int index )
 CGUICommand::EvaluateOperand
 ============================
 */
-int CGUICommand::EvaluateOperand( CGUI* pGUI, const char* pOperand, float* pValue )
+float CGUICommand::EvaluateOperand( CGUI* pGUI, const char* pOperand )
 {
+	int fNumber = 0;
 	int fNegative = 0;
 
 	for (const char* p = pOperand; *p; p++)
 	{
-		if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+		if (*p == '\n' || *p == '\r' || *p == '\t' || *p == ' ')
 			continue;
 
-		if (*p >= '0' && *p <= '9')
+		if (*p != '-')
 		{
-			*pValue = atof(pOperand);
-			return 1;
+			fNumber = *p >= '0' && *p <= '9';
+			break;
 		}
 
-		if (*p != '-' || fNegative)
+		if (fNegative == 1)
 			break;
 
 		fNegative = 1;
 	}
 
+	if (fNumber)
+		return atof(pOperand);
+
 	CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pOperand);
 
-	if (!pVariable)
-	{
-		Sys_Error("Unknown GUI variable %s", pOperand);
-		return 0;
-	}
+	if (pVariable->IsType(g_pszGUIFloatType) == 1)
+		return ((CGUIFloatVariable*)pVariable)->GetValue();
 
-	*pValue = 0;
-
-	if (pVariable->IsType("Float"))
-		*pValue = ((CGUIFloatVariable*)pVariable)->GetValue();
-
-	return 1;
+	return 0;
 }
