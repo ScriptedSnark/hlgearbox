@@ -161,6 +161,30 @@ CGUIElementCaption::CGUIElementCaption( CGUIScreen* pScreen )
 }
 
 /*
+======================================
+CGUIElementCaption::CGUIElementCaption
+======================================
+*/
+CGUIElementCaption::CGUIElementCaption( const CGUIElementCaption& other )
+{
+	m_fInitialized = 0;
+	m_pScreen = other.m_pScreen;
+	m_fText = other.m_fText;
+	m_pszText = m_fText ? Jade_CloneString(other.m_pszText) : 0;
+	m_iParamCount = 0;
+	m_ppParams = 0;
+	m_flScaleX = other.m_flScaleX;
+	m_flScaleY = other.m_flScaleY;
+	m_flWrap = other.m_flWrap;
+
+	for (int i = 0; i < 4; i++)
+	{
+		m_flActiveColor[i] = other.m_flActiveColor[i];
+		m_flInactiveColor[i] = other.m_flInactiveColor[i];
+	}
+}
+
+/*
 =======================================
 CGUIElementCaption::~CGUIElementCaption
 =======================================

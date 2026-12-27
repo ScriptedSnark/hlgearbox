@@ -1,6 +1,8 @@
 #include <kernel.h>
 #include <libcdvd.h>
+#include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
 #include "GUIRuntime.h"
 #include "HalfLife.h"
 #include "../Gbx/CDSound.h"
@@ -13,6 +15,23 @@ int g_iDiscFailureStateLock;
 int g_iDiscFailureDone;
 int g_fDiscFailureActive;
 unsigned char g_DiscFailureSector[CD_SECTOR_SIZE] __attribute__((aligned(64)));
+
+/*
+====================
+CD_DiscFailurePrintf
+====================
+*/
+void CD_DiscFailurePrintf( const char* pszFormat, ... )
+{
+	char szText[1024];
+	va_list args;
+
+	va_start(args, pszFormat);
+	vsprintf(szText, pszFormat, args);
+	va_end(args);
+
+	printf("%s", szText);
+}
 
 /*
 ==================

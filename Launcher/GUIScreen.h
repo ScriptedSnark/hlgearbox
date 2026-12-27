@@ -130,6 +130,7 @@ class CGUIElementCaption
 {
 public:
 	CGUIElementCaption( CGUIScreen* pScreen );
+	CGUIElementCaption( const CGUIElementCaption& other );
 	virtual ~CGUIElementCaption();
 
 	virtual int Initialize( void );
