@@ -49,6 +49,9 @@ public:
 private:
 	void ExpandIncludes( char** ppText );
 	void ExpandDefines( char** ppText );
+#if HLGBX_DEBUG
+	void WriteExpanded( const char* pName, const char* pText );
+#endif
 	void Parse( void );
 	void UpdateFade( void );
 	void AddScreen( CGUIScreen* pScreen );

@@ -328,6 +328,10 @@ void CGUI::Initialize( const hlpak_t* pPak, const char* pDefinition, int fBorrow
 	ExpandDefines(&pText);
 	uint64_t iDefineTime = Sys_ElapsedMilliseconds(iStart, Sys_Milliseconds());
 
+#if HLGBX_DEBUG
+	WriteExpanded(pDefinition, pText);
+#endif
+
 	m_pActionTable = new CGUIActionTable;
 	m_pParser = new CGUIParser;
 	m_pTextureManager = new CGUITextureManager;
@@ -742,6 +746,27 @@ void CGUI::ExpandIncludes( char** ppText )
 		pInclude = strstr(pExpanded, "!include");
 	}
 }
+
+#if HLGBX_DEBUG
+/*
+===================
+CGUI::WriteExpanded
+===================
+*/
+void CGUI::WriteExpanded( const char* pName, const char* pText )
+{
+	char szPath[256] = "guidata/";
+
+	strcat(szPath, pName);
+	strcat(szPath, ".expanded");
+
+	int length = strlen(pText);
+	void* pFile = FS_Open(szPath, "w");
+
+	FS_Write(pText, 1, length, pFile);
+	FS_Close(pFile);
+}
+#endif
 
 /*
 ===================
