@@ -560,7 +560,9 @@ void CWallHealthNew::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 		m_iOn = 1;
 		EMIT_SOUND( edict(), CHAN_ITEM, "items/medshot4.wav", 1, ATTN_NORM );
 		m_flSoundTime = gpGlobals->time + 0.56f;
+#if HLGBX_FIXES
 		if ( pCanister )
+#endif
 			pCanister->SetDraining( TRUE );
 
 		pev->sequence = LookupSequence( "give_shot" );
@@ -581,7 +583,9 @@ void CWallHealthNew::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 	else if ( pActivator->TakeHealth( 1, DMG_GENERIC ) )
 	{
 		m_iJuice--;
+#if HLGBX_FIXES
 		if ( pCanister )
+#endif
 			pCanister->SetLevel( m_iJuice / gSkillData.healthchargerCapacity * 100.0f );
 	}
 

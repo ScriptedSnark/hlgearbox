@@ -342,17 +342,28 @@ BOOL CHalfLifeCoOp::ClientCommand( CBasePlayer *, const char *pcmd )
 
 		const char *pszMapName = STRING( gpGlobals->mapname );
 		int length = strlen( pszMapName );
+
+#if HLGBX_FIXES
 		if ( length >= 5 && !strncmp( "outro", pszMapName + length - 5, 5 ) )
+#else
+		if ( !strncmp( "outro", pszMapName + length - 5, 5 ) )
+#endif
 			return TRUE;
 
 		if ( CMD_ARGC() < 2 )
 			return FALSE;
 
 		int iClient = atoi( CMD_ARGV(1) );
+
+#if HLGBX_FIXES
 		if ( iClient >= 0 && iClient < gpGlobals->maxClients )
+#endif
 		{
 			CBasePlayer *pClient = (CBasePlayer *)UTIL_PlayerByIndex( iClient + 1 );
+
+#if HLGBX_FIXES
 			if ( pClient )
+#endif
 			{
 				char szCommand[32];
 

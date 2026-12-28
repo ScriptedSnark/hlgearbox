@@ -361,7 +361,11 @@ void CFocusEmitter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 {
 	if ( value == 256 )
 	{
+#if HLGBX_FIXES
 		if ( pActivator && FClassnameIs( pActivator->pev, "info_emittertarget" ) )
+#else
+		if ( FClassnameIs( pActivator->pev, "info_emittertarget" ) )
+#endif
 		{
 			m_hEmitterTarget = pActivator;
 			AimAtTarget();

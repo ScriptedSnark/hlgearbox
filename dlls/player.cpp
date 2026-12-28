@@ -3974,8 +3974,10 @@ BOOL CBasePlayer::FakeClientChooseWeapon( void )
 			if ( pWeapon->m_iClip <= 0 && !FakeClientHasPrimaryAmmo( pItem ) )
 				continue;
 
+#if HLGBX_FIXES
 			if ( pItem->m_iId < 0 || pItem->m_iId >= ARRAYSIZE(g_FakeClientWeaponChoices) )
 				continue;
+#endif
 
 			FakeClientWeaponChoice &choice = g_FakeClientWeaponChoices[pItem->m_iId];
 
@@ -5934,7 +5936,12 @@ void CBasePlayer::ImpulseCommands( )
 		{
 			const char *pszMapName = STRING( gpGlobals->mapname );
 			int length = strlen( pszMapName );
+
+#if HLGBX_FIXES
 			if ( length < 5 || strncmp( "outro", pszMapName + length - 5, 5 ) )
+#else
+			if ( strncmp( "outro", pszMapName + length - 5, 5 ) )
+#endif
 			{
 				char szCommand[32];
 

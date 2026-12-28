@@ -1800,8 +1800,10 @@ void CSave :: WriteFunction( const char *pname, const void *data, int )
 	functionName = NameForMethodPointer( method );
 	if ( functionName )
 		BufferField( pname, gSizes[FIELD_FUNCTION], functionName );
+#if HLGBX_FIXES
 	else
 		ALERT( at_error, "Invalid function pointer in entity!" );
+#endif
 }
 
 

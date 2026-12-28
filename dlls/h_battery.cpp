@@ -488,7 +488,9 @@ void CRechargeNew::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE 
 		pev->sequence = LookupSequence( "give_charge" );
 		pev->frame = 0;
 		ResetSequenceInfo();
+#if HLGBX_FIXES
 		if ( m_pBeam )
+#endif
 			m_pBeam->SetBrightness( 196 );
 	}
 	if ( m_iOn == 1 && m_flSoundTime <= gpGlobals->time )

@@ -2550,8 +2550,10 @@ void CTriggerEndDecay::EndDecayThink( void )
 		UTIL_PlayerByIndex( 1 );
 		const char *pszMapName = STRING( gpGlobals->mapname );
 		char szMission[3];
+#if HLGBX_FIXES
 		szMission[0] = 0;
 		if ( strlen( pszMapName ) >= 4 )
+#endif
 		{
 			szMission[0] = pszMapName[2];
 			szMission[1] = pszMapName[3];
@@ -2561,7 +2563,9 @@ void CTriggerEndDecay::EndDecayThink( void )
 		for ( int i = 1; i <= 2; i++ )
 		{
 			CBasePlayer *pPlayer = (CBasePlayer *)UTIL_PlayerByIndex( i );
+#if HLGBX_FIXES
 			if ( pPlayer )
+#endif
 			{
 				float flKills, flDamage, flAccuracy, flGrade;
 				GetPlayerStats( pPlayer, flKills, flDamage, flAccuracy, flGrade );
@@ -2582,7 +2586,11 @@ void CTriggerEndDecay::EndDecayThink( void )
 		CVAR_SET_FLOAT( "decay_last_mission_completed", 0 );
 
 		char szCommand[cchMapNameMost + 6];
+#if HLGBX_FIXES
 		snprintf( szCommand, sizeof(szCommand), "map %s\n", STRING(gpGlobals->mapname) );
+#else
+		sprintf( szCommand, "map %s\n", STRING(gpGlobals->mapname) );
+#endif
 		SERVER_COMMAND( szCommand );
 	}
 	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
@@ -3228,9 +3236,13 @@ void CTriggerRandom::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 	}
 
 	char szTarget[64];
+#if HLGBX_FIXES
 	int length = snprintf( szTarget, sizeof(szTarget), "%s%ld", STRING(pev->target), number );
 	if ( length < 0 || length >= sizeof(szTarget) )
 		return;
+#else
+	sprintf( szTarget, "%s%ld", STRING(pev->target), number );
+#endif
 
 	if ( m_flDelay != 0 )
 	{
