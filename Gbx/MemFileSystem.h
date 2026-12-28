@@ -42,7 +42,7 @@ int MemFS_Advance( MemFile* file, int bytes );
 int MemFS_Copy( MemFile* source, MemFile* dest, int bytes );
 
 void MemFS_Compress( const char* name, int level );
-void MemFS_Decompress( const char* source, const char* dest );
+int MemFS_Decompress( const char* source, const char* dest );
 
 #ifdef __cplusplus
 }

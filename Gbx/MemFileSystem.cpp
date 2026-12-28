@@ -365,13 +365,14 @@ void MemFS_Compress( const char* name, int level )
 MemFS_Decompress
 ================
 */
-void MemFS_Decompress( const char* source, const char* dest )
+int MemFS_Decompress( const char* source, const char* dest )
 {
+	int result = 0;
 	MemFile* compressed = MemFS_FindFile(source);
 	MemFile* input = MemFS_Open(source, "rb");
 
 	if (!input || !compressed)
-		return;
+		return 0;
 
 	z_stream* stream = (z_stream*)malloc(sizeof(z_stream));
 	stream->zalloc = GbxZAlloc;
@@ -380,6 +381,7 @@ void MemFS_Decompress( const char* source, const char* dest )
 	if (inflateInit(stream) == Z_OK)
 	{
 		int length;
+		result = 1;
 
 		if (MemFS_Read(&length, sizeof(length), 1, input) == sizeof(length))
 		{
@@ -401,6 +403,8 @@ void MemFS_Decompress( const char* source, const char* dest )
 	inflateEnd(stream);
 	free(stream);
 	MemFS_Close(input);
+
+	return result;
 }
 
 /*
