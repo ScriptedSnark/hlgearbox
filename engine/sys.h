@@ -56,6 +56,7 @@ void GameSetState( int iState );
 void GameSetBackground( int bNewSetting );
 int GameInit( char* lpCmdLine, unsigned char* pMem, int iSize, struct exefuncs_s* pef, char* profile, int bIsDedicated );
 void ForceReloadProfile( char* pszName );
+void WriteConfiguration( void );
 void SetStartupMode( int bMode );
 void SetMessagePumpDisableMode( int bMode );
 void SetPauseState( int bPause );

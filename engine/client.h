@@ -408,6 +408,7 @@ void CL_UpdateSoundFade( int localClient );
 void CL_SendResourceListBlock( void );
 void CL_CreateCustomizationList( void );
 void CL_CreateResourceList( void );
+void CL_PrintLogos( void );
 void CL_FullServerinfo_f( void );
 void CL_ClearClientState( int localClient );
 void CL_ClearState( int bQuiet, int localClient );

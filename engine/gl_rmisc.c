@@ -86,8 +86,8 @@ int		rtable[TEXTURE_RANDOM_SIZE][TEXTURE_RANDOM_SIZE];
 
 float	r_defaultcolors[SURFACE_COLOR_VERTICES][4];
 float	(*r_surfacecolors)[4];
-int		r_vertexcolorcount;
-int		r_vertexcolorsinitialized;
+int		r_surfaceframecount;
+int		r_surfaceinitialized;
 
 struct
 {
@@ -281,8 +281,19 @@ void R_ResetSurfaceState( void )
 			r_defaultcolors[i][j] = 1;
 	}
 
-	r_vertexcolorcount = 0;
-	r_vertexcolorsinitialized = 1;
+	r_surfaceframecount = 0;
+	r_surfaceinitialized = 1;
+}
+
+/*
+=====================
+R_AdvanceSurfaceFrame
+=====================
+*/
+void R_AdvanceSurfaceFrame( void )
+{
+	if (r_surfaceinitialized == 1)
+		r_surfaceframecount++;
 }
 
 /*

@@ -30,6 +30,7 @@ typedef float vec3_t[3];
 #include "sound.h"
 #include "sv_log.h"
 #include "sys.h"
+#include "ui.h"
 #include "view.h"
 #include "world.h"
 #include "zone.h"
@@ -1778,8 +1779,11 @@ int Host_Load( const char* pName )
 	COM_FixSlashes(name);
 	Con_Printf("Loading game from %s...\n", name);
 
+#if HLGBX_FIXES
 	MemFS_Remove(SAVEGAME_UNZIP_NAME);
-	MemFS_Decompress(name, SAVEGAME_UNZIP_NAME);
+#endif
+	if (MemFS_Decompress(name, SAVEGAME_UNZIP_NAME) != 1)
+		return FALSE;
 
 	pFile = MemFS_Open(SAVEGAME_UNZIP_NAME, "rb");
 	if (!pFile)
@@ -1791,7 +1795,9 @@ int Host_Load( const char* pName )
 
 	if (!SaveReadHeader(pFile, &gameHeader, TRUE))
 	{
+#if HLGBX_FIXES
 		MemFS_Remove(SAVEGAME_UNZIP_NAME);
+#endif
 		giStateInfo = STATE_ENDTRAINING;
 		Cbuf_AddText("\ndisconnect\n");
 		return FALSE;
@@ -2156,9 +2162,11 @@ SAVERESTOREDATA* LoadSaveData( const char* level )
 	pFile = NULL;
 	if (MemFS_Exists(name))
 	{
+#if HLGBX_FIXES
 		MemFS_Remove(SAVEGAME_UNZIP_NAME);
-		MemFS_Decompress(name, SAVEGAME_UNZIP_NAME);
-		pFile = MemFS_Open(SAVEGAME_UNZIP_NAME, "rb");
+#endif
+		if (MemFS_Decompress(name, SAVEGAME_UNZIP_NAME) == 1)
+			pFile = MemFS_Open(SAVEGAME_UNZIP_NAME, "rb");
 	}
 	if (!pFile)
 	{
@@ -4010,7 +4018,7 @@ Host_Notify_f
 */
 void Host_Notify_f( void )
 {
-	Con_Printf("UI disabled\n");
+	UI_Activate();
 }
 
 /*
@@ -4326,6 +4334,9 @@ void Host_Logos_f( void )
 	{
 		SV_Logos_f();
 	}
+
+	if (cls[0].state != ca_dedicated && cls[0].state != ca_disconnected)
+		CL_PrintLogos();
 }
 
 /*

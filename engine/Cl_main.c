@@ -1680,6 +1680,15 @@ void CL_AllowUpload_f( void )
 }
 
 /*
+=============
+CL_PrintLogos
+=============
+*/
+void CL_PrintLogos( void )
+{
+}
+
+/*
 =====================
 CL_FullServerinfo_f
 

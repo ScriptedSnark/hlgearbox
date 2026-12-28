@@ -100,13 +100,22 @@ void UI_Draw( void )
 }
 
 /*
-================
-UI_Disabled
-================
+============
+UI_Activate
+============
 */
-void UI_Disabled( void )
+void UI_Activate( void )
 {
 	Con_Printf("UI disabled\n");
+}
+
+/*
+=============
+UI_Deactivate
+=============
+*/
+void UI_Deactivate( void )
+{
 }
 
 /*
@@ -152,6 +161,16 @@ void UI_AddKeyEvent( int key )
 	pevent->key = key;
 
 	UI_LinkEvent(pevent);
+}
+
+/*
+============
+UI_Free
+============
+*/
+void UI_Free( void* buffer )
+{
+	free(buffer);
 }
 
 /*

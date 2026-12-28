@@ -926,6 +926,8 @@ void SCR_UpdateScreen( void )
 	// we'll load textures with an all white gamma lookup table.
 	V_CheckGamma();
 
+	R_AdvanceSurfaceFrame();
+
 	if (scr_skipupdate)
 		return;
 

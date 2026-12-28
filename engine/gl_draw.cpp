@@ -1437,6 +1437,7 @@ tryagain:
 	{
 		if (numgltextures >= MAX_GLTEXTURES)
 		{
+			GL_TextureDump_f();
 			Sys_Error("Texture Overflow: MAX_GLTEXTURES");
 			return 0;
 		}

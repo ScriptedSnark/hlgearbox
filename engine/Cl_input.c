@@ -1675,6 +1675,16 @@ void IN_MouseEvent( int mstate )
 	}
 }
 
+/*
+==========================
+IN_WhateverGearboxPutThere
+==========================
+*/
+void IN_WhateverGearboxPutThere( void )
+{
+    // like really
+}
+
 
 /*
 ===========

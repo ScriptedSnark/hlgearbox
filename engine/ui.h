@@ -11,7 +11,9 @@ void UI_Shutdown( void );
 void UI_Draw( void );
 void UI_AddMouseEvent( int x, int y );
 void UI_AddKeyEvent( int key );
-void UI_Disabled( void );
+void UI_Activate( void );
+void UI_Deactivate( void );
+void UI_Free( void* buffer );
 
 #ifdef __cplusplus
 }

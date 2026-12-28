@@ -445,6 +445,16 @@ void VID_UpdateVID( viddef_t* pvid )
 }
 
 /*
+================
+VID_AllocBuffers
+================
+*/
+int VID_AllocBuffers( void )
+{
+	return 1;
+}
+
+/*
 ===================
 VID_TakeSnapshot
 ===================

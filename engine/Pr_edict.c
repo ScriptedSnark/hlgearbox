@@ -789,3 +789,13 @@ void* GetModelPtr( edict_t* pEdict )
 {
 	return Mod_Extradata(sv.models[pEdict->v.modelindex]);
 }
+
+/*
+==================
+WriteConfiguration
+==================
+*/
+void WriteConfiguration( void )
+{
+	Host_WriteConfiguration();
+}
