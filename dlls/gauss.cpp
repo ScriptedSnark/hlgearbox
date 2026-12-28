@@ -105,6 +105,7 @@ float CGauss::GetFullChargeTime( void )
 
 void CGauss::Spawn( )
 {
+	pev->classname = MAKE_STRING("weapon_gauss");
 	Precache( );
 	m_iId = WEAPON_GAUSS;
 	SET_MODEL(ENT(pev), "models/w_gauss.dol");

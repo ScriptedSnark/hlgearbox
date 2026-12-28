@@ -83,7 +83,7 @@ public:
 	int ISoundMask( void );
 	void DeclineFollowing( void );
 
-	float	CoverRadius( void ) { return 1200; }		// Need more room for cover because scientists want to get far away!
+	float	CoverRadius( void ) { return 512; }
 	BOOL	DisregardEnemy( CBaseEntity *pEnemy ) { return !pEnemy->IsAlive() || (gpGlobals->time - m_fearTime) > 15; }
 
 	BOOL	CanHeal( void );

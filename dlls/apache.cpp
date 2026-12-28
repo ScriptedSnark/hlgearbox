@@ -218,7 +218,10 @@ void CApache :: Killed( entvars_t *pevAttacker, int iGib )
 		m_flNextRocket = gpGlobals->time + 15.0;
 	}
 	if ( m_iTriggerCondition == AITRIGGER_DEATH )
+	{
 		FireTargets( STRING(m_iszTriggerTarget), this, this, USE_TOGGLE, 0 );
+		m_iTriggerCondition = AITRIGGER_NONE;
+	}
 }
 
 void CApache :: DyingThink( void )

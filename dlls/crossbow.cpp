@@ -285,6 +285,7 @@ IMPLEMENT_SAVERESTORE_TABLE( CCrossbow, CBasePlayerWeapon, gCrossbowSaveData );
 void CCrossbow::Spawn( )
 {
 	Precache( );
+	pev->classname = MAKE_STRING("weapon_crossbow");
 	m_iId = WEAPON_CROSSBOW;
 	SET_MODEL(ENT(pev), "models/w_crossbow.dol");
 
