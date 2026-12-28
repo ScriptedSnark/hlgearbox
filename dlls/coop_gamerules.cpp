@@ -17,25 +17,22 @@ extern int gmsgHudColor;
 void CHalfLifeCoOp::CreateSidekick( void )
 {
 	const char *pszName = coopslave.value > 0 ? "R-4913" : "Colette";
-	edict_t *pEntity = g_engfuncs.pfnCreateFakeClient ? g_engfuncs.pfnCreateFakeClient( pszName ) : NULL;
+	edict_t *pEntity = g_engfuncs.pfnCreateFakeClient( pszName );
 
 	if ( FNullEnt( pEntity ) )
 	{
 		UTIL_ClientPrintAll( HUD_PRINTNOTIFY, "Max. Players reached.  Can't create AI Player!\n" );
-		if ( g_engfuncs.pfnIsDedicatedServer )
-			IS_DEDICATED_SERVER();
+		IS_DEDICATED_SERVER();
 
 		return;
 	}
 
 	CBasePlayer *pPlayer = GetClassPtr( (CBasePlayer *)&pEntity->v );
-	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnSetClientKeyValue )
-	{
-		if ( coopslave.value > 0 )
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
-		else
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
-	}
+
+	if ( coopslave.value > 0 )
+		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
+	else
+		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
 
 	char szRejectReason[128];
 	pszName = coopslave.value > 0 ? "R-4913" : "Colette";
@@ -72,18 +69,20 @@ void CHalfLifeCoOp::SwapPlayerState( CBasePlayer *pSidekick, CBasePlayer *pLocal
 	SWAP( pevLocal->velocity, pevSidekick->velocity, vecTemp );
 	SWAP( pevLocal->avelocity, pevSidekick->avelocity, vecTemp );
 
-	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnInfoKeyValue && g_engfuncs.pfnSetClientKeyValue )
-	{
-		char szModel[128];
-		char *pLocalInfo = g_engfuncs.pfnGetInfoKeyBuffer( pLocal->edict() );
-		strncpy( szModel, g_engfuncs.pfnInfoKeyValue( pLocalInfo, "model" ), sizeof(szModel) );
-		szModel[sizeof(szModel) - 1] = 0;
+	char szModel[128];
+	char *pLocalInfo = g_engfuncs.pfnGetInfoKeyBuffer( pLocal->edict() );
 
-		char *pSidekickInfo = g_engfuncs.pfnGetInfoKeyBuffer( pSidekick->edict() );
+#if HLGBX_FIXES
+	strncpy( szModel, g_engfuncs.pfnInfoKeyValue( pLocalInfo, "model" ), sizeof(szModel) );
+	szModel[sizeof(szModel) - 1] = 0;
+#else
+	strcpy( szModel, g_engfuncs.pfnInfoKeyValue( pLocalInfo, "model" ) );
+#endif
 
-		g_engfuncs.pfnSetClientKeyValue( pLocal->entindex(), pLocalInfo, "model", g_engfuncs.pfnInfoKeyValue( pSidekickInfo, "model" ) );
-		g_engfuncs.pfnSetClientKeyValue( pSidekick->entindex(), pSidekickInfo, "model", szModel );
-	}
+	char *pSidekickInfo = g_engfuncs.pfnGetInfoKeyBuffer( pSidekick->edict() );
+
+	g_engfuncs.pfnSetClientKeyValue( pLocal->entindex(), pLocalInfo, "model", g_engfuncs.pfnInfoKeyValue( pSidekickInfo, "model" ) );
+	g_engfuncs.pfnSetClientKeyValue( pSidekick->entindex(), pSidekickInfo, "model", szModel );
 
 	CBasePlayerItem *rgpItems[MAX_ITEM_TYPES];
 
@@ -428,8 +427,7 @@ void CHalfLifeCoOp::ClearSwitchTarget( CBasePlayer *pPlayer )
 	UTIL_Remove( pPlayer->m_hTargetingSpot );
 	pPlayer->m_hTargetingSpot = NULL;
 
-	if ( g_engfuncs.pfnSetLocalClientTarget )
-		g_engfuncs.pfnSetLocalClientTarget( 1, 0 );
+	g_engfuncs.pfnSetLocalClientTarget( 1, 0 );
 }
 
 BOOL CHalfLifeCoOp::ClientConnected( edict_t *, const char *, const char *, char [128] )
@@ -441,31 +439,28 @@ void CHalfLifeCoOp::InitHUD( CBasePlayer *pPlayer )
 {
 	CHalfLifeMultiplay::InitHUD( pPlayer );
 
-	if ( g_engfuncs.pfnGetInfoKeyBuffer && g_engfuncs.pfnSetClientKeyValue )
+	char *pszName;
+
+	if ( coopslave.value > 0 )
 	{
-		char *pszName;
+		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
 
-		if ( coopslave.value > 0 )
-		{
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
-
-			if ( pPlayer->m_iTeamNum == 1 )
-				pszName = "X-8973";
-			else
-				pszName = "R-4913";
-		}
+		if ( pPlayer->m_iTeamNum == 1 )
+			pszName = "X-8973";
 		else
-		{
-			g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
-
-			if ( pPlayer->m_iTeamNum == 1 )
-				pszName = "Gina";
-			else
-				pszName = "Colette";
-		}
-
-		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "name", pszName );
+			pszName = "R-4913";
 	}
+	else
+	{
+		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
+
+		if ( pPlayer->m_iTeamNum == 1 )
+			pszName = "Gina";
+		else
+			pszName = "Colette";
+	}
+
+	g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "name", pszName );
 
 	BOOL fFirstPlayer = pPlayer->m_iTeamNum == 1;
 

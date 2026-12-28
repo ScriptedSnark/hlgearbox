@@ -2276,7 +2276,7 @@ void CBasePlayer :: UpdateStepSound( void )
 
 void CBasePlayer::AcquireTarget( const Vector &, float, float )
 {
-	if ( !g_psv_aim || g_psv_aim->value == 0 )
+	if ( g_psv_aim->value == 0 )
 	{
 		m_fOnTarget = 1;
 		return;
@@ -2284,7 +2284,7 @@ void CBasePlayer::AcquireTarget( const Vector &, float, float )
 
 	CBaseEntity *pTarget = m_hAutoAimTarget;
 
-	if ( !pTarget || !g_engfuncs.pfnSetLocalClientTarget )
+	if ( !pTarget )
 		return;
 
 	m_hTargetedEnemy = m_hAutoAimTarget;
@@ -2364,8 +2364,7 @@ void CBasePlayer::LocalClientViewChanged( int, float *pAngles, const float *pTar
 		{
 			UTIL_Remove( pSpot );
 			m_hTargetingSpot = NULL;
-			if ( g_engfuncs.pfnSetLocalClientTarget )
-				g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
+			g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
 		}
 
 		return;
@@ -3950,10 +3949,10 @@ void CBasePlayer::FakeClientAttackCover( void )
 	m_flFakeClientCoverTime = gpGlobals->time;
 }
 
-void CBasePlayer::FakeClientChooseWeapon( void )
+BOOL CBasePlayer::FakeClientChooseWeapon( void )
 {
 	if ( !IsAlive() )
-		return;
+		return FALSE;
 
 	CBaseEntity *pEnemy = m_hEnemy;
 	float flDistance = 0;
@@ -4019,12 +4018,15 @@ void CBasePlayer::FakeClientChooseWeapon( void )
 				if ( !m_iFakeClientWeapon )
 					m_iFakeClientWeapon = info.iId;
 
-				return;
+				return TRUE;
 			}
 		}
 
 		SwitchWeapon( pBest );
+		return TRUE;
 	}
+
+	return FALSE;
 }
 
 void CBasePlayer::PreThink(void)
@@ -5494,8 +5496,7 @@ int CBasePlayer::Restore( CRestore &restore )
 		ClearBits( pTarget->pev->effects, entindex() == 1 ? EF_TARGET_PLAYER1 : EF_TARGET_PLAYER2 );
 		m_hTargetedEnemy = NULL;
 		m_hTargetingSpot = NULL;
-		if ( g_engfuncs.pfnSetLocalClientTarget )
-			g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
+		g_engfuncs.pfnSetLocalClientTarget( entindex(), 0 );
 	}
 
 	InitInfiniteAmmo( m_fInfiniteAmmo );
@@ -6816,7 +6817,7 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 
 	CBaseEntity *pTarget = m_hTargetedEnemy;
 
-	if ( !g_psv_aim || g_psv_aim->value == 0 )
+	if ( g_psv_aim->value == 0 )
 	{
 		if ( !pTarget )
 			m_fOnTarget = 1;
@@ -7064,7 +7065,7 @@ Vector CBasePlayer :: AutoaimDeflectionOld( Vector &vecSrc, float flDist, float 
 	edict_t *pEdict = g_engfuncs.pfnPEntityOfEntIndex( 1 );
 	TraceResult tr;
 
-	if ( !g_psv_aim || g_psv_aim->value == 0 )
+	if ( g_psv_aim->value == 0 )
 	{
 		m_fOnTarget = FALSE;
 		return g_vecZero;

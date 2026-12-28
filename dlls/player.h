@@ -401,7 +401,7 @@ private:
 	BOOL FakeClientFireWeapon( Vector vecTarget );
 	BOOL FakeClientRocketClear( const Vector &vecTarget );
 	void FakeClientAttackCover( void );
-	void FakeClientChooseWeapon( void );
+	BOOL FakeClientChooseWeapon( void );
 	void FakeClientLook( int iDistance );
 	CBaseEntity *FakeClientBestVisibleEnemy( void );
 	BOOL FakeClientGetEnemy( void );

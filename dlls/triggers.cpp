@@ -2110,8 +2110,7 @@ void CBaseTrigger :: TeleportTouch( CBaseEntity *pOther )
 			pPlayer->m_hTargetedEnemy = NULL;
 			UTIL_Remove( pPlayer->m_hTargetingSpot );
 			pPlayer->m_hTargetingSpot = NULL;
-			if ( g_engfuncs.pfnSetLocalClientTarget )
-				g_engfuncs.pfnSetLocalClientTarget(1, 0);
+			g_engfuncs.pfnSetLocalClientTarget(1, 0);
 		}
 	}
 }
@@ -2923,6 +2922,7 @@ void CTriggerCamera::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 	}
 
 	SetPlayerView( pActivator );
+	m_fViewSet = TRUE;
 
 	// follow the player down
 	SetThink( &CTriggerCamera::FollowTarget );
@@ -2936,7 +2936,6 @@ void CTriggerCamera::SetPlayerView( CBaseEntity *pPlayer )
 {
 	SET_VIEW( pPlayer->edict(), edict() );
 	SET_MODEL( ENT(pev), STRING(pPlayer->pev->model) );
-	m_fViewSet = TRUE;
 }
 
 
@@ -2950,7 +2949,10 @@ void CTriggerCamera::FollowTarget( )
 		if ( m_fDeferView )
 			m_fDeferView = FALSE;
 		else
+		{
 			SetPlayerView( m_hPlayer );
+			m_fViewSet = TRUE;
+		}
 	}
 
 	if (m_hTarget == NULL || m_flReturnTime < gpGlobals->time)

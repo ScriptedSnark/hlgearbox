@@ -497,7 +497,7 @@ void ParmsChangeLevel( void )
 //
 void StartFrame( void )
 {
-	if ( host_numclients < 2 && g_pGameRules && g_engfuncs.pfnRunPlayerMove )
+	if ( host_numclients < 2 )
 	{
 		for ( int i = 1; i <= gpGlobals->maxClients; i++ )
 		{
