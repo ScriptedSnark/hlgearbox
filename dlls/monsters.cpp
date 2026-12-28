@@ -2872,7 +2872,12 @@ BOOL CBaseMonster :: FGetNodeRoute ( Vector vecDest, int iSrcNode, int iDestNode
 	iResult = WorldGraph.FindShortestPath ( iPath, iSrcNode, iDestNode, iNodeHull, m_afCapability );
 
 	if ( !iResult )
+	{
+#if HLGBX_DEBUG
+		ALERT( at_aiconsole, "No Path from %d to %d!\n", iSrcNode, iDestNode );
+#endif
 		return FALSE;
+	}
 
 	// there's a valid path within iPath now, so now we will fill the route array
 	// up with as many of the waypoints as it will hold.

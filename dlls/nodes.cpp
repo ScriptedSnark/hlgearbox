@@ -1179,12 +1179,14 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 	{
 		ALERT ( at_aiconsole, "**LinkVisibleNodes:\ncan't write to file." );
 	}
+#if HLGBX_DEBUG
 	else
 	{
 		fprintf ( file, "----------------------------------------------------------------------------\n" );
 		fprintf ( file, "LinkVisibleNodes - Initial Connections\n" );
 		fprintf ( file, "----------------------------------------------------------------------------\n" );
 	}
+#endif
 
 	cTotalLinks = 0;// start with no connections
 	
@@ -1197,10 +1199,12 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 	{
 		cLinksThisNode = 0;// reset this count for each node.
 
+#if HLGBX_DEBUG
 		if ( file )
 		{
 			fprintf ( file, "Node #%4d:\n\n", i );
 		}
+#endif
 
 		for ( z = 0 ; z < MAX_NODE_INITIAL_LINKS ; z++ )
 		{// clear out the important fields in the link pool for this node
@@ -1285,6 +1289,7 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 				}
 			}
 
+#if HLGBX_DEBUG
 			if ( file )
 			{
 				fprintf ( file, "%4d", j );
@@ -1296,6 +1301,7 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 				
 				fprintf ( file, "\n", j );
 			}
+#endif
 
 			pLinkPool [ cTotalLinks ].m_iDestNode = j;
 			cLinksThisNode++;
@@ -1306,7 +1312,9 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 			if ( cLinksThisNode == MAX_NODE_INITIAL_LINKS )
 			{
 				ALERT ( at_aiconsole, "**LinkVisibleNodes:\nNode %d has NodeLinks > MAX_NODE_INITIAL_LINKS", i );
+#if HLGBX_DEBUG
 				fprintf ( file, "** NODE %d HAS NodeLinks > MAX_NODE_INITIAL_LINKS **\n", i );
+#endif
 				*piBadNode = i;
 				return	FALSE;
 			}
@@ -1317,10 +1325,12 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 				return	FALSE;
 			}
 
+#if HLGBX_DEBUG
 			if ( cLinksThisNode == 0 )
 			{
 				fprintf ( file, "**NO INITIAL LINKS**\n" );
 			}
+#endif
 
 			// record the connection info in the link pool
 			WorldGraph.m_pNodes [ i ].m_cNumLinks = cLinksThisNode;
@@ -1334,14 +1344,18 @@ int CGraph :: LinkVisibleNodes ( CLink *pLinkPool, FILE *file, int *piBadNode )
 		}
 		
 
+#if HLGBX_DEBUG
 		if ( file )
 		{
 			fprintf ( file, "----------------------------------------------------------------------------\n" );
 		}
+#endif
 	}
 
+#if HLGBX_DEBUG
 	fprintf ( file, "\n%4d Total Initial Connections - %4d Maximum connections for a single node.\n", cTotalLinks, cMaxInitialLinks );
 	fprintf ( file, "----------------------------------------------------------------------------\n\n\n" );
+#endif
 
 	return cTotalLinks;
 }
@@ -1368,12 +1382,14 @@ int	CGraph :: RejectInlineLinks ( CLink *pLinkPool, FILE *file )
 
 	Vector2D	vec2DirToTestNode, vec2DirToCheckNode;
 
+#if HLGBX_DEBUG
 	if ( file )
 	{
 		fprintf ( file, "----------------------------------------------------------------------------\n" );
 		fprintf ( file, "InLine Rejection:\n" );
 		fprintf ( file, "----------------------------------------------------------------------------\n" );
 	}
+#endif
 
 	cRejectedLinks = 0;
 
@@ -1381,10 +1397,12 @@ int	CGraph :: RejectInlineLinks ( CLink *pLinkPool, FILE *file )
 	{
 		pSrcNode = &m_pNodes[ i ];
 
+#if HLGBX_DEBUG
 		if ( file )
 		{
 			fprintf ( file, "Node %3d:\n", i );
 		}
+#endif
 
 		for ( j = 0 ; j < pSrcNode->m_cNumLinks ; j++ )
 		{
@@ -1416,10 +1434,12 @@ int	CGraph :: RejectInlineLinks ( CLink *pLinkPool, FILE *file )
 					// there's a chance that TestNode intersects the line to CheckNode. If so, we should disconnect the link to CheckNode. 
 					if ( flDistToTestNode < flDistToCheckNode )
 					{
+#if HLGBX_DEBUG
 						if ( file )
 						{
 							fprintf ( file, "REJECTED NODE %3d through Node %3d, Dot = %8f\n", pLinkPool[ pSrcNode->m_iFirstLink + j ].m_iDestNode, pLinkPool[ pSrcNode->m_iFirstLink + k ].m_iDestNode, DotProduct ( vec2DirToCheckNode, vec2DirToTestNode ) );
 						}
+#endif
 
 						pLinkPool[ pSrcNode->m_iFirstLink + j ] = pLinkPool[ pSrcNode->m_iFirstLink + ( pSrcNode->m_cNumLinks - 1 ) ];
 						pSrcNode->m_cNumLinks--;
@@ -1433,10 +1453,12 @@ int	CGraph :: RejectInlineLinks ( CLink *pLinkPool, FILE *file )
 			}
 		}
 
+#if HLGBX_DEBUG
 		if ( file )
 		{
 			fprintf ( file, "----------------------------------------------------------------------------\n\n" );
 		}
+#endif
 	}
 
 	return cRejectedLinks;
