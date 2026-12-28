@@ -1591,11 +1591,13 @@ void* SZ_GetSpace( sizebuf_t* buf, int length )
 {
 	void* data;
 
+#if HLGBX_FIXES
 	if (length < 0)
 	{
 		Sys_Error("SZ_GetSpace: negative length");
 		return NULL;
 	}
+#endif
 
 	if (length > buf->maxsize - buf->cursize)
 	{

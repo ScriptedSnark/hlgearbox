@@ -422,11 +422,13 @@ void Cmd_Alias_f( void )
 	c = Cmd_Argc();
 	for (i = 2; i < c; i++)
 	{
+#if HLGBX_FIXES
 		if (strlen(cmd) + strlen(Cmd_Argv(i)) >= sizeof(cmd) - 2)
 		{
 			Con_Printf("Alias command is too long\n");
 			return;
 		}
+#endif
 
 		strcat(cmd, Cmd_Argv(i));
 		strcat(cmd, " ");
@@ -644,11 +646,13 @@ void	Cmd_AddHUDCommand( const char* cmd_name, xcommand_t function )
 	}
 
 	cmd = malloc(sizeof(cmd_function_t));
+#if HLGBX_FIXES
 	if (!cmd)
 	{
 		Sys_Error("Cmd_AddHUDCommand: allocation failed");
 		return;
 	}
+#endif
 
 	cmd->name = cmd_name;
 	cmd->function = function;

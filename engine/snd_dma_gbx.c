@@ -344,11 +344,13 @@ void S_Init( int localClient )
 	SND_InitScaletable();
 
 	known_sfx = (sfx_t*)malloc(MAX_SFX * sizeof(sfx_t));
+#if HLGBX_FIXES
 	if (!known_sfx)
 	{
 		Sys_Error("S_Init: could not allocate sounds");
 		return;
 	}
+#endif
 	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
 

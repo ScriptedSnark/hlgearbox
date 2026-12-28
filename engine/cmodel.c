@@ -196,12 +196,14 @@ void CM_CalcPAS( const model_t* pModel )
 	// Alloc PVS
 	gPVS = (byte*)calloc(count * gPVSRowBytes + 4, 1);
 	gPAS = (byte*)calloc(count * gPVSRowBytes + 4, 1);
+#if HLGBX_FIXES
 	if (!gPVS || !gPAS)
 	{
 		CM_FreePAS();
 		Sys_Error("CM_CalcPAS: failed to allocate visibility sets");
 		return;
 	}
+#endif
 
 	// Decompress visibility data
 	scan = gPVS;

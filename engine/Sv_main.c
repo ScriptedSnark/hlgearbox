@@ -273,11 +273,13 @@ void SV_ReallocateDynamicData( void )
 	sv_playertouchbytes = (sv.max_edicts + 7) / 8;
 	g_playertouch = (byte*)malloc(sv_playertouchbytes);
 
+#if HLGBX_FIXES
 	if (!g_moved_edict || !g_moved_from || !g_playertouch)
 	{
 		Sys_Error("SV_ReallocateDynamicData: out of memory");
 		return;
 	}
+#endif
 
 	memset(g_moved_edict, 0, sizeof(edict_t*) * sv.max_edicts);
 	memset(g_moved_from, 0, sizeof(vec3_t) * sv.max_edicts);

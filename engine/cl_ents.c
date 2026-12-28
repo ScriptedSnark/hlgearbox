@@ -321,8 +321,10 @@ void CL_ParseDelta( const entity_state_t* from, entity_state_t* to, unsigned int
 	if (bits & U_MODELINDEX)
 	{
 		to->modelindex = CL_ReadEntityModel();
+#if HLGBX_FIXES
 		if (to->modelindex >= MAX_MODELS)
 			Host_Error("CL_ParseDelta: bad model number");
+#endif
 	}
 
 	if (bits & U_FRAME)

@@ -1011,11 +1011,13 @@ void CL_ParseResourceList( int localClient )
 	if (total > start)
 	{
 		resources = (resource_t*)malloc(sizeof(resource_t) * (total - start));
+#if HLGBX_FIXES
 		if (!resources)
 		{
 			Sys_Error("CL_ParseResourceList: could not allocate %i resources", total - start);
 			return;
 		}
+#endif
 
 		for (i = 0; i < total - start; i++)
 		{
@@ -1089,11 +1091,13 @@ void CL_ReallocateDynamicData( int nMaxClients, int localClient )
 	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	cl_entities[localClient] = (byte*)malloc(sizeof(cl_entity_t) * cl[localClient].max_edicts);
 	Jade_PopMemoryHint();
+#if HLGBX_FIXES
 	if (!cl_entities[localClient])
 	{
 		Sys_Error("CL_ReallocateDynamicData failed to allocate %i entities", cl[localClient].max_edicts);
 		return;
 	}
+#endif
 	memset(cl_entities[localClient], 0, sizeof(cl_entity_t) * cl[localClient].max_edicts);
 
 	R_AllocObjects(cl[localClient].max_edicts, localClient);

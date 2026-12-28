@@ -1725,11 +1725,13 @@ void CL_Init( int localClient )
 	Jade_SetMemoryHint(MEMORY_SHORT_LIVED);
 	entities = calloc(2 * CL_ENTITY_BACKUP, CL_ENTITY_SIZE);
 	Jade_PopMemoryHint();
+#if HLGBX_FIXES
 	if (!entities)
 	{
 		Sys_Error("Unable to allocate client entities");
 		return;
 	}
+#endif
 
 	cl_entity_buffers[localClient][0] = entities;
 	cl_entity_buffers[localClient][1] = entities + CL_ENTITY_BACKUP * CL_ENTITY_SIZE;

@@ -215,12 +215,17 @@ texture_t* Draw_GameDecalTexture( int index )
 	pLump = &game_decal_pak.files[index];
 	tex = &game_decal_textures[index];
 
+#if HLGBX_FIXES
 	if (!tex->gl_texturenum
 		&& !Draw_UploadDecal(tex, game_decal_pak.data + pLump->filepos, pLump->filelen))
 	{
 		Sys_Error("Draw_DecalTexture: failed to load %s", pLump->name);
 		return NULL;
 	}
+#else
+	if (!tex->gl_texturenum)
+		Draw_UploadDecal(tex, game_decal_pak.data + pLump->filepos, pLump->filelen);
+#endif
 
 	return tex;
 }

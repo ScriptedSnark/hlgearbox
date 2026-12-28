@@ -86,12 +86,14 @@ void Draw_ReloadDecals( void )
 	if (pak.numfiles != decal_cache_count)
 	{
 		cache = (decalcache_t*)calloc(pak.numfiles, sizeof(decalcache_t));
+#if HLGBX_FIXES
 		if (pak.numfiles && !cache)
 		{
 			HLPak_FreeIndex(&pak);
 			Sys_Error("Draw_InitDecals: not enough space for decal cache");
 			return;
 		}
+#endif
 
 		for (i = 0; i < decal_cache_count; i++)
 		{
@@ -128,11 +130,15 @@ void Draw_InitDecals( void )
 		strncpy(sv_decalnames[i].name, decal_pak.files[i].name, sizeof(sv_decalnames[i].name) - 1);
 	}
 
+#if HLGBX_FIXES
 	if (!Draw_InitGameDecals())
 	{
 		Sys_Error("Couldn't load VALVE\\GDECALS.PAK;1");
 		return;
 	}
+#else
+	Draw_InitGameDecals();
+#endif
 
 	sv_decalnamecount += game_decal_pak.numfiles;
 

@@ -238,11 +238,13 @@ model_t* Mod_AllocModel( model_t* list, int* count, const char* name, int loadgr
 	if (!list || !name || Q_strlen(name) >= MAX_MODEL_NAME)
 		return NULL;
 
+#if HLGBX_FIXES
 	if (mod_numknown >= MAX_MODELS)
 	{
 		Sys_Error("mod_numknown == MAX_MODELS");
 		return NULL;
 	}
+#endif
 
 	mod = &list[*count];
 	(*count)++;
@@ -395,8 +397,10 @@ model_t* Mod_LoadModel( model_t* mod, int crash )
 		if (!mod->cache.data)
 		{
 			mod->needload = NL_NEEDS_LOADED;
+#if HLGBX_FIXES
 			if (crash)
 				Sys_Error("Mod_NumForName: %s not found", mod->name);
+#endif
 			return NULL;
 		}
 	}
@@ -407,8 +411,10 @@ model_t* Mod_LoadModel( model_t* mod, int crash )
 		if (!Mod_ValidSpriteFile((msprite_t*)buf, length))
 		{
 			mod->needload = NL_NEEDS_LOADED;
+#if HLGBX_FIXES
 			if (crash)
 				Sys_Error("Mod_NumForName: %s not found", mod->name);
+#endif
 			return NULL;
 		}
 
@@ -1246,12 +1252,16 @@ void Mod_LoadBrushModel( model_t* mod )
 	}
 
 	brush = *mod;
+#if HLGBX_FIXES
 	if (!Mod_SetBrushData(&brush, header, length))
 	{
 		Hunk_FreeToLowMark(mark);
 		Sys_Error("Mod_LoadBrushModel: %s has invalid brush data", mod->name);
 		return;
 	}
+#else
+	Mod_SetBrushData(&brush, header, length);
+#endif
 	*mod = brush;
 	loadmodel = mod;
 

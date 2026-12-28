@@ -208,6 +208,7 @@ void COM_AddSearchPath( const char* path, const char* gamedir, int base, pack_t*
 	searchpath_t* search;
 
 	search = (searchpath_t*)calloc(1, sizeof(searchpath_t));
+#if HLGBX_FIXES
 	if (!search)
 	{
 		if (pack)
@@ -218,6 +219,7 @@ void COM_AddSearchPath( const char* path, const char* gamedir, int base, pack_t*
 		Sys_Error("COM_AddSearchPath: out of memory");
 		return;
 	}
+#endif
 
 	if (path)
 		strcpy(search->filename, path);
@@ -377,11 +379,13 @@ void COM_InitFilesystem( void )
 		dir = "";
 
 	j = strlen(dir);
+#if HLGBX_FIXES
 	if (j >= sizeof(basedir))
 	{
 		Sys_Error("COM_InitFilesystem: base directory path is too long");
 		return;
 	}
+#endif
 	strcpy(basedir, dir);
 
 	if (j > 0)
@@ -408,11 +412,13 @@ void COM_InitFilesystem( void )
 	if (!dir)
 		dir = "";
 
+#if HLGBX_FIXES
 	if (strlen(dir) >= sizeof(com_cachedir))
 	{
 		Sys_Error("COM_InitFilesystem: cache directory path is too long");
 		return;
 	}
+#endif
 	strcpy(com_cachedir, dir);
 
 //
@@ -442,11 +448,13 @@ void COM_InitFilesystem( void )
 			if (!com_argv[i] || com_argv[i][0] == '+' || com_argv[i][0] == '-')
 				break;
 
+#if HLGBX_FIXES
 			if (strlen(com_argv[i]) >= MAX_OSPATH)
 			{
 				Sys_Error("COM_InitFilesystem: search path is too long");
 				return;
 			}
+#endif
 
 			if (!strcmp(COM_FileExtension(com_argv[i]), "pak"))
 			{

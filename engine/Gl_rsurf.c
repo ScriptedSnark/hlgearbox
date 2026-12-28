@@ -266,11 +266,13 @@ void R_BuildLightMap( msurface_t* psurf, byte* dest, int stride, int localClient
 	size = smax * tmax;
 	lightmap = (color24*)psurf->samples;
 
+#if HLGBX_FIXES
 	if (size > MAX_BLOCK_LIGHTS)
 	{
 		Sys_Error("Bad lightmap dimensions");
 		return;
 	}
+#endif
 
 // set to full bright if no light data
 	if (r_fullbright.value || !cl[localClient].worldmodel->lightdata)

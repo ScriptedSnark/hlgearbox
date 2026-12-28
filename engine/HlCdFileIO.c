@@ -130,6 +130,7 @@ byte* COM_LoadFile( const char* path, int usehunk, int* pLength )
 
 	com_filesize = len;
 
+#if HLGBX_FIXES
 	if (len < 0 || sector < 0 || sectors < 0 || sectors > INT_MAX / CD_SECTOR_SIZE
 		|| len > sectors * CD_SECTOR_SIZE)
 	{
@@ -137,6 +138,7 @@ byte* COM_LoadFile( const char* path, int usehunk, int* pLength )
 		Sys_Error("COM_LoadFile: invalid sector range for %s", path);
 		return NULL;
 	}
+#endif
 
 	size = sectors * CD_SECTOR_SIZE;
 	if (size == len)

@@ -523,7 +523,11 @@ void Con_Printf( const char* fmt, ... )
 	vsnprintf(msg, sizeof(msg), fmt, argptr);
 	va_end(argptr);
 
+#if HLGBX_FIXES
 	Sys_Printf("%.*s", (int)sizeof(con_debugtext) - 1, msg);	// also echo to debugging console
+#else
+	Sys_Printf("%s", msg);	// also echo to debugging console
+#endif
 
 	// Add to redirected message
 	if (sv_redirected != RD_NONE)
