@@ -951,6 +951,7 @@ int HalfLife_RunMenuFrontend( void )
 		HLPak_Init(&pak);
 		pak.mode = HLPAK_HUNK;
 
+#if HLGBX_FIXES
 		if (!HLPak_Load(&pak, g_szFrontendPack) || HLPak_FindFile(&pak, g_szFrontendDefinition) < 0)
 		{
 			CD_StopMusic();
@@ -958,6 +959,9 @@ int HalfLife_RunMenuFrontend( void )
 			Sys_Error("Could not load frontend pak %s", g_szFrontendPack);
 			return 0;
 		}
+#else
+		HLPak_Load(&pak, g_szFrontendPack);
+#endif
 
 		HalfLife_InitFrontend(&pak);
 		HalfLife_PushInputGUI();
@@ -990,12 +994,16 @@ int HalfLife_RunPausedFrontend( void )
 		pak.length = globalpak.length;
 		pak.mode = HLPAK_FIXED;
 
+#if HLGBX_FIXES
 		if (!HLPak_Load(&pak, g_szFrontendPack) || HLPak_FindFile(&pak, g_szFrontendDefinition) < 0)
 		{
 			GlobalPak_Restore();
 			Sys_Error("Could not load frontend pak %s", g_szFrontendPack);
 			return 0;
 		}
+#else
+		HLPak_Load(&pak, g_szFrontendPack);
+#endif
 
 		HalfLife_InitFrontend(&pak);
 		HalfLife_PushInputGUI();
@@ -1005,11 +1013,15 @@ int HalfLife_RunPausedFrontend( void )
 
 		HLPak_Close(&pak);
 
+#if HLGBX_FIXES
 		if (!GlobalPak_Restore())
 		{
 			Sys_Error("Could not restore the global pak");
 			return 0;
 		}
+#else
+		GlobalPak_Restore();
+#endif
 	} while (g_pGUI->GetRestart());
 
 	return 1;
