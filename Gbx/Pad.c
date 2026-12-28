@@ -313,8 +313,10 @@ void Pad_Open( int port, int slot )
 	{
 		current->numKeys = PAD_KEY_ENTRIES;
 		current->keys = malloc(current->numKeys * sizeof(*current->keys));
+#if HLGBX_FIXES
 		if (!current->keys)
 			Sys_Error("Pad_Open: couldn't allocate input states");
+#endif
 
 		current->keysInitialized = 1;
 	}

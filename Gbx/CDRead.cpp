@@ -402,8 +402,18 @@ CD_ReadSectors
 */
 void CD_ReadSectors( int sector, int sectors, void* buffer )
 {
+#if HLGBX_FIXES
 	if (sectors && ((!cd_using_rpc && !cd_initialized && !CD_Init()) || !CD_TryReadSectors(sector, sectors, buffer)))
 		Sys_Error("CD_ReadSectors: failed reading %i sectors at %i", sectors, sector);
+#else
+	if (sectors)
+	{
+		if (!cd_using_rpc && !cd_initialized)
+			CD_Init();
+
+		CD_TryReadSectors(sector, sectors, buffer);
+	}
+#endif
 }
 
 /*

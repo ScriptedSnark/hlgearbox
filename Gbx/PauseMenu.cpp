@@ -135,6 +135,7 @@ void PauseMenu_Open( int localClient )
 
 	HLPak_Init(&g_PauseMenuPak);
 
+#if HLGBX_FIXES
 	if (!GamePak_FindFile(g_szPauseMenuPack, &pData, &length) || !HLPak_Attach(&g_PauseMenuPak, pData, length))
 	{
 		HalfLife_PopInputMode();
@@ -142,6 +143,10 @@ void PauseMenu_Open( int localClient )
 		Sys_Error("Could not load pause menu pak %s", g_szPauseMenuPack);
 		return;
 	}
+#else
+	GamePak_FindFile(g_szPauseMenuPack, &pData, &length);
+	HLPak_Attach(&g_PauseMenuPak, pData, length);
+#endif
 
 	Jade_SetMemoryCheck(0);
 	g_pPauseMenu = new CGUI;
