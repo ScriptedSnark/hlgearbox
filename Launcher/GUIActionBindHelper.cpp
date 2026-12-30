@@ -260,6 +260,7 @@ void CGUIBindHelperAction::Execute( CGUI* pGUI )
 
 	if (!strcmp(pOp, "UPDATE_BIND"))
 	{
+		// #$param0 is the Number variable string to set the to IN_KEY_NUMBER
 		CGUIFloatVariable* pBinding = GUI_BindFloatVariable(pGUI, pParser->GetToken());
 		CGUIFloatVariable* pKey = GUI_BindFloatVariable(pGUI, pParser->GetToken());
 
@@ -269,6 +270,7 @@ void CGUIBindHelperAction::Execute( CGUI* pGUI )
 
 	if (!strcmp(pOp, "UNBIND_ACTION"))
 	{
+		// # $param0 == the Number variable string corresponding to the action which will be unbound
 		CGUIVariable* pVariable = pGUI->GetVariableManager()->GetVariable(pParser->GetToken());
 
 		if (pVariable)

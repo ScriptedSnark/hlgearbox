@@ -54,6 +54,7 @@ void CGUISetGameAction::Execute( CGUI* pGUI )
 	CGUIParser* pParser = pGUI->GetParser();
 
 	pParser->Open(szParameters, -1);
+	// # $param0 == game pak name.  For example, "halflife" or "decay", not "halflife.pak" or "paks/decay.pak".
 	GamePak_SetDirectory(pParser->GetToken());
 }
 

@@ -56,6 +56,7 @@ void CGUICommand::Parse( CGUIParser* pParser )
 
 	char* pToken;
 
+	// #lol.. we have to use 'end' in lower case... CAREFUL
 	while ((pToken = pParser->GetToken()) != 0 && strcmp(pToken, "END"))
 	{
 		int fComparison = 0;

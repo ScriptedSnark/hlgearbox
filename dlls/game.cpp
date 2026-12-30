@@ -22,6 +22,9 @@ cvar_t	displaysoundlist = {"displaysoundlist","0"};
 cvar_t  mapcyclefile = {"mapcyclefile","mapcycle.txt"};
 cvar_t  servercfgfile = {"servercfgfile","server.cfg"};
 cvar_t  lservercfgfile = {"lservercfgfile","listenserver.cfg"};
+
+// #we do NOT want AI to do triangulation in decay
+// #we want AI to do triangulation in halflife
 cvar_t  triangulate = {"triangulate","1", FCVAR_SERVER };
 
 // multiplayer server rules
