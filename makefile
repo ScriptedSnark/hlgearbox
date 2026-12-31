@@ -82,29 +82,18 @@ SDK_OBJS := $(SDK_CLIENT_OBJS) $(SDK_GAME_OBJS)
 EE_OBJS := $(filter-out $(SDK_OBJS),$(sort $(SDK_ENGINE_OBJS) $(PLATFORM_OBJS)))
 
 # Compiler, linker flags, libraries
-EE_CFLAGS   := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAGS)
-EE_CXXFLAGS := -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFLAGS)
+EE_CFLAGS   := -IGbx/include -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CFLAGS)
+EE_CXXFLAGS := -IGbx/include -I$(PS2SDK)/ports/include -Iengine/ -IGbx/ -ILauncher/ $(EE_CXXFLAGS)
 EE_CFLAGS   += -fsingle-precision-constant
 EE_CXXFLAGS += -fsingle-precision-constant
 EE_CFLAGS   += -fno-toplevel-reorder
 EE_CXXFLAGS += -fno-toplevel-reorder
 EE_LDFLAGS  += -L$(PS2SDK)/ports/lib
 
-# Use PS2GL
-HLGBX_PS2GL ?= 0
-ifeq ($(HLGBX_PS2GL),1)
-  EE_CFLAGS += -DHLGBX_PS2GL=1
-  EE_CXXFLAGS += -DHLGBX_PS2GL=1
-  HLGBX_GL_LIBS := -lps2gl -lps2stuff
-else
-  EE_CFLAGS := -IGbx/include $(EE_CFLAGS)
-  EE_CXXFLAGS := -IGbx/include $(EE_CXXFLAGS)
-  HLGBX_GL_LIBS :=
-  EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/Jade/,Memory.o MiscMemory.o SystemMemory.o)
-  EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/,OpenGL.o vu1/draw.o vu1/world.o vu1/batch.o vu1/fog.o vu1/culled.o)
-endif
+EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/Jade/,Memory.o MiscMemory.o SystemMemory.o)
+EE_OBJS += $(addprefix $(OBJ_DIR)/Gbx/,OpenGL.o vu1/draw.o vu1/world.o vu1/batch.o vu1/fog.o vu1/culled.o)
 
-EE_LIBS      = -Wl,--whole-archive libhl_game.a -Wl,--no-whole-archive -Wl,--start-group $(SDK_LIBS) $(HLGBX_GL_LIBS) -lpad -lcdvd -lmc -lgraph -ldma -lstdc++ -lm -lz -Wl,--end-group
+EE_LIBS      = -Wl,--whole-archive libhl_game.a -Wl,--no-whole-archive -Wl,--start-group $(SDK_LIBS) -lpad -lcdvd -lmc -lgraph -ldma -lstdc++ -lm -lz -Wl,--end-group
 
 HLGBX_PS2SDK_OSS ?= 1
 ifeq ($(HLGBX_PS2SDK_OSS),1)

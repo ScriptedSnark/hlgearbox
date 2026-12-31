@@ -2,11 +2,7 @@
 
 #include "qgl.h"
 
-#if HLGBX_PS2GL
-#include <GL/gl.h>
-#else
 #include "../Gbx/OpenGL.h"
-#endif
 #include <string.h>
 
 void (*qglActiveTextureARB)( unsigned int texture );

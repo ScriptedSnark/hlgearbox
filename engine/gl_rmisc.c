@@ -1,8 +1,5 @@
 // r_misc.c
 
-#if HLGBX_PS2GL
-#include <kernel.h>
-#endif
 #include <GL/gl.h>
 #include <string.h>
 
@@ -135,21 +132,12 @@ R_InitParticleTexture
 void R_InitParticleTexture( void )
 {
 	int		x, y;
-#if HLGBX_PS2GL
-	GLuint	texture;
-#endif
-
 	static byte	data[8][8][4] __attribute__((aligned(64)));
 
 	//
 	// particle texture
 	//
-#if HLGBX_PS2GL
-	glGenTextures(1, &texture);
-	particletexture = texture;
-#else
 	particletexture = texture_extension_number++;
-#endif
 	GL_Bind(particletexture);
 
 	for (x = 0; x < 8; x++)
@@ -162,9 +150,6 @@ void R_InitParticleTexture( void )
 			data[y][x][3] = dottexture[x][y] * 255;
 		}
 	}
-#if HLGBX_PS2GL
-	FlushCache(WRITEBACK_DCACHE);
-#endif
 	glTexImage2D(GL_TEXTURE_2D, 0, 4, 8, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 
 	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);

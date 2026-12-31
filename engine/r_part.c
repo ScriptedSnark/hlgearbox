@@ -22,9 +22,7 @@ typedef float vec3_t[3];
 #include "server.h"
 #include "zone.h"
 #include <GL/gl.h>
-#if !HLGBX_PS2GL
 #include "../Gbx/OpenGL.h"
-#endif
 
 #define MAX_BEAMS				128		// Max simultaneous beams
 #define MAX_PARTICLES			2048	// default max # of particles at one
@@ -1368,9 +1366,7 @@ void R_RocketTrail( const float* start, const float* end, int type, int localCli
 
 extern	cvar_t	sv_gravity;
 
-#if !HLGBX_PS2GL
 glbatch_t	r_particleverts;
-#endif
 
 /*
 ===============
@@ -1388,11 +1384,7 @@ void R_DrawParticles( int localClient )
 	float			frametime;
 	vec3_t			up, right;
 	float			scale;
-#if HLGBX_PS2GL
-	int				numverts;
-#else
 	vec3_t			color, point;
-#endif
 
 	if (!r_drawparticles)
 		return;
@@ -1414,11 +1406,7 @@ void R_DrawParticles( int localClient )
 
 	R_FreeDeadParticles(&active_particles, localClient);
 
-#if HLGBX_PS2GL
-	numverts = 0;
-#else
 	GL_Bind(particletexture);
-#endif
 
 	for (p = active_particles; p; p = p->next)
 	{
@@ -1426,22 +1414,6 @@ void R_DrawParticles( int localClient )
 		{
 			unsigned short* pb;
 
-#if HLGBX_PS2GL
-			if (numverts == 0)
-			{
-				GL_Bind(particletexture);
-				glBegin(GL_TRIANGLES);
-				c_particle_starts++;
-			}
-			else if (numverts == MAX_BATCH_VERTS)
-			{
-				glEnd();
-				glBegin(GL_TRIANGLES);
-				c_particle_starts++;
-				numverts = 0;
-			}
-			numverts += 3;
-#endif
 			c_particle_verts += 3;
 
 			// hack a scale up to keep particles from disapearing
@@ -1451,15 +1423,6 @@ void R_DrawParticles( int localClient )
 			scale = 1 + scale * 0.004f;
 
 			pb = &host_basepal[4 * p->color];
-#if HLGBX_PS2GL
-			glColor4f(pb[2] * (1.0f / 255.0f), pb[1] * (1.0f / 255.0f), pb[0] * (1.0f / 255.0f), 1);
-			glTexCoord2f(0, 0);
-			glVertex3fv(p->org);
-			glTexCoord2f(1, 0);
-			glVertex3f(p->org[0] + up[0] * scale, p->org[1] + up[1] * scale, p->org[2] + up[2] * scale);
-			glTexCoord2f(0, 1);
-			glVertex3f(p->org[0] + right[0] * scale, p->org[1] + right[1] * scale, p->org[2] + right[2] * scale);
-#else
 			color[0] = pb[2] * (1.0f / 255.0f);
 			color[1] = pb[1] * (1.0f / 255.0f);
 			color[2] = pb[0] * (1.0f / 255.0f);
@@ -1470,7 +1433,6 @@ void R_DrawParticles( int localClient )
 			GL_BatchVertex(&r_particleverts, 1, 0, color, 1, point);
 			VectorMA(p->org, scale, right, point);
 			GL_BatchVertex(&r_particleverts, 0, 1, color, 1, point);
-#endif
 		}
 
 		p->org[0] += p->vel[0] * frametime;
@@ -1576,12 +1538,7 @@ void R_DrawParticles( int localClient )
 		}
 	}
 
-#if HLGBX_PS2GL
-	if (numverts)
-		glEnd();
-#else
 	GL_DrawBatch(&r_particleverts);
-#endif
 
 	R_TracerDraw(localClient);
 	R_BeamDrawList(localClient);
@@ -3506,7 +3463,6 @@ void R_ExtremeFunnel( float* org, int reverse, int count, float* angles, int loc
 	}
 }
 
-#if !HLGBX_PS2GL
 glbatch_t	r_beamverts;
 vec3_t		r_beamcolor;
 
@@ -3714,4 +3670,3 @@ void R_DrawBeamSegs( float* source, float* delta, float width, float scale, floa
 
 	gl_clientarrays = 0;
 }
-#endif

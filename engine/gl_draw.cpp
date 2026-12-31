@@ -2,11 +2,7 @@
 // vid buffer
 
 #include <GL/gl.h>
-#if HLGBX_PS2GL
-#include <GL/ps2gl.h>
-#else
 #include "../Gbx/Texture.h"
-#endif
 #include <malloc.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -37,12 +33,6 @@ typedef float vec3_t[3];
 
 extern int GUI_LoadCaptionFont( void );
 
-#if HLGBX_PS2GL
-#define GL_TEXTURE_NAME_LIMIT	PGL_MAX_TEXTURE_NAMES
-#else
-#define GL_TEXTURE_NAME_LIMIT	MAX_PS2_TEXTURES
-#endif
-
 #define PS2_CLUT_FORMAT			0x8801
 
 #define FONT_ATLAS_WIDTH		256
@@ -65,19 +55,7 @@ typedef struct
 	float		sl, tl, sh, th;
 } qpicdata_t;
 
-#if HLGBX_PS2GL
-#define GL_NEAREST_MIPMAP_NEAREST_FILTER	GL_NEAREST
-#define GL_LINEAR_MIPMAP_NEAREST_FILTER		GL_LINEAR
-#define GL_NEAREST_MIPMAP_LINEAR_FILTER		GL_NEAREST
-#define GL_LINEAR_MIPMAP_LINEAR_FILTER		GL_LINEAR
-#else
-#define GL_NEAREST_MIPMAP_NEAREST_FILTER	GL_NEAREST_MIPMAP_NEAREST
-#define GL_LINEAR_MIPMAP_NEAREST_FILTER		GL_LINEAR_MIPMAP_NEAREST
-#define GL_NEAREST_MIPMAP_LINEAR_FILTER		GL_NEAREST_MIPMAP_LINEAR
-#define GL_LINEAR_MIPMAP_LINEAR_FILTER		GL_LINEAR_MIPMAP_LINEAR
-#endif
-
-int		gl_filter_min = GL_LINEAR_MIPMAP_LINEAR_FILTER;
+int		gl_filter_min = GL_LINEAR_MIPMAP_LINEAR;
 int		gl_filter_max = GL_LINEAR;
 
 typedef struct
@@ -145,7 +123,7 @@ GL_Bind
 */
 void GL_Bind( int texnum )
 {
-	if (texnum < 0 || texnum >= GL_TEXTURE_NAME_LIMIT)
+	if (texnum < 0 || texnum >= MAX_PS2_TEXTURES)
 		return;
 	if (currenttexture == texnum)
 		return;
@@ -326,10 +304,10 @@ typedef struct
 quake_mode_t modes[] = {
 	{ "GL_NEAREST", GL_NEAREST, GL_NEAREST },
 	{ "GL_LINEAR", GL_LINEAR, GL_LINEAR },
-	{ "GL_NEAREST_MIPMAP_NEAREST", GL_NEAREST_MIPMAP_NEAREST_FILTER, GL_NEAREST },
-	{ "GL_LINEAR_MIPMAP_NEAREST", GL_LINEAR_MIPMAP_NEAREST_FILTER, GL_LINEAR },
-	{ "GL_NEAREST_MIPMAP_LINEAR", GL_NEAREST_MIPMAP_LINEAR_FILTER, GL_NEAREST },
-	{ "GL_LINEAR_MIPMAP_LINEAR", GL_LINEAR_MIPMAP_LINEAR_FILTER, GL_LINEAR }
+	{ "GL_NEAREST_MIPMAP_NEAREST", GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST },
+	{ "GL_LINEAR_MIPMAP_NEAREST", GL_LINEAR_MIPMAP_NEAREST, GL_LINEAR },
+	{ "GL_NEAREST_MIPMAP_LINEAR", GL_NEAREST_MIPMAP_LINEAR, GL_NEAREST },
+	{ "GL_LINEAR_MIPMAP_LINEAR", GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR }
 };
 
 /*
@@ -1253,7 +1231,7 @@ void GL_UploadTexture( int texnum, int width, int height, const unsigned char* d
 {
 	int		i;
 
-	if (texnum < 0 || texnum >= GL_TEXTURE_NAME_LIMIT)
+	if (texnum < 0 || texnum >= MAX_PS2_TEXTURES)
 		return;
 
 	GL_Bind(texnum);
@@ -1378,9 +1356,6 @@ int GL_LoadTexture( char* identifier, int textureType, int width, int height, un
 {
 	int			i;
 	gltexture_t* glt, * slot;
-#if HLGBX_PS2GL
-	GLuint		texnum;
-#endif
 
 	if (!identifier || strlen(identifier) >= sizeof(glt->identifier))
 		return 0;
@@ -1442,25 +1417,11 @@ tryagain:
 			return 0;
 		}
 
-#if HLGBX_PS2GL
-		texnum = 0;
-		glGenTextures(1, &texnum);
-		if (!texnum || texnum >= GL_TEXTURE_NAME_LIMIT)
-		{
-			Sys_Error("Texture Overflow: MAX_GLTEXTURES");
-			return 0;
-		}
-#endif
-
 		glt = &gltextures[numgltextures];
 		numgltextures++;
 
-#if HLGBX_PS2GL
-		glt->texnum = texnum;
-#else
 		glt->texnum = texture_extension_number;
 		texture_extension_number++;
-#endif
 	}
 
 	strcpy(glt->identifier, identifier);

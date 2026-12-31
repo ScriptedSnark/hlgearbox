@@ -11,20 +11,13 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 echo "Building Docker image 'hlps2-builder'..."
-ps2gl_source=${1:-../ps2gl}
-if [[ ! -f "$ps2gl_source/CMakeLists.txt" ]]; then
-  echo "Usage: $0 /path/to/ps2gl" >&2
-  exit 1
-fi
-
-if docker buildx build --load --build-context "ps2gl=$ps2gl_source" -t hlps2-builder .; then
-  echo "Docker image build done."
-else
+if ! docker build -t hlps2-builder .; then
   rc=$?
   echo "Docker build failed with exit code $rc." >&2
   popd >/dev/null
   exit $rc
 fi
 
+echo "Docker image build done."
 popd >/dev/null
 exit 0

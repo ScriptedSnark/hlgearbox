@@ -1,10 +1,6 @@
 // gl_warp.c -- sky and water polygons
 
-#if HLGBX_PS2GL
-#include <GL/ps2gl.h>
-#else
 #include <GL/gl.h>
-#endif
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -81,11 +77,7 @@ void D_SetFadeColor( int r, int g, int b, int fog )
 
 //===============================================================
 
-#if HLGBX_PS2GL
-GLuint	sky_texture_names[6];
-#else
 #define SKY_TEX		1001
-#endif
 int		gSkyTexNumber[6];
 
 // 3dstudio environment map names
@@ -114,11 +106,6 @@ void R_LoadSkys( void )
 	if (COM_PackedFileSize(name) <= 0)
 		Cvar_Set("cl_skyname", "desert");
 
-#if HLGBX_PS2GL
-	if (!sky_texture_names[0])
-		glGenTextures(6, sky_texture_names);
-#endif
-
 	for (i = 0; i < 6; i++)
 	{
 		snprintf(name, sizeof(name), "gfx/env/%s%s.psi", cl_skyname.string, suf[i]);
@@ -131,11 +118,7 @@ void R_LoadSkys( void )
 		width = image[24] | (image[25] << 8);
 		height = image[26] | (image[27] << 8);
 
-#if HLGBX_PS2GL
-		gSkyTexNumber[i] = sky_texture_names[i];
-#else
 		gSkyTexNumber[i] = SKY_TEX + i;
-#endif
 		GL_Bind(gSkyTexNumber[i]);
 
 		if (type == SKY_IMAGE_INDEXED && size >= SKY_IMAGE_HEADER + SKY_IMAGE_PALETTE_SIZE)
@@ -405,7 +388,7 @@ void R_DrawSkyChain( msurface_t* s )
 
 			for (i = 0; i < p->numverts; i++)
 			{
-				v = p->verts + 3 * GL_PolyVertex(p->numverts, i);
+				v = p->verts + 3 * i;
 				VectorSubtract(v, r_origin, verts[i]);
 			}
 
@@ -490,44 +473,6 @@ void MakeSkyVec( float s, float t, int axis )
 	glVertex3fv(v);
 }
 
-#if HLGBX_PS2GL
-#define SKY_GRID		0.25f
-
-/*
-=================
-R_DrawSkyFace
-=================
-*/
-void R_DrawSkyFace( int axis )
-{
-	float	s, t;
-	float	s1, s2, t1, t2;
-
-	for (s = -1; s < 1; s += SKY_GRID)
-	{
-		s1 = s > skymins[0][axis] ? s : skymins[0][axis];
-		s2 = s + SKY_GRID < skymaxs[0][axis] ? s + SKY_GRID : skymaxs[0][axis];
-		if (s1 >= s2)
-			continue;
-
-		for (t = -1; t < 1; t += SKY_GRID)
-		{
-			t1 = t > skymins[1][axis] ? t : skymins[1][axis];
-			t2 = t + SKY_GRID < skymaxs[1][axis] ? t + SKY_GRID : skymaxs[1][axis];
-			if (t1 >= t2)
-				continue;
-
-			glBegin(GL_QUADS);
-			MakeSkyVec(s1, t1, axis);
-			MakeSkyVec(s1, t2, axis);
-			MakeSkyVec(s2, t2, axis);
-			MakeSkyVec(s2, t1, axis);
-			glEnd();
-		}
-	}
-}
-#endif
-
 /*
 =================
 R_DrawSkyBox
@@ -591,16 +536,12 @@ void R_DrawSkyBox( void )
 		c_misc_starts++;
 		c_misc_verts += 4;
 
-#if HLGBX_PS2GL
-		R_DrawSkyFace(i);
-#else
 		glBegin(GL_QUADS);
 		MakeSkyVec(skymins[0][i], skymins[1][i], i);
 		MakeSkyVec(skymins[0][i], skymaxs[1][i], i);
 		MakeSkyVec(skymaxs[0][i], skymaxs[1][i], i);
 		MakeSkyVec(skymaxs[0][i], skymins[1][i], i);
 		glEnd();
-#endif
 	}
 
 	glDepthMask(GL_TRUE);

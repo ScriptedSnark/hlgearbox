@@ -84,28 +84,10 @@ void Jade_SystemFree( void* buffer );
 }
 #endif
 
-#if !HLGBX_PS2GL
 #define malloc( size )			Jade_MallocFile(size, __FILE__, __LINE__)
 #define memalign( align, size )	Jade_AlignedMallocFile(size, align, __FILE__, __LINE__)
 #define calloc( count, size )	Jade_CallocFile(count, size, __FILE__, __LINE__)
 #define realloc( buffer, size )	Jade_ReallocFile(buffer, size, __FILE__, __LINE__)
 #define free( buffer )			Jade_Free(buffer)
-#else
-#define Jade_AlignedFree( buffer )	free(buffer)
-#define Jade_MiscCalloc( count, size )	calloc(count, size)
-#define Jade_MiscFree( buffer )	free(buffer)
-#define Jade_MallocTag( size, tag )	malloc(size)
-#define Jade_InitMemory( size )
-#define Jade_InitMiscMemory( size )
-#define Jade_OpenOutOfMemoryReport( name )
-#define Jade_ReportMemory( name )
-#define Jade_ReportMiscMemory( name )
-#define Jade_SetMemoryHint( hint )
-#define Jade_PushMemoryHint( )
-#define Jade_PopMemoryHint( )
-#define Jade_SetMemoryCheck( check )
-#define Jade_CheckMemory( )
-#define Jade_ToggleMemoryCheck( )
-#endif
 
 #endif

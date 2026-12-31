@@ -76,19 +76,6 @@ texturestate_t g_TextureState[2];
 int g_iIntensityClut;
 unsigned int* g_pIntensityPalette;
 
-#if HLGBX_PS2GL
-int g_fTexturePAL;
-int g_iGsContext;
-short g_iGsFrameBase, g_iGsFrameFormat, g_iGsFrameWidth;
-short g_iGsDepthBase, g_iGsDepthFormat;
-int g_iGsAlphaTest, g_iGsAlphaFunc, g_iGsAlphaRef;
-int g_iGsDepthMask, g_iGsDepthFunc;
-int g_iGsBlendA, g_iGsBlendB, g_iGsBlendC, g_iGsBlendD, g_iGsBlendFix;
-unsigned int g_iGsFogColor, g_iGsFrameMask;
-int g_iGsWrapS, g_iGsWrapT;
-int g_iTextureEnv;
-#endif
-
 int g_iTextureUploadBuffer;
 int g_OldTextureVRAM[2 + MAX_TEXTURE_MIPMAPS];
 

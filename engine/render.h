@@ -90,7 +90,6 @@ extern int r_fogging;
 extern mleaf_t* r_viewleaf[MAX_LOCAL_CLIENTS];
 extern mleaf_t* r_oldviewleaf[MAX_LOCAL_CLIENTS];
 extern int d_lightstylevalue[256];	// 8.8 fraction of base light value
-extern float r_xfrustum, r_yfrustum;
 extern float gldepthmin, gldepthmax;
 
 extern int glwidth, glheight;
@@ -198,7 +197,6 @@ void GL_AllocLightmaps( void );
 int GL_SurfaceDisplayListSize( int numverts );
 void GL_AllocSurfaceDisplayLists( int size );
 void GL_BuildLightmaps( int localClient );
-int GL_PolyVertex( int numverts, int vertex );
 
 #ifdef __cplusplus
 }

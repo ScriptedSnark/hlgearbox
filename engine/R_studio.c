@@ -1,9 +1,7 @@
 // r_studio.c: routines for setting up to draw 3DStudio models
 
 #include <GL/gl.h>
-#if !HLGBX_PS2GL
 #include "../Gbx/OpenGL.h"
-#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2580,7 +2578,6 @@ void R_StudioSetupModel( int bodypart )
 	psubmodel = (mstudiomodel_t*)((byte*)pstudiohdr + pbodypart->modelindex) + index;
 }
 
-#if !HLGBX_PS2GL
 /*
 ====================
 R_StudioInFrustum
@@ -2601,7 +2598,6 @@ int R_StudioInFrustum( void )
 
 	return TRUE;
 }
-#endif
 
 int R_StudioCheckLod( int localClient );
 
@@ -2684,10 +2680,8 @@ int R_StudioDrawModel( int flags, int localClient, int checkbbox )
 
 	if (flags & STUDIO_RENDER)
 	{
-#if !HLGBX_PS2GL
 		if (host_numclients == 1 && strcmp(currententity->model->name, "models/barnacle.dol") && R_StudioInFrustum())
 			glHint(GL_CLIP_VOLUME_CLIPPING_HINT_EXT, GL_FASTEST);
-#endif
 
 		lighting.plightvec = dir;
 		R_StudioDynamicLight(currententity, &lighting, localClient);
@@ -2703,9 +2697,7 @@ int R_StudioDrawModel( int flags, int localClient, int checkbbox )
 
 		R_StudioRenderModel();
 
-#if !HLGBX_PS2GL
 		glHint(GL_CLIP_VOLUME_CLIPPING_HINT_EXT, GL_NICEST);
-#endif
 
 		if (currententity->weaponmodel)
 		{
@@ -3610,10 +3602,8 @@ void R_StudioRenderFinal( void )
 
 	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 
-#if !HLGBX_PS2GL
 	if (gl_affinemodels.value)
 		glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
-#endif
 
 	if (g_ForcedFaceFlags)
 		rendermode = kRenderTransAdd;
@@ -3681,10 +3671,8 @@ void R_StudioRenderFinal( void )
 
 	glShadeModel(GL_FLAT);
 
-#if !HLGBX_PS2GL
 	if (gl_affinemodels.value)
 		glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-#endif
 
 	glPopMatrix();
 }
@@ -4062,9 +4050,7 @@ int R_StudioCheckLod( int localClient )
 	return TRUE;
 }
 
-#if !HLGBX_PS2GL
 glbatch_t	r_studioverts;
-#endif
 
 /*
 ================
@@ -4073,12 +4059,10 @@ R_StudioBind
 */
 void R_StudioBind( int texnum )
 {
-#if !HLGBX_PS2GL
 	extern int currenttexture;
 
 	if (currenttexture != texnum)
 		GL_DrawBatch(&r_studioverts);
-#endif
 	GL_Bind(texnum);
 }
 
@@ -4089,10 +4073,6 @@ R_StudioBeginStrip
 */
 int R_StudioBeginStrip( int numverts )
 {
-#if HLGBX_PS2GL
-	glBegin(numverts < 0 ? GL_TRIANGLE_FAN : GL_TRIANGLE_STRIP);
-	return abs(numverts);
-#else
 	if (numverts < 0)
 	{
 		numverts = -numverts;
@@ -4103,7 +4083,6 @@ int R_StudioBeginStrip( int numverts )
 		GL_AddToBatch(&r_studioverts, numverts, GS_PRIM_TRIANGLE_STRIP, GL_ARRAYS_FLOAT4);
 	}
 	return numverts;
-#endif
 }
 
 /*
@@ -4113,29 +4092,10 @@ R_StudioVertex
 */
 static inline void R_StudioVertex( float s, float t, const float* color, const float* position )
 {
-#if HLGBX_PS2GL
-	glTexCoord2f(s, t);
-	if (color)
-		glColor4f(color[0], color[1], color[2], r_blend);
-	glVertex3f(position[0], position[1], position[2]);
-#else
 	if (color)
 		GL_BatchVertex(&r_studioverts, s, t, color, r_blend, position);
 	else
 		GL_BatchVertex(&r_studioverts, s, t, gl_color, gl_color[3], position);
-#endif
-}
-
-/*
-================
-R_StudioEndStrip
-================
-*/
-static inline void R_StudioEndStrip( void )
-{
-#if HLGBX_PS2GL
-	glEnd();
-#endif
 }
 
 
@@ -4288,8 +4248,6 @@ void R_StudioDrawPoints( void )
 					av = &pauxverts[ptricmds[0]];
 					R_StudioVertex(chrome[g_NormalIndex[ptricmds[0]]][0] * s, chrome[g_NormalIndex[ptricmds[0]]][1] * t, NULL, av->fv);
 				}
-
-				R_StudioEndStrip();
 			}
 		}
 		else if (flags & STUDIO_NF_CHROME)
@@ -4309,8 +4267,6 @@ void R_StudioDrawPoints( void )
 					av = &pauxverts[ptricmds[0]];
 					R_StudioVertex(chrome[ptricmds[1]][0] * s, chrome[ptricmds[1]][1] * t, lv, av->fv);
 				}
-
-				R_StudioEndStrip();
 			}
 		}
 		else
@@ -4333,15 +4289,11 @@ void R_StudioDrawPoints( void )
 					av = &pauxverts[ptricmds[0]];
 					R_StudioVertex(ptricmds[2] * s, ptricmds[3] * t, lv, av->fv);
 				}
-
-				R_StudioEndStrip();
 			}
 		}
 	}
 
-#if !HLGBX_PS2GL
 	GL_DrawBatch(&r_studioverts);
-#endif
 }
 
 /*

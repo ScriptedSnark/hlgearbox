@@ -369,9 +369,7 @@ void CGUI::DrawBegin( void )
 	if (!GL_BeginRendering(&x, &y, &width, &height))
 		return;
 
-#if !HLGBX_PS2GL
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-#endif
 	glViewport(x, y, width, height);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
