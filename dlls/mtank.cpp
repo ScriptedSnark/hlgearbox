@@ -6,6 +6,21 @@
 #include "weapons.h"
 #include "MethodPointerTable.h"
 
+enum
+{
+	MTANK_IDLE,
+	MTANK_FIRE,
+	MTANK_ACTIVE,
+	MTANK_REVERSE = 4,
+	MTANK_DIE
+};
+
+#define MTANK_CTRL_PITCH	0
+#define MTANK_CTRL_YAW		1
+
+#define MTANK_ATTACH_MUZZLE	0
+#define MTANK_ATTACH_EYES	1
+
 class CMTankShell : public CBaseEntity
 {
 public:
@@ -192,13 +207,13 @@ void CMTank::Spawn( void )
 	pev->health = 1000;
 	pev->nextthink = gpGlobals->time + 1.0f;
 	pev->movetype = MOVETYPE_FLY;
-	pev->sequence = 0;
+	pev->sequence = MTANK_IDLE;
 	pev->frame = 0;
 	pev->solid = SOLID_SLIDEBOX;
 	pev->takedamage = DAMAGE_AIM;
 
 	Vector vecEyes, vecAngles;
-	GetAttachment( 1, vecEyes, vecAngles );
+	GetAttachment( MTANK_ATTACH_EYES, vecEyes, vecAngles );
 	pev->view_ofs = vecEyes - pev->origin;
 
 	pev->mins = Vector( -200, -200, 0 );
@@ -209,8 +224,8 @@ void CMTank::Spawn( void )
 	SetUse( &CMTank::TankUse );
 
 	ResetSequenceInfo();
-	SetBoneController( 0, 0 );
-	SetBoneController( 1, 0 );
+	SetBoneController( MTANK_CTRL_PITCH, 0 );
+	SetBoneController( MTANK_CTRL_YAW, 0 );
 
 	m_flFieldOfView = -1;
 
@@ -237,8 +252,8 @@ void CMTank::TankUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE us
 
 void CMTank::InitializeThink( void )
 {
-	SetBoneController( 0, 0 );
-	SetBoneController( 1, 0 );
+	SetBoneController( MTANK_CTRL_PITCH, 0 );
+	SetBoneController( MTANK_CTRL_YAW, 0 );
 
 	if ( !m_iBaseTurnRate )
 		m_iBaseTurnRate = 30;
@@ -353,14 +368,14 @@ void CMTank::ActiveThink( void )
 	if ( DotProduct( vecDir.Normalize(), gpGlobals->v_forward ) > 0.866f && gpGlobals->time >= m_flNextFireTime )
 	{
 		Vector vecMuzzle, vecMuzzleAngles;
-		GetAttachment( 0, vecMuzzle, vecMuzzleAngles );
+		GetAttachment( MTANK_ATTACH_MUZZLE, vecMuzzle, vecMuzzleAngles );
 
-		SetTankSequence( 1 );
+		SetTankSequence( MTANK_FIRE );
 		Fire( vecMuzzle, gpGlobals->v_forward );
 		m_flNextFireTime = gpGlobals->time + m_flFireRate;
 	}
 	else
-		SetTankSequence( 2 );
+		SetTankSequence( MTANK_ACTIVE );
 
 	if ( fVisible )
 	{
@@ -466,18 +481,18 @@ void CMTank::SetTankSequence( int sequence )
 	if ( pev->sequence == sequence )
 		return;
 
-	if ( sequence <= 0 || sequence >= 3 || (pev->sequence != 1 && pev->sequence != 2) )
+	if ( sequence <= MTANK_IDLE || sequence > MTANK_ACTIVE || (pev->sequence != MTANK_FIRE && pev->sequence != MTANK_ACTIVE) )
 		pev->frame = 0;
 
 	pev->sequence = sequence;
 	ResetSequenceInfo();
 
-	if ( sequence == 4 )
+	if ( sequence == MTANK_REVERSE )
 	{
 		pev->frame = 255;
 		pev->framerate = -1;
 	}
-	else if ( sequence == 5 )
+	else if ( sequence == MTANK_DIE )
 		pev->framerate = 1;
 }
 
@@ -513,7 +528,7 @@ void CMTank::DeathThink( void )
 	pev->nextthink = gpGlobals->time + 0.1f;
 
 	if ( pev->deadflag != DEAD_DEAD )
-		SetTankSequence( 5 );
+		SetTankSequence( MTANK_DIE );
 
 	if ( gpGlobals->time < pev->dmgtime + RANDOM_FLOAT( 0, 2 ) )
 	{
@@ -579,7 +594,7 @@ BOOL CMTank::MoveTurret( void )
 		if ( direction == 1 ? m_vecGoalAngles.x < m_vecCurAngles.x : m_vecCurAngles.x < m_vecGoalAngles.x )
 			m_vecCurAngles.x = m_vecGoalAngles.x;
 
-		SetBoneController( 0, m_iOrientation ? m_vecCurAngles.x : -m_vecCurAngles.x );
+		SetBoneController( MTANK_CTRL_PITCH, m_iOrientation ? m_vecCurAngles.x : -m_vecCurAngles.x );
 		fMoved = TRUE;
 	}
 
@@ -615,9 +630,9 @@ BOOL CMTank::MoveTurret( void )
 			m_vecCurAngles.y = m_vecGoalAngles.y;
 
 		if ( m_iOrientation )
-			SetBoneController( 1, pev->angles.y - 180 - m_vecCurAngles.y );
+			SetBoneController( MTANK_CTRL_YAW, pev->angles.y - 180 - m_vecCurAngles.y );
 		else
-			SetBoneController( 1, m_vecCurAngles.y - pev->angles.y );
+			SetBoneController( MTANK_CTRL_YAW, m_vecCurAngles.y - pev->angles.y );
 
 		fMoved = TRUE;
 	}

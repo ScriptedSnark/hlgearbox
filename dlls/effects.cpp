@@ -1707,11 +1707,11 @@ CTargetingSpot *CreateTargetingSpot( int playerIndex )
 	pSpot->pev->movetype = MOVETYPE_NONE;
 	pSpot->pev->solid = SOLID_NOT;
 	pSpot->pev->rendermode = kRenderTransAdd;
-	if ( playerIndex == 3 )
+	if ( playerIndex == PLAYERCOLOR_ISLAVE )
 		pSpot->pev->rendercolor = Vector( 0, 160, 0 );
 	else if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsDeathmatch() )
 		pSpot->pev->rendercolor = Vector( 255, 160, 0 );
-	else if ( playerIndex == 1 )
+	else if ( playerIndex == PLAYERCOLOR_FIRST )
 		pSpot->pev->rendercolor = Vector( 160, 160, 192 );
 	else
 		pSpot->pev->rendercolor = Vector( 255, 128, 64 );
@@ -1839,11 +1839,11 @@ CBaseEntity *CreateUseableGraphic( CBaseEntity *pTarget, int iPlayer )
 
 	pGraphic->pev->origin = vecOrigin;
 	UTIL_SetOrigin( pGraphic->pev, vecOrigin );
-	if ( iPlayer == 3 )
+	if ( iPlayer == PLAYERCOLOR_ISLAVE )
 		pGraphic->pev->rendercolor = Vector( 0, 160, 0 );
 	else if ( !g_pGameRules->IsCoOp() && !g_pGameRules->IsDeathmatch() )
 		pGraphic->pev->rendercolor = Vector( 255, 160, 0 );
-	else if ( iPlayer == 1 )
+	else if ( iPlayer == PLAYERCOLOR_FIRST )
 		pGraphic->pev->rendercolor = Vector( 160, 160, 192 );
 	else
 		pGraphic->pev->rendercolor = Vector( 255, 128, 64 );
@@ -2650,6 +2650,13 @@ void CEnvFunnel::Spawn( void )
 	pev->effects = EF_NODRAW;
 }
 
+enum
+{
+	FUNNEL_BEGIN = 1,
+	FUNNEL_ACCELERATE,
+	FUNNEL_FINISH
+};
+
 class CEnvExtremeFunnel : public CBaseEntity
 {
 public:
@@ -2682,7 +2689,7 @@ void CEnvExtremeFunnel::Spawn( void )
 	pev->solid = SOLID_NOT;
 	pev->effects = EF_NODRAW;
 
-	m_iStage = 1;
+	m_iStage = FUNNEL_BEGIN;
 	m_flInterval = 2.5f;
 	m_iCount = 1;
 }
@@ -2692,15 +2699,15 @@ void CEnvExtremeFunnel::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_
 	m_flLastUse = gpGlobals->time;
 	switch ( m_iStage )
 	{
-	case 1:
+	case FUNNEL_BEGIN:
 		SetThink( &CEnvExtremeFunnel::BeginThink );
 		pev->nextthink = gpGlobals->time;
 		break;
-	case 2:
+	case FUNNEL_ACCELERATE:
 		SetThink( &CEnvExtremeFunnel::AccelerateThink );
 		pev->nextthink = gpGlobals->time;
 		break;
-	case 3:
+	case FUNNEL_FINISH:
 		SetThink( &CEnvExtremeFunnel::FinishThink );
 		pev->nextthink = gpGlobals->time + 1.0f;
 		break;

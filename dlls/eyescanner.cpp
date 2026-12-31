@@ -5,6 +5,13 @@
 
 #define SF_EYESCANNER_LOCKED 1
 
+enum
+{
+	EYESCANNER_IDLE,
+	EYESCANNER_OPENING,
+	EYESCANNER_CLOSING
+};
+
 class CEyeScanner : public CBaseToggle
 {
 public:
@@ -110,22 +117,22 @@ void CEyeScanner::Animate( void )
 
 	if ( m_fSequenceFinished )
 	{
-		if ( m_iMoving == 1 )
+		if ( m_iMoving == EYESCANNER_OPENING )
 		{
 			pev->sequence = LookupSequence( "idle_OPEN" );
 			pev->frame = 0;
 			ResetSequenceInfo();
 
-			m_iMoving = 0;
+			m_iMoving = EYESCANNER_IDLE;
 			m_flStopUseTime = gpGlobals->time + 2.5f;
 		}
-		else if ( m_iMoving == 2 )
+		else if ( m_iMoving == EYESCANNER_CLOSING )
 		{
 			pev->sequence = LookupSequence( "idle_CLOSED" );
 			pev->frame = 0;
 			ResetSequenceInfo();
 
-			m_iMoving = 0;
+			m_iMoving = EYESCANNER_IDLE;
 
 			SetThink( NULL );
 			pev->nextthink = gpGlobals->time;
@@ -155,7 +162,7 @@ void CEyeScanner::Animate( void )
 			pev->frame = 0;
 			ResetSequenceInfo();
 
-			m_iMoving = 2;
+			m_iMoving = EYESCANNER_CLOSING;
 		}
 	}
 }
@@ -172,7 +179,7 @@ void CEyeScanner::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE u
 	pev->nextthink = gpGlobals->time + 0.1f;
 
 	m_pActivator = pActivator;
-	m_iMoving = 1;
+	m_iMoving = EYESCANNER_OPENING;
 
 	pev->sequence = LookupSequence( "ACTIVATE" );
 	pev->frame = 0;

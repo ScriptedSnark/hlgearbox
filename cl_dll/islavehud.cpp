@@ -66,26 +66,26 @@ void CHudISlave::DrawCrosshair( int localClient )
 {
 	switch ( m_iState )
 	{
-	case 3:
+	case ISLAVEHUD_ARMED:
 		DrawCrosshairSprite( localClient, m_iCharged, 0, 255, 0, 0 );
 		// Fall through
 
-	case 1:
+	case ISLAVEHUD_READY:
 		DrawCrosshairSprite( localClient, m_iInner, -2, 96, 128, 16 );
 		// Fall through
 
-	case 2:
+	case ISLAVEHUD_CHARGING:
 		DrawCrosshairSprite( localClient, m_iOuter, -2, 96, 128, 16 );
 		break;
 
-	case 0:
+	case ISLAVEHUD_IDLE:
 		break;
 
 	default:
 		return;
 	}
 
-	if ( m_iState == 3 )
+	if ( m_iState == ISLAVEHUD_ARMED )
 		DrawCrosshairSprite( localClient, m_iCenter, 0, 255, 0, 0 );
 	else
 		DrawCrosshairSprite( localClient, m_iCenter, 0, 96, 128, 16 );

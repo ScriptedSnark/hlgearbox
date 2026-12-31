@@ -378,6 +378,16 @@ CWallHealthNewCanister *HealthChargerCanisterCreate( Vector vecOrigin, Vector ve
 	return pCanister;
 }
 
+enum
+{
+	CHARGER_NONE,
+	CHARGER_REST,
+	CHARGER_READY
+};
+
+#define CHARGER_CTRL_ARM	0
+#define CHARGER_CTRL_EYE	1
+
 class CWallHealthNew : public CBaseToggle
 {
 public:
@@ -499,7 +509,7 @@ void CWallHealthNew::Spawn( void )
 
 	m_flNextReactivate = 0;
 	m_fPlayerIsNear = FALSE;
-	m_iIdleState = 0;
+	m_iIdleState = CHARGER_NONE;
 	m_fLightsOn = FALSE;
 
 	pev->movetype = MOVETYPE_PUSH;
@@ -508,8 +518,8 @@ void CWallHealthNew::Spawn( void )
 	pev->frame = 0;
 	ResetSequenceInfo();
 
-	SetBoneController( 0, 0 );
-	SetBoneController( 1, 0 );
+	SetBoneController( CHARGER_CTRL_ARM, 0 );
+	SetBoneController( CHARGER_CTRL_EYE, 0 );
 	m_flOffTime = 0;
 	m_flCurrentArmYaw = m_flIdealArmYaw = 0;
 	m_flCurrentEyeYaw = m_flIdealEyeYaw = 0;
@@ -742,25 +752,25 @@ void CWallHealthNew::Animate( void )
 	StudioFrameAdvance();
 	if ( m_fSequenceFinished )
 	{
-		if ( m_fPlayerIsNear && m_iIdleState == 2 && m_iOn )
+		if ( m_fPlayerIsNear && m_iIdleState == CHARGER_READY && m_iOn )
 		{
 			pev->sequence = LookupSequence( "shot_idle" );
 			pev->frame = 0;
 			ResetSequenceInfo();
 		}
-		else if ( m_fPlayerIsNear && m_iIdleState != 2 && !m_iOn )
+		else if ( m_fPlayerIsNear && m_iIdleState != CHARGER_READY && !m_iOn )
 		{
 			pev->sequence = LookupSequence( "prep_shot" );
 			pev->frame = 0;
 			ResetSequenceInfo();
-			m_iIdleState = 2;
+			m_iIdleState = CHARGER_READY;
 		}
-		else if ( !m_fPlayerIsNear && m_iIdleState != 1 && !m_iOn )
+		else if ( !m_fPlayerIsNear && m_iIdleState != CHARGER_REST && !m_iOn )
 		{
 			pev->sequence = LookupSequence( "still" );
 			pev->frame = 0;
 			ResetSequenceInfo();
-			m_iIdleState = 1;
+			m_iIdleState = CHARGER_REST;
 		}
 	}
 
@@ -790,7 +800,7 @@ void CWallHealthNew::Animate( void )
 			else
 				m_flCurrentArmYaw += min( m_flIdealArmYaw - m_flCurrentArmYaw, 5.0f );
 			m_flCurrentArmYaw = m_flIdealArmYaw;
-			SetBoneController( 0, m_flCurrentArmYaw );
+			SetBoneController( CHARGER_CTRL_ARM, m_flCurrentArmYaw );
 		}
 		if ( m_flIdealEyeYaw != m_flCurrentEyeYaw )
 		{
@@ -799,13 +809,13 @@ void CWallHealthNew::Animate( void )
 			else
 				m_flCurrentEyeYaw += min( m_flIdealEyeYaw - m_flCurrentEyeYaw, 5.0f );
 			m_flCurrentEyeYaw = m_flIdealEyeYaw;
-			SetBoneController( 1, m_flCurrentEyeYaw );
+			SetBoneController( CHARGER_CTRL_EYE, m_flCurrentEyeYaw );
 		}
 	}
 	else if ( m_fPlayerIsNear )
 	{
 		m_flIdealArmYaw = 0;
-		SetBoneController( 0, 0 );
+		SetBoneController( CHARGER_CTRL_ARM, 0 );
 
 		pev->sequence = LookupSequence( "retract_arm" );
 		pev->frame = 0;

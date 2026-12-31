@@ -64,6 +64,13 @@
 #define TEAM_NAME_LENGTH	16
 #define MAX_SWARM_NODE_HISTORY	11
 #define MAX_FAKECLIENT_TRAIL	6
+#define PLAYER_HEAD_GROUP		1
+
+enum
+{
+	COOP_GINA = 1,
+	COOP_COLETTE
+};
 
 typedef enum
 {

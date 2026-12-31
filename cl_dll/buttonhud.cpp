@@ -130,7 +130,7 @@ int FindControllerBinding( const char *command )
 		if ( !numKeys )
 			return 0;
 
-		if ( key >= 210 && key < 336 )
+		if ( key >= K_PAD_UP && key < K_PAD_END )
 			return key;
 
 		if ( finished )
@@ -233,117 +233,117 @@ int CHudButton::Draw( float flTime, int localClient, int iDrawFlags )
 	{
 		switch ( keys[i] )
 		{
-		case 210:
+		case K_PAD_UP:
 			DrawSprite( localClient, BUTTON_UP, x + 24, 115 );
 			break;
 
-		case 211:
+		case K_PAD_DOWN:
 			DrawSprite( localClient, BUTTON_DOWN, x + 24, 127 );
 			break;
 
-		case 212:
+		case K_PAD_LEFT:
 			DrawSprite( localClient, BUTTON_RIGHT, x + 17, 121 );
 			break;
 
-		case 213:
+		case K_PAD_RIGHT:
 			DrawSprite( localClient, BUTTON_LEFT, x + 30, 121 );
 			break;
 
-		case 214:
+		case K_PAD_TRIANGLE:
 			DrawSprite( localClient, BUTTON_FACE, x + 95, 110 );
 			break;
 
-		case 215:
+		case K_PAD_X:
 			DrawSprite( localClient, BUTTON_FACE, x + 96, 128 );
 			break;
 
-		case 216:
+		case K_PAD_SQUARE:
 			DrawSprite( localClient, BUTTON_FACE, x + 85, 119 );
 			break;
 
-		case 217:
+		case K_PAD_CIRCLE:
 			DrawSprite( localClient, BUTTON_FACE, x + 106, 117 );
 			break;
 
-		case 218:
+		case K_PAD_L1:
 			DrawSprite( localClient, BUTTON_TOP1, x + 17, 87 );
 			break;
 
-		case 219:
+		case K_PAD_L2:
 			DrawSprite( localClient, BUTTON_TOP2, x + 19, 75 );
 			break;
 
-		case 220:
+		case K_PAD_L3:
 			DrawSprite( localClient, BUTTON_ANALOG_DOWN, x + 40, 136 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_DOWN_SMALL, x + 41, 141 );
 			break;
 
-		case 221:
+		case K_PAD_R1:
 			DrawSprite( localClient, BUTTON_TOP1, x + 94, 87 );
 			break;
 
-		case 222:
+		case K_PAD_R2:
 			DrawSprite( localClient, BUTTON_TOP2, x + 94, 75 );
 			break;
 
-		case 223:
+		case K_PAD_R3:
 			DrawSprite( localClient, BUTTON_ANALOG_DOWN, x + 77, 136 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_DOWN_SMALL, x + 78, 141 );
 			break;
 
-		case 224:
+		case K_PAD_SELECT:
 			DrawSprite( localClient, BUTTON_SELECT, x + 50, 123 );
 			break;
 
-		case 225:
+		case K_PAD_START:
 			DrawSprite( localClient, BUTTON_START, x + 72, 123 );
 			break;
 
-		case 226:
+		case K_PAD_LSTICK_UP:
 			DrawSprite( localClient, BUTTON_ANALOG_UP, x + 40, 128 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_UP_SMALL, x + 41, 123 );
 			break;
 
-		case 227:
+		case K_PAD_LSTICK_DOWN:
 			DrawSprite( localClient, BUTTON_ANALOG_DOWN, x + 40, 146 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_DOWN_SMALL, x + 42, 151 );
 			break;
 
-		case 228:
+		case K_PAD_LSTICK_LEFT:
 			DrawSprite( localClient, BUTTON_ANALOG_LEFT, x + 33, 134 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_LEFT_SMALL, x + 28, 135 );
 			break;
 
-		case 229:
+		case K_PAD_LSTICK_RIGHT:
 			DrawSprite( localClient, BUTTON_ANALOG_RIGHT, x + 53, 133 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_RIGHT_SMALL, x + 60, 135 );
 			break;
 
-		case 230:
+		case K_PAD_RSTICK_UP:
 			DrawSprite( localClient, BUTTON_ANALOG_UP, x + 78, 128 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_UP_SMALL, x + 79, 123 );
 			break;
 
-		case 231:
+		case K_PAD_RSTICK_DOWN:
 			DrawSprite( localClient, BUTTON_ANALOG_DOWN, x + 76, 146 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_DOWN_SMALL, x + 78, 151 );
 			break;
 
-		case 232:
+		case K_PAD_RSTICK_LEFT:
 			DrawSprite( localClient, BUTTON_ANALOG_LEFT, x + 70, 135 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_LEFT_SMALL, x + 65, 136 );
 			break;
 
-		case 233:
+		case K_PAD_RSTICK_RIGHT:
 			DrawSprite( localClient, BUTTON_ANALOG_RIGHT, x + 90, 133 );
 			if ( m_iFlash == 2 )
 				DrawSprite( localClient, BUTTON_ANALOG_RIGHT_SMALL, x + 97, 135 );

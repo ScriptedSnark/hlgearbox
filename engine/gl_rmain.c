@@ -29,9 +29,6 @@ typedef float vec3_t[3];
 
 #define PLANE_ANYZ			5
 
-#define RENDERFX_CLIENT0	21
-#define RENDERFX_CLIENT1	22
-
 cl_entity_t	r_worldentity;
 
 vec3_t		modelorg, r_entorigin;
@@ -339,9 +336,9 @@ void R_DrawSpriteModel( cl_entity_t* e, int localClient )
 	if (!psprite)
 		return;
 
-	if (e->renderfx == RENDERFX_CLIENT0 && localClient != 0)
+	if (e->renderfx == kRenderFxClient0 && localClient != 0)
 		return;
-	if (e->renderfx == RENDERFX_CLIENT1 && localClient == 0)
+	if (e->renderfx == kRenderFxClient1 && localClient == 0)
 		return;
 
 	// don't even bother culling, because it's just a single
@@ -403,7 +400,7 @@ void R_DrawSpriteModel( cl_entity_t* e, int localClient )
 	// Get orthonormal bases
 	R_GetSpriteAxes(e, psprite->type, forward, right, up);
 
-	if (e->renderfx == RENDERFX_CLIENT0 || e->renderfx == RENDERFX_CLIENT1)
+	if (e->renderfx == kRenderFxClient0 || e->renderfx == kRenderFxClient1)
 	{
 		width = scale;
 		height = scale;

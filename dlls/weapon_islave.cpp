@@ -41,14 +41,6 @@ enum
 	ISLAVE_ZAP_CANCEL
 };
 
-enum
-{
-	ISLAVEHUD_IDLE = 0,
-	ISLAVEHUD_READY,
-	ISLAVEHUD_CHARGING,
-	ISLAVEHUD_ARMED
-};
-
 const char *g_pISlaveVoiceSounds[] =
 {
 	"scientist/gibberish01.wav",

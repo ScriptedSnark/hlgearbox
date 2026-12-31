@@ -39,6 +39,7 @@
 #define	BARNEY_BODY_GUNHOLSTERED	0
 #define	BARNEY_BODY_GUNDRAWN		1
 #define BARNEY_BODY_GUNGONE			2
+#define BARNEY_GUN_GROUP			1
 
 class CBarney : public CTalkMonster
 {
@@ -385,12 +386,12 @@ void CBarney :: HandleAnimEvent( MonsterEvent_t *pEvent )
 
 	case BARNEY_AE_DRAW:
 		// barney's bodygroup switches here so he can pull gun from holster
-		SetBodygroup( 1, BARNEY_BODY_GUNDRAWN );
+		SetBodygroup( BARNEY_GUN_GROUP, BARNEY_BODY_GUNDRAWN );
 		m_fGunDrawn = TRUE;
 		break;
 
 	case BARNEY_AE_HOLSTER:
-		SetBodygroup( 1, BARNEY_BODY_GUNDRAWN );
+		SetBodygroup( BARNEY_GUN_GROUP, BARNEY_BODY_GUNDRAWN );
 		m_fGunDrawn = FALSE;
 		break;
 
@@ -618,7 +619,7 @@ void CBarney::Killed( entvars_t *pevAttacker, int iGib )
 		Vector vecGunPos;
 		Vector vecGunAngles;
 
-		SetBodygroup( 1, BARNEY_BODY_GUNGONE );
+		SetBodygroup( BARNEY_GUN_GROUP, BARNEY_BODY_GUNGONE );
 
 		GetAttachment( 0, vecGunPos, vecGunAngles );
 		

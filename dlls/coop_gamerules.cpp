@@ -171,15 +171,15 @@ void CHalfLifeCoOp::SwapPlayerState( CBasePlayer *pSidekick, CBasePlayer *pLocal
 	{
 		if ( pevLocal->modelindex > 0 )
 		{
-			int iBody = pLocal->m_iTeamNum == 1;
-			pLocal->SetBodygroup( 1, iBody );
+			int iBody = pLocal->m_iTeamNum == COOP_GINA;
+			pLocal->SetBodygroup( PLAYER_HEAD_GROUP, iBody );
 			pevLocal->skin = iBody;
 		}
 
 		if ( pevSidekick->modelindex > 0 )
 		{
-			int iBody = pSidekick->m_iTeamNum == 1;
-			pSidekick->SetBodygroup( 1, iBody );
+			int iBody = pSidekick->m_iTeamNum == COOP_GINA;
+			pSidekick->SetBodygroup( PLAYER_HEAD_GROUP, iBody );
 			pevSidekick->skin = iBody;
 		}
 	}
@@ -200,7 +200,7 @@ void CHalfLifeCoOp::SwitchCoOpPlayer( void )
 
 	if ( coopslave.value <= 0 )
 	{
-		BOOL fFirstPlayer = pLocal->m_iTeamNum == 1;
+		BOOL fFirstPlayer = pLocal->m_iTeamNum == COOP_GINA;
 
 		MESSAGE_BEGIN( MSG_ONE, gmsgHudColor, NULL, pLocal->edict() );
 			WRITE_BYTE( fFirstPlayer ? 160 : 255 );
@@ -214,7 +214,7 @@ void CHalfLifeCoOp::SwitchCoOpPlayer( void )
 	pSidekick->m_afFakeClientFlags = 0;
 	ClearSwitchTarget( pSidekick );
 
-	m_iCurrentRole = m_iCurrentRole == 1 ? 2 : 1;
+	m_iCurrentRole = m_iCurrentRole == COOP_GINA ? COOP_COLETTE : COOP_GINA;
 }
 
 CHalfLifeCoOp::CHalfLifeCoOp( void )
@@ -225,7 +225,7 @@ CHalfLifeCoOp::CHalfLifeCoOp( void )
 	for ( int i = ARRAYSIZE( m_rgPlayerSlots ) - 1; i >= 0; i-- )
 		m_rgPlayerSlots[i] = 0;
 
-	m_iCurrentRole = 1;
+	m_iCurrentRole = COOP_GINA;
 	m_iPlayerCount = 0;
 	m_iSidekickCount = 0;
 
@@ -268,8 +268,8 @@ void CHalfLifeCoOp::Think( void )
 
 			if ( pPlayer )
 			{
-				int iBody = pPlayer->m_iTeamNum == 1;
-				pPlayer->SetBodygroup( 1, iBody );
+				int iBody = pPlayer->m_iTeamNum == COOP_GINA;
+				pPlayer->SetBodygroup( PLAYER_HEAD_GROUP, iBody );
 				pPlayer->pev->skin = iBody;
 			}
 		}
@@ -456,7 +456,7 @@ void CHalfLifeCoOp::InitHUD( CBasePlayer *pPlayer )
 	{
 		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "dm_slave" );
 
-		if ( pPlayer->m_iTeamNum == 1 )
+		if ( pPlayer->m_iTeamNum == COOP_GINA )
 			pszName = "X-8973";
 		else
 			pszName = "R-4913";
@@ -465,7 +465,7 @@ void CHalfLifeCoOp::InitHUD( CBasePlayer *pPlayer )
 	{
 		g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "model", "ginacol" );
 
-		if ( pPlayer->m_iTeamNum == 1 )
+		if ( pPlayer->m_iTeamNum == COOP_GINA )
 			pszName = "Gina";
 		else
 			pszName = "Colette";
@@ -473,7 +473,7 @@ void CHalfLifeCoOp::InitHUD( CBasePlayer *pPlayer )
 
 	g_engfuncs.pfnSetClientKeyValue( pPlayer->entindex(), g_engfuncs.pfnGetInfoKeyBuffer( pPlayer->edict() ), "name", pszName );
 
-	BOOL fFirstPlayer = pPlayer->m_iTeamNum == 1;
+	BOOL fFirstPlayer = pPlayer->m_iTeamNum == COOP_GINA;
 
 	MESSAGE_BEGIN( MSG_ONE, gmsgHudColor, NULL, pPlayer->edict() );
 		WRITE_BYTE( fFirstPlayer ? 160 : 255 );
@@ -610,7 +610,7 @@ int CHalfLifeCoOp::IPointsForKill( CBasePlayer *pAttacker, CBasePlayer *pKilled 
 
 void CHalfLifeCoOp::PlayerKilled( CBasePlayer *pVictim, entvars_t *, entvars_t * )
 {
-	const char *pszTarget = pVictim->m_iTeamNum == 1 ? "decay_player1_dead" : "decay_player2_dead";
+	const char *pszTarget = pVictim->m_iTeamNum == COOP_GINA ? "decay_player1_dead" : "decay_player2_dead";
 	edict_t *pentTrigger = FIND_ENTITY_BY_TARGETNAME( NULL, pszTarget );
 
 	if ( FNullEnt( pentTrigger ) )

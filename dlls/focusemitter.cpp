@@ -14,6 +14,9 @@ enum
 	EMITTER_DESTROYED
 };
 
+#define EMITTER_CTRL_YAW	0
+#define EMITTER_CTRL_PITCH	1
+
 class CFocusEmitter : public CBaseMonster
 {
 public:
@@ -106,10 +109,10 @@ void CFocusEmitter::Spawn( void )
 	pev->nextthink = gpGlobals->time + 0.1f;
 
 	m_flIdealYaw = m_flYaw = 0;
-	SetBoneController( 0, 0 );
+	SetBoneController( EMITTER_CTRL_YAW, 0 );
 
 	m_flIdealPitch = m_flPitch = 0;
-	SetBoneController( 1, 0 );
+	SetBoneController( EMITTER_CTRL_PITCH, 0 );
 
 	m_iDamageState = EMITTER_INTACT;
 	m_fUsedAgain = FALSE;
@@ -338,7 +341,7 @@ void CFocusEmitter::RotateThink( void )
 	if ( flController > 360 )
 		flController = fmod( flController, 360.0 );
 
-	SetBoneController( 0, flController );
+	SetBoneController( EMITTER_CTRL_YAW, flController );
 
 	if ( m_flIdealPitch != m_flPitch )
 	{
@@ -351,7 +354,7 @@ void CFocusEmitter::RotateThink( void )
 		else if ( m_flPitch < 0 )
 			m_flPitch += 360;
 
-		SetBoneController( 1, m_flPitch );
+		SetBoneController( EMITTER_CTRL_PITCH, m_flPitch );
 	}
 
 	m_flTurnCount += 1;
@@ -359,7 +362,7 @@ void CFocusEmitter::RotateThink( void )
 
 void CFocusEmitter::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	if ( value == 256 )
+	if ( value == USE_AIM_EMITTER )
 	{
 #if HLGBX_FIXES
 		if ( pActivator && FClassnameIs( pActivator->pev, "info_emittertarget" ) )

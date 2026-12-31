@@ -158,8 +158,8 @@ float GlowBlend( cl_entity_t* pEntity )
 	if ((1.0f - trace.fraction) * dist > 8.0f)
 		return 0.0f;
 
-	if (pEntity->renderfx == kRenderFxNoDissipation || pEntity->renderfx == 21 ||
-		pEntity->renderfx == 22)
+	if (pEntity->renderfx == kRenderFxNoDissipation || pEntity->renderfx == kRenderFxClient0 ||
+		pEntity->renderfx == kRenderFxClient1)
 	{
 		return pEntity->renderamt * (1.0f / 255.0f);
 	}

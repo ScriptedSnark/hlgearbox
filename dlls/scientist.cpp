@@ -30,6 +30,8 @@
 
 
 #define		NUM_SCIENTIST_HEADS		4 // four heads available for scientist model
+#define SCIENTIST_HEAD_GROUP	1
+#define SCIENTIST_NEEDLE_GROUP	2
 enum { HEAD_GLASSES = 0, HEAD_EINSTEIN = 1, HEAD_LUTHER = 2, HEAD_SLICK = 3 };
 
 enum
@@ -637,10 +639,10 @@ void CScientist :: HandleAnimEvent( MonsterEvent_t *pEvent )
 		Heal();
 		break;
 	case SCIENTIST_AE_NEEDLEON:
-		SetBodygroup( 2, 1 );
+		SetBodygroup( SCIENTIST_NEEDLE_GROUP, 1 );
 		break;
 	case SCIENTIST_AE_NEEDLEOFF:
-		SetBodygroup( 2, 0 );
+		SetBodygroup( SCIENTIST_NEEDLE_GROUP, 0 );
 		break;
 
 	default:
@@ -675,10 +677,10 @@ void CScientist :: Spawn( void )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
+		SetBodygroup( SCIENTIST_HEAD_GROUP, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
 	else
-		SetBodygroup( 1, pev->body );
+		SetBodygroup( SCIENTIST_HEAD_GROUP, pev->body );
 
 	// Luther is black, make his hands black
 	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
@@ -1155,10 +1157,10 @@ void CDeadScientist :: Spawn( )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
+		SetBodygroup( SCIENTIST_HEAD_GROUP, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
 	else
-		SetBodygroup( 1, pev->body );
+		SetBodygroup( SCIENTIST_HEAD_GROUP, pev->body );
 	// Luther is black, make his hands black
 	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
 		pev->skin = 1;
@@ -1253,10 +1255,10 @@ void CSittingScientist :: Spawn( )
 
 	if ( pev->body == -1 )
 	{// -1 chooses a random head
-		SetBodygroup( 1, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
+		SetBodygroup( SCIENTIST_HEAD_GROUP, RANDOM_LONG(0, NUM_SCIENTIST_HEADS-1) );// pick a head, any head
 	}
 	else
-		SetBodygroup( 1, pev->body );
+		SetBodygroup( SCIENTIST_HEAD_GROUP, pev->body );
 	// Luther is black, make his hands black
 	if ( GetBodygroup( 1 ) == HEAD_LUTHER )
 		pev->skin = 1;

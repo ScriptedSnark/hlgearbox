@@ -61,6 +61,35 @@
 #define K_MWHEELUP		208
 #define K_MWHEELDOWN	207
 
+//
+// gamepad buttons
+//
+#define K_PAD_UP			210
+#define K_PAD_DOWN			211
+#define K_PAD_LEFT			212
+#define K_PAD_RIGHT			213
+#define K_PAD_TRIANGLE		214
+#define K_PAD_X				215
+#define K_PAD_SQUARE		216
+#define K_PAD_CIRCLE		217
+#define K_PAD_L1			218
+#define K_PAD_L2			219
+#define K_PAD_L3			220
+#define K_PAD_R1			221
+#define K_PAD_R2			222
+#define K_PAD_R3			223
+#define K_PAD_SELECT		224
+#define K_PAD_START			225
+#define K_PAD_LSTICK_UP		226
+#define K_PAD_LSTICK_DOWN	227
+#define K_PAD_LSTICK_LEFT	228
+#define K_PAD_LSTICK_RIGHT	229
+#define K_PAD_RSTICK_UP		230
+#define K_PAD_RSTICK_DOWN	231
+#define K_PAD_RSTICK_LEFT	232
+#define K_PAD_RSTICK_RIGHT	233
+#define K_PAD_END			336
+
 #define	MAX_KEYS		400
 
 #define	MAXCMDLINE		256

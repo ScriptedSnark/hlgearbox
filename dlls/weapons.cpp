@@ -844,7 +844,7 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 	if ( pPlayer->m_pActiveItem == this )
 	{
 		if ( host_numclients >= 2 )
-			state = pPlayer->m_fOnTarget ? WEAPON_IS_ONTARGET : 1;
+			state = pPlayer->m_fOnTarget ? WEAPON_IS_ONTARGET : WEAPONSTATE_ACTIVE;
 		else
 			state = pPlayer->m_fOnTarget;
 	}

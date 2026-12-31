@@ -669,9 +669,9 @@ int CHudAmmo::MsgFunc_CurWeapon( int localClient, const char *pszName, int iSize
 	{
 		if ( !m_pWeapon->hAutoaim )
 			SetCrosshair( 0, g_rcNoWeapon, 0, 0, 0, localClient );
-		else if ( iState == 3 )
+		else if ( iState == WEAPONSTATE_FRIEND )
 			SetCrosshair( m_pWeapon->hAutoaim, m_pWeapon->rcAutoaim, 0, 255, 0, localClient );
-		else if ( iState == 2 )
+		else if ( iState == WEAPONSTATE_TARGET )
 			SetCrosshair( m_pWeapon->hAutoaim, m_pWeapon->rcAutoaim, 192, 0, 0, localClient );
 		else
 		{

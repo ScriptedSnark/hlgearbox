@@ -703,6 +703,8 @@ enum
 	kRenderFxExplode,			// Scale up really big!
 	kRenderFxGlowShell,			// Glowing Shell
 	kRenderFxClampMinScale,		// Keep this sprite from getting very small (SPRITES only!)
+	kRenderFxClient0,			// Only first local player sees it
+	kRenderFxClient1,			// Only second local player sees it
 };
 
 

@@ -30,6 +30,15 @@
 #define SF_SPRITE_ONCE			0x0002
 #define SF_SPRITE_TEMPORARY		0x8000
 
+enum
+{
+	PLAYERCOLOR_FIRST = 1,
+	PLAYERCOLOR_SECOND,
+	PLAYERCOLOR_ISLAVE
+};
+
+#define USE_AIM_EMITTER	256	// Value for Use
+
 class CTargetingSpot : public CBaseEntity
 {
 public:

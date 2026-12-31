@@ -241,9 +241,18 @@ CRechargeField *RechargeFieldCreate( Vector vecOrigin, Vector vecAngles )
 
 enum recharge_state_e
 {
-	RECHARGE_REST = 1,
+	RECHARGE_NONE,
+	RECHARGE_REST,
 	RECHARGE_READY
 };
+
+#define HEV_CTRL_EYE		0
+#define HEV_CTRL_CYLINDER1	1
+#define HEV_CTRL_CYLINDER2	2
+#define HEV_CTRL_ARM		3
+
+#define HEV_BEAM_END		3
+#define HEV_BEAM_START		4
 
 class CRechargeNew : public CBaseToggle
 {
@@ -410,7 +419,7 @@ void CRechargeNew::Spawn( void )
 
 	m_flNextReactivate = 0;
 	m_fPlayerIsNear = FALSE;
-	m_iIdleState = 0;
+	m_iIdleState = RECHARGE_NONE;
 	m_fLightsOn = FALSE;
 
 	pev->movetype = MOVETYPE_PUSH;
@@ -419,10 +428,10 @@ void CRechargeNew::Spawn( void )
 	pev->frame = 0;
 	ResetSequenceInfo();
 
-	SetBoneController( 3, 0 );
-	SetBoneController( 0, 0 );
-	SetBoneController( 1, 0 );
-	SetBoneController( 2, 0 );
+	SetBoneController( HEV_CTRL_ARM, 0 );
+	SetBoneController( HEV_CTRL_EYE, 0 );
+	SetBoneController( HEV_CTRL_CYLINDER1, 0 );
+	SetBoneController( HEV_CTRL_CYLINDER2, 0 );
 	m_flCurrentArmYaw = m_flIdealArmYaw = 0;
 	m_flCurrentEyeYaw = m_flIdealEyeYaw = 0;
 	m_flOffTime = 0;
@@ -438,8 +447,8 @@ void CRechargeNew::Spawn( void )
 	if ( m_pBeam )
 	{
 		m_pBeam->EntsInit( entindex(), entindex() );
-		m_pBeam->SetEndAttachment( 3 );
-		m_pBeam->SetStartAttachment( 4 );
+		m_pBeam->SetEndAttachment( HEV_BEAM_END );
+		m_pBeam->SetStartAttachment( HEV_BEAM_START );
 		m_pBeam->SetColor( 128, 192, 0 );
 		m_pBeam->SetBrightness( 0 );
 		m_pBeam->SetNoise( 15 );
@@ -627,8 +636,8 @@ void CRechargeNew::ChargerThink( void )
 	{
 		if ( m_pBeam )
 		{
-			m_pBeam->SetEndAttachment( 3 );
-			m_pBeam->SetStartAttachment( 4 );
+			m_pBeam->SetEndAttachment( HEV_BEAM_END );
+			m_pBeam->SetStartAttachment( HEV_BEAM_START );
 		}
 		if ( m_fLightsOn )
 			m_fLightsOn = FALSE;
@@ -692,7 +701,7 @@ void CRechargeNew::ChargerThink( void )
 			else
 				m_flCurrentArmYaw += min( m_flIdealArmYaw - m_flCurrentArmYaw, 5.0f );
 			m_flCurrentArmYaw = m_flIdealArmYaw;
-			SetBoneController( 3, m_flCurrentArmYaw );
+			SetBoneController( HEV_CTRL_ARM, m_flCurrentArmYaw );
 		}
 		if ( m_flIdealEyeYaw != m_flCurrentEyeYaw )
 		{
@@ -701,13 +710,13 @@ void CRechargeNew::ChargerThink( void )
 			else
 				m_flCurrentEyeYaw += min( m_flIdealEyeYaw - m_flCurrentEyeYaw, 5.0f );
 			m_flCurrentEyeYaw = m_flIdealEyeYaw;
-			SetBoneController( 0, m_flCurrentEyeYaw );
+			SetBoneController( HEV_CTRL_EYE, m_flCurrentEyeYaw );
 		}
 	}
 	else if ( m_fPlayerIsNear )
 	{
 		m_flIdealArmYaw = 0;
-		SetBoneController( 0, m_flIdealArmYaw );
+		SetBoneController( HEV_CTRL_EYE, m_flIdealArmYaw );
 
 		pev->sequence = LookupSequence( "retract_arm" );
 		pev->frame = 0;
@@ -723,8 +732,8 @@ void CRechargeNew::ChargerThink( void )
 			m_flCylinderRotation += 10;
 		else
 			m_flCylinderRotation = 0;
-		SetBoneController( 1, m_flCylinderRotation );
-		SetBoneController( 2, 360 - m_flCylinderRotation );
+		SetBoneController( HEV_CTRL_CYLINDER1, m_flCylinderRotation );
+		SetBoneController( HEV_CTRL_CYLINDER2, 360 - m_flCylinderRotation );
 	}
 	pev->nextthink = pev->ltime + 0.1f;
 }

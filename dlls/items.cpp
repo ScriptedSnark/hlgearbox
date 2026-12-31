@@ -29,6 +29,7 @@
 #include "items.h"
 #include "gamerules.h"
 #include "MethodPointerTable.h"
+#include "effects.h"
 
 #define SF_GENERICITEM_DROPTOFLOOR 1
 
@@ -146,7 +147,7 @@ LINK_ENTITY_TO_CLASS( info_emittertarget, CEmitterTarget );
 
 void CEmitterTarget::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
-	if ( value == 256 )
+	if ( value == USE_AIM_EMITTER )
 	{
 		if ( pActivator && FClassnameIs( pActivator->pev, "item_focusemitter" ) )
 			FireTargets( STRING(pev->target), this, pCaller, useType, 0 );
@@ -155,7 +156,7 @@ void CEmitterTarget::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYP
 	{
 		CBaseEntity *pEmitter = UTIL_FindEntityByClassname( NULL, "item_focusemitter" );
 		if ( pEmitter )
-			pEmitter->Use( this, pCaller, useType, 256 );
+			pEmitter->Use( this, pCaller, useType, USE_AIM_EMITTER );
 	}
 }
 

@@ -74,6 +74,13 @@ extern CGraph	WorldGraph;
 #define bits_FAKECLIENT_SKIP_ATTACK	0x1000
 #define bits_FAKECLIENT_ATTACK_2000	0x2000
 
+enum
+{
+	LADDER_NONE,
+	LADDER_UP,
+	LADDER_DOWN
+};
+
 #define TRAIN_ACTIVE	0x80 
 #define TRAIN_NEW		0xc0
 #define TRAIN_OFF		0x00
@@ -1636,11 +1643,11 @@ void CBasePlayer::SetUseableHighlight( CBaseEntity *pObject )
 		m_hLastUseableItem = NULL;
 	}
 
-	int iPlayer = IsUsingISlaveWeapon() ? 3 : (host_numclients == 1 ? m_iTeamNum : entindex());
+	int iPlayer = IsUsingISlaveWeapon() ? PLAYERCOLOR_ISLAVE : (host_numclients == 1 ? m_iTeamNum : entindex());
 	m_hUseableHighlight = CreateUseableGraphic( pObject, iPlayer );
 
 	if ( m_hUseableHighlight )
-		m_hUseableHighlight->pev->renderfx = entindex() == 1 ? 21 : 22;
+		m_hUseableHighlight->pev->renderfx = entindex() == 1 ? kRenderFxClient0 : kRenderFxClient1;
 
 	m_hLastUseableItem = pObject;
 }
@@ -2278,7 +2285,7 @@ void CBasePlayer::AcquireTarget( const Vector &, float, float )
 {
 	if ( g_psv_aim->value == 0 )
 	{
-		m_fOnTarget = 1;
+		m_fOnTarget = WEAPONSTATE_ACTIVE;
 		return;
 	}
 
@@ -2294,17 +2301,17 @@ void CBasePlayer::AcquireTarget( const Vector &, float, float )
 
 	if ( pMonster )
 	{
-		m_fOnTarget = 2;
+		m_fOnTarget = WEAPONSTATE_TARGET;
 
 		if ( pMonster->IRelationship( this ) <= R_NO )
-			m_fOnTarget = 3;
+			m_fOnTarget = WEAPONSTATE_FRIEND;
 	}
 
 	CBaseEntity *pExistingSpot = m_hTargetingSpot;
 
 	if ( !pExistingSpot )
 	{
-		int iPlayer = IsUsingISlaveWeapon() ? 3 : (host_numclients == 1 ? m_iTeamNum : entindex());
+		int iPlayer = IsUsingISlaveWeapon() ? PLAYERCOLOR_ISLAVE : (host_numclients == 1 ? m_iTeamNum : entindex());
 		CTargetingSpot *pSpot = CreateTargetingSpot( iPlayer );
 
 		if ( !pSpot )
@@ -2498,7 +2505,7 @@ void CBasePlayer::InitFakeClient( void )
 	m_vecFakeClientOldOrigin = pev->origin;
 	m_flNextFakeClientAttack = 0;
 	m_flFakeClientMaxSpeed = CVAR_GET_FLOAT( "sv_maxspeed" );
-	m_flFakeClientLadderDirection = 0;
+	m_flFakeClientLadderDirection = LADDER_NONE;
 
 	if ( RANDOM_LONG( 1, 100 ) > 50 )
 		m_flFakeClientMoveRoll = 2;
@@ -2581,7 +2588,7 @@ void CBasePlayer::FakeClientThink( void )
 
 			if ( coopslave.value == 0 && m_flNextFakeClientSentence < gpGlobals->time )
 			{
-				PlaySentence( m_iTeamNum == 1 ? "GINA_ATTACK" : "COL_ATTACK", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+				PlaySentence( m_iTeamNum == COOP_GINA ? "GINA_ATTACK" : "COL_ATTACK", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
 				m_flNextFakeClientSentence = gpGlobals->time + 10;
 			}
 		}
@@ -2688,7 +2695,7 @@ BOOL CBasePlayer::FakeClientTakeDamage( entvars_t *pevInflictor, entvars_t *pevA
 				if ( m_hFakeClientAttacker && m_flNextFakeClientSentence < gpGlobals->time )
 				{
 					if ( coopslave.value == 0 )
-						PlaySentence( m_iTeamNum == 1 ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+						PlaySentence( m_iTeamNum == COOP_GINA ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
 
 					m_flNextFakeClientSentence = gpGlobals->time + 10;
 					m_hFakeClientAttacker = NULL;
@@ -2705,7 +2712,7 @@ BOOL CBasePlayer::FakeClientTakeDamage( entvars_t *pevInflictor, entvars_t *pevA
 	if ( flDamage > 0 && m_flNextFakeClientSentence < gpGlobals->time )
 	{
 		if ( coopslave.value == 0 )
-			PlaySentence( m_iTeamNum == 1 ? "GINA_PAIN" : "COL_PAIN", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+			PlaySentence( m_iTeamNum == COOP_GINA ? "GINA_PAIN" : "COL_PAIN", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
 
 		m_flNextFakeClientSentence = gpGlobals->time + 10;
 	}
@@ -2716,7 +2723,7 @@ BOOL CBasePlayer::FakeClientTakeDamage( entvars_t *pevInflictor, entvars_t *pevA
 void CBasePlayer::FakeClientKilled( void )
 {
 	if ( coopslave.value == 0 )
-		PlaySentence( m_iTeamNum == 1 ? "GINA_DIE" : "COL_DIE", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+		PlaySentence( m_iTeamNum == COOP_GINA ? "GINA_DIE" : "COL_DIE", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
 }
 
 void CBasePlayer::FakeClientFindEscape( const Vector &vecThreat, float flDistance )
@@ -2847,7 +2854,7 @@ BOOL CBasePlayer::FakeClientCanDuck( void )
 
 void CBasePlayer::FakeClientClimbLadder( void )
 {
-	if ( m_flFakeClientLadderDirection == 0 )
+	if ( m_flFakeClientLadderDirection == LADDER_NONE )
 	{
 		edict_t *pentNearest = NULL;
 		edict_t *pentLadder = NULL;
@@ -2873,14 +2880,14 @@ void CBasePlayer::FakeClientClimbLadder( void )
 	pev->v_angle.y = m_flFakeClientLadderYaw;
 	pev->ideal_yaw = m_flFakeClientLadderYaw;
 
-	if ( m_flFakeClientLadderDirection == 1 )
+	if ( m_flFakeClientLadderDirection == LADDER_UP )
 		pev->v_angle.x = -60;
-	else if ( m_flFakeClientLadderDirection == 2 )
+	else if ( m_flFakeClientLadderDirection == LADDER_DOWN )
 		pev->v_angle.x = 60;
 	else
 	{
 		pev->v_angle.x = -60;
-		m_flFakeClientLadderDirection = 1;
+		m_flFakeClientLadderDirection = LADDER_UP;
 	}
 
 	pev->button |= IN_FORWARD;
@@ -3393,7 +3400,7 @@ void CBasePlayer::FakeClientFollowRoute( float flExpectedMove, float flMoved, fl
 		if ( m_flNextFakeClientSentence < gpGlobals->time )
 		{
 			if ( coopslave.value == 0 )
-				PlaySentence( m_iTeamNum == 1 ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
+				PlaySentence( m_iTeamNum == COOP_GINA ? "GINA_STOP" : "COL_STOP", RANDOM_FLOAT( 2.8, 3.2 ), 1, ATTN_IDLE );
 			m_flNextFakeClientSentence = gpGlobals->time + 10;
 		}
 
@@ -6782,7 +6789,7 @@ Vector CBasePlayer :: GetAutoaimVector( float flDelta )
 		angles = g_vecZero;
 		m_hAutoAimTarget = NULL;
 		if ( !pTarget )
-			m_fOnTarget = 1;
+			m_fOnTarget = WEAPONSTATE_ACTIVE;
 	}
 
 	if ( pTarget )
@@ -6827,7 +6834,7 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 	if ( g_psv_aim->value == 0 )
 	{
 		if ( !pTarget )
-			m_fOnTarget = 1;
+			m_fOnTarget = WEAPONSTATE_ACTIVE;
 
 		return g_vecZero;
 	}
@@ -6850,9 +6857,9 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 
 			if ( pMonster )
 			{
-				m_fOnTarget = 2;
+				m_fOnTarget = WEAPONSTATE_TARGET;
 				if ( pMonster->IRelationship( this ) < R_NO )
-					m_fOnTarget = 3;
+					m_fOnTarget = WEAPONSTATE_FRIEND;
 			}
 
 			return angles;
@@ -6866,7 +6873,7 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 	bestdot = flDelta; // +- 10 degrees
 	bestent = NULL;
 
-	m_fOnTarget = 1;
+	m_fOnTarget = WEAPONSTATE_ACTIVE;
 
 	UTIL_TraceLineEx( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
 
@@ -6889,9 +6896,9 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 
 				if ( pMonster )
 				{
-					m_fOnTarget = 2;
+					m_fOnTarget = WEAPONSTATE_TARGET;
 					if ( pMonster->IRelationship( this ) < R_NO )
-						m_fOnTarget = 3;
+						m_fOnTarget = WEAPONSTATE_FRIEND;
 				}
 
 				Vector vecTarget = g_vecZero;
@@ -6979,9 +6986,9 @@ Vector CBasePlayer :: AutoaimDeflection( Vector &vecSrc, float flDist, float flD
 		CBaseMonster *pMonster = pTarget->MyMonsterPointer();
 		if ( pMonster )
 		{
-			m_fOnTarget = 2;
+			m_fOnTarget = WEAPONSTATE_TARGET;
 			if ( pMonster->IRelationship( this ) < R_NO )
-				m_fOnTarget = 3;
+				m_fOnTarget = WEAPONSTATE_FRIEND;
 		}
 
 		return bestdir;
@@ -7009,7 +7016,7 @@ void CBasePlayer :: ResetAutoaim( )
 	CBaseEntity *pTarget = m_hTargetedEnemy;
 
 	if ( !pTarget )
-		m_fOnTarget = 1;
+		m_fOnTarget = WEAPONSTATE_ACTIVE;
 }
 
 Vector CBasePlayer :: GetAutoaimVectorOld( float flDelta )
