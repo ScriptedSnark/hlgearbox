@@ -18,7 +18,7 @@ struct player_state_s;
 
 typedef struct auxvert_s
 {
-	float fv[3];		// viewspace x, y
+	float fv[4] __attribute__((aligned(16)));	// x, y, z, w
 } auxvert_t;
 
 typedef struct alight_s

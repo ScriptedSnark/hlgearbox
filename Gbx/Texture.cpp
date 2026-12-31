@@ -1009,20 +1009,40 @@ Texture_SplitRGB
 void Texture_SplitRGB( const unsigned char* src, unsigned char* red,
 	unsigned char* green, unsigned char* blue, int count )
 {
-	do
-	{
-		for (int i = 0; i < 16; i++)
-		{
-			*red++ = src[0];
-			*green++ = src[1];
-			*blue++ = src[2];
-			src += 4;
-		}
-
-		count -= 16;
-	}
-
-	while (count > 0);
+	__asm__ __volatile__(
+		".set push\n"
+		".set noreorder\n"
+		"1:\n"
+		"lq		$9, 0(%0)\n"
+		"lq		$10, 16(%0)\n"
+		"lq		$11, 32(%0)\n"
+		"lq		$12, 48(%0)\n"
+		"ppacb	$13, $10, $9\n"
+		"ppacb	$14, $12, $11\n"
+		"ppacb	$15, $14, $13\n"
+		"psrlh	$13, $13, 8\n"
+		"psrlh	$14, $14, 8\n"
+		"sq		$15, 0(%1)\n"
+		"ppacb	$15, $14, $13\n"
+		"sq		$15, 0(%3)\n"
+		"psrlh	$9, $9, 8\n"
+		"psrlh	$10, $10, 8\n"
+		"psrlh	$11, $11, 8\n"
+		"psrlh	$12, $12, 8\n"
+		"ppacb	$13, $10, $9\n"
+		"ppacb	$14, $12, $11\n"
+		"ppacb	$15, $14, $13\n"
+		"sq		$15, 0(%2)\n"
+		"addi	%4, %4, -16\n"
+		"addi	%0, %0, 64\n"
+		"addi	%1, %1, 16\n"
+		"addi	%2, %2, 16\n"
+		"addi	%3, %3, 16\n"
+		"bgtz	%4, 1b\n"
+		"nop\n"
+		".set pop\n"
+		: "+r" (src), "+r" (red), "+r" (green), "+r" (blue), "+r" (count)
+		: : "$9", "$10", "$11", "$12", "$13", "$14", "$15", "memory");
 }
 
 /*

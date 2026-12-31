@@ -53,7 +53,7 @@ float			aliastransform[3][4];
 float			rotationmatrix[3][4];
 
 // Concatenated bone and light transforms
-float			bonetransform[MAXSTUDIOBONES][3][4];
+float			bonetransform[MAXSTUDIOBONES][3][4] __attribute__((aligned(16)));
 float			lighttransform[MAXSTUDIOBONES][3][4];
 
 int				cached_numbones;
@@ -63,7 +63,7 @@ float			cached_lighttransform[MAXSTUDIOBONES][3][4];
 
 // Vert data, position and lighting
 auxvert_t		auxverts[MAXSTUDIOVERTS];
-vec3_t			lightvalues[MAXSTUDIOVERTS];
+vec4_t			lightvalues[MAXSTUDIOVERTS] __attribute__((aligned(16)));
 
 // Global studio cache data, hulls and planes
 int				cache_hull_hitgroup[STUDIO_NUM_HULLS];
@@ -193,7 +193,7 @@ int				r_remapindex;
 skin_t*			pDM_RemapSkin[800];
 
 auxvert_t* pauxverts;
-vec3_t* pvlightvalues;
+vec4_t* pvlightvalues;
 
 // Software's drawstyle for debugging
 // the studio model
@@ -2048,6 +2048,7 @@ void R_StudioTransformAuxVert( auxvert_t* av, int bone, vec_t* vert )
 	av->fv[0] = DotProduct(vert, bonetransform[bone][0]) + bonetransform[bone][0][3];
 	av->fv[1] = DotProduct(vert, bonetransform[bone][1]) + bonetransform[bone][1][3];
 	av->fv[2] = DotProduct(vert, bonetransform[bone][2]) + bonetransform[bone][2][3];
+	av->fv[3] = 1;
 }
 
 /*
@@ -3748,11 +3749,12 @@ void GLR_StudioDrawPoints( void )
 
 		if (currententity->rendermode == kRenderTransAdd)
 		{
-			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3)
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 4)
 			{
 				lv[0] = r_blend;
 				lv[1] = r_blend;
 				lv[2] = r_blend;
+				lv[3] = r_blend;
 
 				if (flags & STUDIO_NF_CHROME)
 					R_StudioChrome(chrome[k], *pnormbone, (float*)pstudionorms);
@@ -3760,7 +3762,7 @@ void GLR_StudioDrawPoints( void )
 		}
 		else
 		{
-			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3, pstudionorms++, pnormbone++)
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 4, pstudionorms++, pnormbone++)
 			{
 				R_StudioLighting(&lv_tmp, *pnormbone, flags, (float*)pstudionorms);
 
@@ -3770,6 +3772,7 @@ void GLR_StudioDrawPoints( void )
 				lv[0] = lv_tmp * r_colormix[0];
 				lv[1] = lv_tmp * r_colormix[1];
 				lv[2] = lv_tmp * r_colormix[2];
+				lv[3] = r_blend;
 			}
 		}
 	}
@@ -4087,17 +4090,66 @@ int R_StudioBeginStrip( int numverts )
 
 /*
 ================
+R_StudioTransformVertex
+================
+*/
+static inline void R_StudioTransformVertex( auxvert_t* av, int bone, const float* vert )
+{
+	vec4_t point __attribute__((aligned(16))) = { vert[0], vert[1], vert[2], 1 };
+
+	__asm__ __volatile__(
+		"vmulx.xyzw	$vf1, $vf0, $vf0x\n"
+		"vadd.xyzw	$vf1, $vf1, $vf0\n"
+		"lqc2		$vf4, 0(%0)\n"
+		"lqc2		$vf5, 0(%1)\n"
+		"vmul.xyzw	$vf5, $vf4, $vf5\n"
+		"vaddy.x	$vf5, $vf5, $vf5y\n"
+		"vaddz.x	$vf5, $vf5, $vf5z\n"
+		"vaddw.x	$vf5, $vf5, $vf5w\n"
+		"vaddx.x	$vf1, $vf0, $vf5x\n"
+		"lqc2		$vf5, 16(%1)\n"
+		"vmul.xyzw	$vf5, $vf4, $vf5\n"
+		"vaddy.x	$vf5, $vf5, $vf5y\n"
+		"vaddz.x	$vf5, $vf5, $vf5z\n"
+		"vaddw.x	$vf5, $vf5, $vf5w\n"
+		"vaddx.y	$vf1, $vf0, $vf5x\n"
+		"lqc2		$vf5, 32(%1)\n"
+		"vmul.xyzw	$vf5, $vf4, $vf5\n"
+		"vaddy.x	$vf5, $vf5, $vf5y\n"
+		"vaddz.x	$vf5, $vf5, $vf5z\n"
+		"vaddw.x	$vf5, $vf5, $vf5w\n"
+		"vaddx.z	$vf1, $vf0, $vf5x\n"
+		"sqc2		$vf1, 0(%2)\n"
+		: : "r" (point), "r" (bonetransform[bone]), "r" (av->fv) : "memory");
+}
+
+/*
+================
 R_StudioVertex
 ================
 */
-static inline void R_StudioVertex( float s, float t, const float* color, const float* position )
+static inline __attribute__((always_inline)) void R_StudioVertex( float s, float t, const float* scale, const float* color, const float* position )
 {
-	if (color)
-		GL_BatchVertex(&r_studioverts, s, t, color, r_blend, position);
-	else
-		GL_BatchVertex(&r_studioverts, s, t, gl_color, gl_color[3], position);
-}
+	vec4_t st __attribute__((aligned(16))) = { s, t, 1, 0 };
 
+	__asm__ __volatile__(
+		"lq			$8, 0(%0)\n"
+		"sq			$8, 0(%1)\n"
+		"lq			$8, 0(%2)\n"
+		"sq			$8, 0(%3)\n"
+		"lqc2		$vf4, 0(%4)\n"
+		"lqc2		$vf5, 0(%5)\n"
+		"vmul.xyzw	$vf5, $vf4, $vf5\n"
+		"sqc2		$vf5, 0(%6)\n"
+		: : "r" (position), "r" (r_studioverts.position),
+			"r" (color), "r" (r_studioverts.color),
+			"r" (st), "r" (scale), "r" (r_studioverts.texcoord)
+		: "$8", "memory");
+
+	r_studioverts.position += 4;
+	r_studioverts.color += 4;
+	r_studioverts.texcoord += 4;
+}
 
 /*
 ================
@@ -4115,7 +4167,7 @@ void R_StudioDrawPoints( void )
 	mstudiotexture_t* ptexture;
 	auxvert_t* av;
 	float* lv;
-	vec3_t				fl;
+	vec4_t fl __attribute__((aligned(16)));
 	float				lv_tmp;
 	studiohdr_t* ptexturehdr;
 	short* pskinref;
@@ -4148,7 +4200,7 @@ void R_StudioDrawPoints( void )
 		for (i = 0; i < psubmodel->numverts; i++)
 		{
 			av = &pauxverts[i];
-			R_StudioTransformAuxVert(av, pvertbone[i], pstudioverts[i]);
+			R_StudioTransformVertex(av, pvertbone[i], pstudioverts[i]);
 		}
 	}
 
@@ -4176,11 +4228,9 @@ void R_StudioDrawPoints( void )
 
 		if (currententity->rendermode == kRenderTransAdd)
 		{
-			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3)
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 4)
 			{
-				lv[0] = r_blend * (2.0f / 3.0f);
-				lv[1] = r_blend * (2.0f / 3.0f);
-				lv[2] = r_blend * (2.0f / 3.0f);
+				lv[0] = lv[1] = lv[2] = lv[3] = r_blend * 0.6666665f;
 
 				if (flags & STUDIO_NF_CHROME)
 					R_StudioChrome(chrome[k], *pnormbone, (float*)pstudionorms);
@@ -4188,16 +4238,17 @@ void R_StudioDrawPoints( void )
 		}
 		else
 		{
-			for (k = 0; k < pmesh[j].numnorms; k++, lv += 3, pstudionorms++, pnormbone++)
+			for (k = 0; k < pmesh[j].numnorms; k++, lv += 4, pstudionorms++, pnormbone++)
 			{
 				R_StudioLighting(&lv_tmp, *pnormbone, flags, (float*)pstudionorms);
 
 				if (flags & STUDIO_NF_CHROME)
-					R_StudioChrome(chrome[((byte*)lv - (byte*)pvlightvalues) / sizeof(vec3_t)], *pnormbone, (float*)pstudionorms);
+					R_StudioChrome(chrome[((byte*)lv - (byte*)pvlightvalues) / sizeof(vec4_t)], *pnormbone, (float*)pstudionorms);
 
 				lv[0] = lv_tmp * r_colormix[0];
 				lv[1] = lv_tmp * r_colormix[1];
 				lv[2] = lv_tmp * r_colormix[2];
+				lv[3] = r_blend;
 			}
 		}
 	}
@@ -4205,7 +4256,7 @@ void R_StudioDrawPoints( void )
 	pstudionorms = (vec3_t*)((byte*)pstudiohdr + psubmodel->normindex);
 	for (j = 0; j < psubmodel->nummesh; j++)
 	{
-		float s, t;
+		vec4_t scale __attribute__((aligned(16))) = { 1, 1, 1, 1 };
 		short* ptricmds;
 
 		pmesh = (mstudiomesh_t*)((byte*)pstudiohdr + psubmodel->meshindex) + j;
@@ -4219,13 +4270,13 @@ void R_StudioDrawPoints( void )
 
 			R_TriangleSpriteTexture(cl_sprite_white, 0);
 
-			s = 1.0f / 256;
-			t = 1.0f / 256;
+			scale[0] = 1.0f / 256;
+			scale[1] = 1.0f / 256;
 		}
 		else
 		{
-			s = 1.0f / ptexture[pskinref[pmesh->skinref]].width;
-			t = 1.0f / ptexture[pskinref[pmesh->skinref]].height;
+			scale[0] = 1.0f / ptexture[pskinref[pmesh->skinref]].width;
+			scale[1] = 1.0f / ptexture[pskinref[pmesh->skinref]].height;
 
 			// Forced chrome
 			if (!(g_ForcedFaceFlags & STUDIO_NF_CHROME))
@@ -4234,8 +4285,8 @@ void R_StudioDrawPoints( void )
 
 		if (g_ForcedFaceFlags & STUDIO_NF_CHROME)
 		{
-			s *= 1.0f / 1024;
-			t *= 1.0f / 1024;
+			scale[0] *= 1.0f / 1024;
+			scale[1] *= 1.0f / 1024;
 
 			while ((i = *(ptricmds++)) != 0)
 			{
@@ -4246,14 +4297,14 @@ void R_StudioDrawPoints( void )
 				for (; i > 0; i--, ptricmds += 4)
 				{
 					av = &pauxverts[ptricmds[0]];
-					R_StudioVertex(chrome[g_NormalIndex[ptricmds[0]]][0] * s, chrome[g_NormalIndex[ptricmds[0]]][1] * t, NULL, av->fv);
+					R_StudioVertex(chrome[g_NormalIndex[ptricmds[0]]][0], chrome[g_NormalIndex[ptricmds[0]]][1], scale, gl_color, av->fv);
 				}
 			}
 		}
 		else if (flags & STUDIO_NF_CHROME)
 		{
-			s *= 1.0f / 1024;
-			t *= 1.0f / 1024;
+			scale[0] *= 1.0f / 1024;
+			scale[1] *= 1.0f / 1024;
 
 			while ((i = *(ptricmds++)) != 0)
 			{
@@ -4265,7 +4316,25 @@ void R_StudioDrawPoints( void )
 				{
 					lv = pvlightvalues[ptricmds[1]];
 					av = &pauxverts[ptricmds[0]];
-					R_StudioVertex(chrome[ptricmds[1]][0] * s, chrome[ptricmds[1]][1] * t, lv, av->fv);
+					R_StudioVertex(chrome[ptricmds[1]][0], chrome[ptricmds[1]][1], scale, lv, av->fv);
+				}
+			}
+		}
+		else if (numlights > 0 && host_numclients == 1)
+		{
+			while ((i = *(ptricmds++)) != 0)
+			{
+				i = R_StudioBeginStrip(i);
+
+				c_model_starts++;
+				c_model_verts += i;
+				for (; i > 0; i--, ptricmds += 4)
+				{
+					lv = pvlightvalues[ptricmds[1]];
+					fl[3] = r_blend;
+					R_LightLambert(lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], lv, fl);
+					av = &pauxverts[ptricmds[0]];
+					R_StudioVertex(ptricmds[2], ptricmds[3], scale, fl, av->fv);
 				}
 			}
 		}
@@ -4280,14 +4349,8 @@ void R_StudioDrawPoints( void )
 				for (; i > 0; i--, ptricmds += 4)
 				{
 					lv = pvlightvalues[ptricmds[1]];
-					if (host_numclients == 1)
-					{
-						R_LightLambert(lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], lv, fl);
-						lv = fl;
-					}
-
 					av = &pauxverts[ptricmds[0]];
-					R_StudioVertex(ptricmds[2] * s, ptricmds[3] * t, lv, av->fv);
+					R_StudioVertex(ptricmds[2], ptricmds[3], scale, lv, av->fv);
 				}
 			}
 		}
