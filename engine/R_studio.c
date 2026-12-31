@@ -4230,6 +4230,7 @@ void R_StudioDrawPoints( void )
 		{
 			for (k = 0; k < pmesh[j].numnorms; k++, lv += 4)
 			{
+				// ScriptedSnark: in PC engine there was 2.0f/3.0f, but I get always get here wrong value, and it's tough to match, so let this mega magic float stay where it stays
 				lv[0] = lv[1] = lv[2] = lv[3] = r_blend * 0.6666665f;
 
 				if (flags & STUDIO_NF_CHROME)
