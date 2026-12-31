@@ -79,5 +79,3 @@ pcsx2 -elf ./SLUS_200.66 -- "/path/to/Half-Life.idk"
 - [PS2DEV](https://github.com/ps2dev) for open-source [PS2SDK](https://github.com/ps2dev/ps2sdk)
 - Gearbox for great port
 - Valve for Half-Life
-
-```
